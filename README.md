@@ -2,30 +2,30 @@
 
 Une application web pour apprendre Excel en pratiquant : des leçons courtes, un vrai tableur dans la page, et des exercices corrigés automatiquement avec des explications quand la réponse est fausse.
 
-Tout ce que l'application simule se comporte comme Excel 365. Une fonction ou une manipulation qui n'est pas encore simulée exactement n'est pas proposée.
+L'objectif est de se comporter exactement comme Excel 365 : une fonction ou une manipulation qui n'est pas simulée fidèlement n'est pas proposée. Les quelques comportements qui restent à confirmer dans Excel sont listés par `npm run report:unverified`.
 
 ![Le catalogue des modules](docs/images/catalogue.png)
 
 ## Ce qu'on y trouve
 
 - **Des modules pédagogiques**, rangés par parcours (débutant, intermédiaire) : références relatives et absolues, fonctions de base, fonctions logiques, calculs conditionnels, fonctions de recherche.
-- **Un tableur intégré** : saisie de formules, recopie avec la poignée, copier-coller, somme automatique, tri, filtre, formats de nombre, annuler et rétablir.
+- **Un tableur intégré** : saisie de formules, recopie avec la poignée, copier-coller, somme automatique, tri, filtre et formats de nombre (selon l'exercice), annuler et rétablir.
 - **Quatre types d'exercices** : formule à écrire, QCM, manipulation dans la feuille, défi en plusieurs tâches.
 - **Une correction qui explique** : l'application repère les erreurs fréquentes (référence à bloquer avec `$`, plage décalée, résultat tapé à la main…), surligne les cellules en cause et propose des indices progressifs.
 - **Les fonctions en français ou en anglais** : un bouton FR | EN change les noms des fonctions et le séparateur d'arguments (`=SOMME(A1;A2)` ou `=SUM(A1,A2)`) dans les leçons comme dans la feuille.
 - **Un bac à sable** pour essayer librement.
 - **La progression enregistrée dans le navigateur**, avec export et import en fichier JSON pour changer d'ordinateur.
-- **L'accessibilité** : navigation complète au clavier, lecteurs d'écran, contrastes vérifiés.
+- **L'accessibilité** : navigation au clavier, structure compatible avec les lecteurs d'écran (vérifiée par axe-core), couleurs conformes au niveau WCAG AA.
 
 ### Un exercice corrigé
 
-La formule est juste dans la première cellule, mais la recopie décale le taux de TVA. L'application le dit et montre les cellules fausses :
+La formule de la première cellule est juste, mais la recopie décale le taux de TVA. L'application le dit et montre les cellules fausses :
 
 ![Un exercice avec son diagnostic](docs/images/exercice.png)
 
 ### Les fonctions en anglais
 
-Avec le bouton EN, les formules des leçons et de la feuille passent en anglais (`COUNT`, `COUNTA`) ; l'interface reste en français :
+Avec le bouton EN, les formules des leçons et de la feuille passent en anglais (`COUNT`, `COUNTA`, et `=COUNT(B2:B7)` dans la barre de formule) ; l'interface reste en français :
 
 ![Une leçon avec les fonctions en anglais](docs/images/anglais.png)
 
@@ -35,7 +35,7 @@ Avec le bouton EN, les formules des leçons et de la feuille passent en anglais 
 
 ## Démarrer
 
-Il faut Node.js 22 ou plus récent.
+Il faut Node.js 22.22 ou plus récent, en version LTS (22, 24…).
 
 ```bash
 npm install
@@ -44,7 +44,7 @@ npm run dev
 
 Puis ouvre l'adresse affichée (par défaut http://localhost:5173).
 
-L'application est entièrement statique : `npm run build` produit le dossier `dist/`, à déposer sur n'importe quel hébergement de fichiers (GitHub Pages, Netlify, un simple serveur web). Aucun serveur ni compte n'est nécessaire.
+L'application est entièrement statique : `npm run build` produit le dossier `dist/`, à déposer sur n'importe quel hébergement statique (GitHub Pages, Netlify, un simple serveur web). Aucun serveur applicatif ni compte n'est nécessaire.
 
 ## Commandes
 
@@ -90,7 +90,7 @@ Les documents de conception sont dans `docs/`, en français :
 - [FONCTIONS.md](docs/FONCTIONS.md) : les fonctions Excel prises en charge et leur comportement exact.
 - [MODULE_SDK.md](docs/MODULE_SDK.md) : la référence pour écrire un module.
 - [CREER_UN_MODULE.md](docs/CREER_UN_MODULE.md) : le guide pas à pas.
-- [CATALOGUE.md](docs/CATALOGUE.md) : les modules prévus.
+- [CATALOGUE.md](docs/CATALOGUE.md) : les modules prévus (proposition).
 - [UX.md](docs/UX.md) : l'interface et l'accessibilité.
 
 ## Licence
