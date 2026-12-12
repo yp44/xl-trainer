@@ -17,8 +17,8 @@ export interface RefSpan {
   color: number;
 }
 
-const WORD = /[A-Za-z0-9_.À-ɏ]/;
-const SHEET_RE = /(?:'((?:[^']|'')+)'|([A-Za-z_À-ɏ][\w.À-ɏ]*))!/y;
+const WORD = /[A-Za-z0-9_.À-ÖØ-öø-ɏ]/;
+const SHEET_RE = /(?:'((?:[^']|'')+)'|([A-Za-z_À-ÖØ-öø-ɏ][\w.À-ÖØ-öø-ɏ]*))!/y;
 const CELL = String.raw`\$?[A-Za-z]{1,3}\$?\d+`;
 const REF_RE = new RegExp(String.raw`(${CELL})(?::(${CELL}))?`, 'y');
 const OPERATORS = '+-*/^&<>=:';
@@ -164,7 +164,7 @@ export function functionPrefixAt(
   if (next !== undefined && WORD.test(next)) return null;
   let start = caret;
   while (start > 1 && WORD.test(text[start - 1]!)) start--;
-  if (start === caret || !/[A-Za-zÀ-ɏ]/.test(text[start]!)) return null;
+  if (start === caret || !/[A-Za-zÀ-ÖØ-öø-ɏ]/.test(text[start]!)) return null;
   const before = text[start - 1]!;
   const sep = CONVENTIONS[locale].argSeparator;
   if (!(start === 1 || before === '(' || before === sep || before === ' ' || OPERATORS.includes(before)))

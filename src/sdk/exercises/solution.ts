@@ -6,7 +6,7 @@ import type { SolutionAction } from './types';
 
 export function applySolution(store: WorkbookStore, actions: SolutionAction[] | undefined): void {
   for (const a of actions ?? []) {
-    if ('set' in a) applyCells(store.wb, store.sheet, a.set);
+    if ('set' in a) applyCells(store.wb, store.mainSheet, a.set);
     else if ('select' in a) store.goTo(a.select);
     else if ('structure' in a) {
       expectOk(store.goTo(a.range), `select ${a.range}`);
@@ -15,6 +15,8 @@ export function applySolution(store: WorkbookStore, actions: SolutionAction[] | 
       expectOk(store.setColumnWidth(parseAddress(`${a.columnWidth}1`)!.col, a.px), 'columnWidth');
     } else if ('renameSheet' in a) {
       expectOk(store.renameSheet(a.renameSheet, a.to), 'renameSheet');
+    } else if ('defineName' in a) {
+      expectOk(store.defineName(a.defineName, a.refersTo), 'defineName');
     } else if ('moveSheet' in a) {
       expectOk(store.moveSheet(a.moveSheet, a.index), 'moveSheet');
     } else {

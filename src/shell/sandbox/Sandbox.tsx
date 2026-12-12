@@ -27,6 +27,7 @@ const ALL_FEATURES: FeatureFlags = {
   formats: true,
   insertDelete: true,
   sheets: true,
+  names: true,
   autosum: true,
   autocomplete: true,
 };

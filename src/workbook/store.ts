@@ -4,7 +4,14 @@
  * feature flags and the action log used by exercises. Pure TypeScript: the React components
  * only translate DOM events into calls to this store.
  */
-import { formatAddress, formatArea, parseArea, type Area, type CellAddress } from '../engine/address';
+import {
+  formatAddress,
+  formatArea,
+  parseArea,
+  quoteSheet,
+  type Area,
+  type CellAddress,
+} from '../engine/address';
 import { parseFormula, printFormula, translateFormula } from '../engine/formula';
 import { localizeFunction } from '../engine/locale/functions';
 import type { Locale } from '../engine/locale/locale';
@@ -12,6 +19,7 @@ import { EMPTY, ExcelError, isEmpty, type ErrorCode, type Scalar } from '../engi
 import { planFill } from './autofill';
 import { DISABLED_MESSAGE, resolveFeatures, type FeatureFlags, type ResolvedFeatures } from './features';
 import { parseInput } from './input';
+import { nameError, NAME_RULES } from './names';
 import { adjustArea, adjustCoord, type StructureOp } from './structure';
 import { shiftedData, Workbook, type CellData, type WorkbookState } from './workbook';
 
@@ -42,7 +50,8 @@ export type ActionName =
   | 'sheet'
   | 'insertDelete'
   | 'hide'
-  | 'columnWidth';
+  | 'columnWidth'
+  | 'name';
 
 export type StoreEvent =
   { type: 'selection'; range: string; active: string } | { type: 'action'; action: ActionName };
@@ -179,6 +188,11 @@ const MSG = {
   sheetLong: 'Le nom de la feuille ne peut pas dépasser 31 caractères.',
   sheetChars: 'Le nom de la feuille ne peut contenir ni deux-points ni les caractères \\ / ? * [ ]',
   unknownSheet: 'Cette feuille n’existe pas.',
+  nameInvalid: `Tape une référence (B1, A1:C5) ou un nom valide. ${NAME_RULES}`,
+  nameTaken: 'Ce nom existe déjà (les majuscules ne comptent pas).',
+  refersTo:
+    'La référence doit être une cellule ou une plage absolue, avec des $ : par exemple =Feuil1!$B$1 ou =$B$2:$B$9. Le simulateur ne propose pas les noms relatifs.',
+  unknownName: 'Ce nom n’existe pas.',
   hideFiltered:
     'Un filtre est actif sur ces lignes : retire-le avant de masquer ou d’afficher des lignes à la main.',
   filterHidden:
@@ -235,6 +249,8 @@ export class WorkbookStore {
   private layouts = new Map<string, SheetLayout>();
   /** Position of each sheet of the exercise at creation, by current name (drafts match on it). */
   private origins = new Map<string, number>();
+  /** Sheet names when the store was created, by origin index. */
+  private originalNames: string[] = [];
 
   constructor(opts: StoreOptions = {}) {
     this.language = opts.language ?? 'fr';
@@ -250,6 +266,7 @@ export class WorkbookStore {
       });
     this.sheet = this.wb.sheetNames()[0]!;
     this.wb.sheetNames().forEach((n, i) => this.origins.set(n, i));
+    this.originalNames = this.wb.sheetNames();
     this.lockedSheet = this.sheet;
     this.locked = opts.locked ?? [];
     this.decorations = opts.decorations ?? new Map();
@@ -586,8 +603,20 @@ export class WorkbookStore {
     }
     const def = this.wb.getName(t);
     if (def) {
+      if (def.area.bottom >= this.rows || def.area.right >= this.cols) return fail(MSG.outsideGrid);
       if (def.sheet !== this.sheet) this.setSheet(def.sheet);
       this.selectArea(def.area);
+      return ok;
+    }
+    // A reference on a sheet, as in Excel's Name Box: Janvier!B5, 'Ventes 2026'!A1:C3
+    const target = t.includes('!') ? parseRefersTo(t, this.sheet) : null;
+    if (target) {
+      const sheet = this.wb.sheetNames().find((n) => n.toLowerCase() === target.sheet.toLowerCase());
+      if (!sheet) return fail(MSG.unknownSheet);
+      const a = target.area;
+      if (a.bottom >= this.rows || a.right >= this.cols) return fail(MSG.outsideGrid);
+      if (sheet !== this.sheet) this.setSheet(sheet);
+      this.selectArea(a);
       return ok;
     }
     return fail(MSG.nameBox);
@@ -1388,6 +1417,87 @@ export class WorkbookStore {
   }
 
   // -------------------------------------------------------------------------------------------
+  // Defined names
+
+  /** The first sheet of the exercise, where its targets and checks are. */
+  get mainSheet(): string {
+    for (const n of this.wb.sheetNames()) if (this.origins.get(n) === 0) return n;
+    return this.wb.sheetNames()[0]!;
+  }
+
+  /** Name Box text: the name of the selection when it is exactly a defined name (Excel). */
+  nameBoxText(): string {
+    const a = this.area();
+    for (const [n, d] of this.wb.exportNames())
+      if (d.sheet.toLowerCase() === this.sheet.toLowerCase() && sameArea(d.area, a)) return n;
+    return this.activeAddress();
+  }
+
+  /** Enter in the Name Box: goes to a reference or a name, or names the selection. */
+  nameBoxEnter(text: string): StoreResult {
+    const t = text.trim();
+    const r = this.goTo(t);
+    if (r.ok || !this.features.names) return r;
+    // A reference that goTo refused (outside the grid, unknown sheet) keeps goTo's message
+    const looksLikeRef =
+      t.includes('!') ||
+      !!parseArea(t.replace(/\$/g, '')) ||
+      /^\$?(\d+):\$?(\d+)$/.test(t) ||
+      /^\$?([A-Za-z]{1,3}):\$?([A-Za-z]{1,3})$/.test(t);
+    if (looksLikeRef) return r;
+    if (nameError(t)) return fail(MSG.nameInvalid);
+    return this.defineName(t, `${quoteSheet(this.sheet)}!${absArea(this.area())}`);
+  }
+
+  /** Defined names: name, reference (=Feuil1!$B$1), sheet and area. */
+  definedNames(): { name: string; refersTo: string; sheet: string; area: Area }[] {
+    return this.wb
+      .exportNames()
+      .map(([name, d]) => ({
+        name,
+        sheet: d.sheet,
+        area: d.area,
+        refersTo: `=${quoteSheet(d.sheet)}!${absArea(d.area)}`,
+      }))
+      .sort((x, y) => x.name.localeCompare(y.name, 'fr'));
+  }
+
+  /**
+   * Defines a workbook-level name (Name Box or Name Manager). `refersTo` is a cell or a range,
+   * with or without the sheet: =Feuil1!$B$1, $B$2:$B$9. Like sheet operations, it is not
+   * undoable and clears the undo history (docs/FONCTIONS.md §8, n° 57).
+   */
+  defineName(name: string, refersTo: string): StoreResult {
+    if (!this.features.names) return fail(DISABLED_MESSAGE);
+    if (nameError(name)) return fail(NAME_RULES);
+    if (this.wb.getName(name)) return fail(MSG.nameTaken);
+    const target = parseRefersTo(refersTo, this.sheet);
+    if (!target || !target.absolute) return fail(MSG.refersTo);
+    const sheet = this.wb.sheetNames().find((n) => n.toLowerCase() === target.sheet.toLowerCase());
+    if (!sheet) return fail(MSG.unknownSheet);
+    if (target.area.bottom >= this.rows || target.area.right >= this.cols) return fail(MSG.outsideGrid);
+    this.wb.defineName(name, sheet, formatArea(target.area));
+    this.afterNameChange();
+    return ok;
+  }
+
+  deleteName(name: string): StoreResult {
+    if (!this.features.names) return fail(DISABLED_MESSAGE);
+    if (!this.wb.getName(name)) return fail(MSG.unknownName);
+    this.wb.deleteName(name);
+    this.afterNameChange();
+    return ok;
+  }
+
+  private afterNameChange(): void {
+    this.undoStack = [];
+    this.redoStack = [];
+    this.clipboard = null;
+    this.recordAction('name');
+    this.bump();
+  }
+
+  // -------------------------------------------------------------------------------------------
   // Rows and columns: insert, delete, hide, width
 
   private layout(sheet: string = this.sheet): SheetLayout {
@@ -1419,6 +1529,19 @@ export class WorkbookStore {
   /** Position at creation of a sheet of the exercise; undefined for a sheet the student added. */
   originOf(sheet: string): number | undefined {
     return this.origins.get(sheet);
+  }
+
+  /** Name each sheet had when the store was created, in that order. */
+  originalSheetNames(): string[] {
+    return [...this.originalNames];
+  }
+
+  /** Current name of the sheet created as `original` (renamed since, perhaps), or undefined. */
+  currentSheetName(original: string): string | undefined {
+    const i = this.originalNames.findIndex((n) => n.toLowerCase() === original.toLowerCase());
+    if (i < 0) return undefined;
+    for (const [n, o] of this.origins) if (o === i) return n;
+    return undefined;
   }
 
   /** Layout of every sheet, for drafts. */
@@ -1720,4 +1843,32 @@ function shiftDecorations(decos: Map<string, CellDecoration>, op: StructureOp): 
     }
   }
   return out;
+}
+
+/** $B$1 or $B$2:$C$9. */
+function absArea(a: Area): string {
+  const cell = (row: number, col: number) =>
+    formatAddress({ row, col }).replace(/^([A-Z]+)(\d+)$/, '$$$1$$$2');
+  const tl = cell(a.top, a.left);
+  return a.top === a.bottom && a.left === a.right ? tl : `${tl}:${cell(a.bottom, a.right)}`;
+}
+
+/** "=Feuil1!$B$1", "'Ventes 2026'!B2:B9" or "$B$1" (on `current`). */
+function parseRefersTo(
+  text: string,
+  current: string,
+): { sheet: string; area: Area; absolute: boolean } | null {
+  const t = text.trim().replace(/^=/, '');
+  const bang = t.lastIndexOf('!');
+  const sheet =
+    bang < 0
+      ? current
+      : t
+          .slice(0, bang)
+          .replace(/^'(.*)'$/, '$1')
+          .replace(/''/g, "'");
+  const ref = t.slice(bang + 1);
+  const area = parseArea(ref.replace(/\$/g, ''));
+  const absolute = /^\$[A-Za-z]{1,3}\$\d+(:\$[A-Za-z]{1,3}\$\d+)?$/.test(ref);
+  return area ? { sheet, area, absolute } : null;
 }

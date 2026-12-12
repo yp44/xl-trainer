@@ -62,6 +62,28 @@ export function cloneWorkbook(wb: Workbook): Workbook {
   return copy;
 }
 
+/**
+ * The student's workbook with every sheet of the exercise under its original name: expected
+ * formulas and perturbations name the sheets as the module wrote them, even after a rename.
+ */
+function withOriginalNames(store: WorkbookStore): { wb: Workbook; sheet: string } {
+  const original = store.originalSheetNames();
+  const current = store.wb.sheetNames();
+  const same = current.every((n) => {
+    const o = store.originOf(n);
+    return o !== undefined && original[o] === n;
+  });
+  if (same) return { wb: store.wb, sheet: store.mainSheet };
+  const wb = cloneWorkbook(store.wb);
+  // Two passes through temporary names, so that no rename collides with another sheet
+  current.forEach((n, i) => wb.renameSheet(n, `\u0000${i}`));
+  current.forEach((n, i) => {
+    const o = store.originOf(n);
+    wb.renameSheet(`\u0000${i}`, o !== undefined ? original[o]! : `\u0001${n}`);
+  });
+  return { wb, sheet: original[0]! };
+}
+
 /** Values are equal on 15 significant digits (or within the tolerance); types must match. */
 function sameValue(a: Scalar, b: Scalar, tolerance = 0): boolean {
   if (typeof a === 'number' && typeof b === 'number') {
@@ -337,8 +359,9 @@ export function validateFormula(
   store: WorkbookStore,
   opts: { spec?: SheetSpec } = {},
 ): ValidationResult {
-  const wb = store.wb;
-  const sheet = store.sheet;
+  // Targets are on the main sheet of the exercise, whatever sheet the student is looking at;
+  // sheets renamed by the student are read under the names the module uses.
+  const { wb, sheet } = withOriginalNames(store);
   const lang = store.language;
   const area = parseArea(task.target);
   if (!area) throw new Error(`Cible invalide : ${task.target}`);
@@ -536,6 +559,24 @@ export function validateFormula(
         },
       ]);
   }
+  for (const name of rules.requireNames ?? []) {
+    const upper = name.toUpperCase();
+    const uses = (ast: Ast) => {
+      let found = false;
+      walk(ast, (n) => {
+        if (n.type === 'name' && n.name.toUpperCase() === upper) found = true;
+      });
+      return found;
+    };
+    if (!formulas.every((f) => uses(f.ast)))
+      return failure([
+        {
+          kind: 'error',
+          code: 'rule',
+          message: `Le résultat est bon. Utilise le nom ${name} dans la formule pour cet exercice.`,
+        },
+      ]);
+  }
   for (const fn of rules.forbidFunctions ?? []) {
     if (formulas.some((f) => functionsIn(f.ast).has(fn.toUpperCase())))
       return failure([
@@ -581,8 +622,8 @@ export function validateFormula(
   for (const p of rules.perturb ?? []) {
     const s = cloneWorkbook(wb);
     const r = cloneWorkbook(ref);
-    applyCells(s, sheet, p.set);
-    applyCells(r, sheet, p.set);
+    applyCells(s, p.sheet ?? sheet, p.set);
+    applyCells(r, p.sheet ?? sheet, p.set);
     const bad = compareTargets(s, r, sheet, targets, tolerance);
     if (bad.length) {
       const label = p.label ?? 'quand les données changent';
@@ -610,7 +651,8 @@ export function validateFormula(
 // Manipulation
 
 export function snapshotOf(store: WorkbookStore): SheetSnapshot {
-  const { wb, sheet } = store;
+  const { wb } = store;
+  const sheet = store.mainSheet;
   return {
     value: (a) => wb.getValue(sheet, a),
     formula: (a) => wb.getFormula(sheet, a, 'en'),
@@ -619,9 +661,9 @@ export function snapshotOf(store: WorkbookStore): SheetSnapshot {
     selection: store.rangeText(),
     sheetNames: wb.sheetNames(),
     sheet,
-    hiddenRows: store.hiddenRows().map((r) => r + 1),
-    hiddenCols: store.hiddenCols().map(colToLetters),
-    columnWidth: (c) => store.columnWidth(parseAddress(`${c}1`)!.col),
+    hiddenRows: store.hiddenRows(sheet).map((r) => r + 1),
+    hiddenCols: store.hiddenCols(sheet).map(colToLetters),
+    columnWidth: (c) => store.columnWidth(parseAddress(`${c}1`)!.col, sheet),
   };
 }
 
@@ -645,7 +687,8 @@ function checkOne(
   store: WorkbookStore,
   spec?: SheetSpec,
 ): { ok: boolean; message: string; cells: string[] } {
-  const { wb, sheet } = store;
+  const { wb } = store;
+  const sheet = store.mainSheet;
   const fail = (message: string, cells: string[] = []) => ({
     ok: false,
     message: c.message ?? message,
@@ -750,8 +793,8 @@ function checkOne(
       return same ? pass : fail('Les lignes affichées ne sont pas celles attendues : vérifie ton filtre.');
     }
     case 'hidden': {
-      const rows = store.hiddenRows().map((r) => r + 1);
-      const cols = store.hiddenCols().map(colToLetters);
+      const rows = store.hiddenRows(sheet).map((r) => r + 1);
+      const cols = store.hiddenCols(sheet).map(colToLetters);
       const wantRows = [...(c.rows ?? [])].sort((x, y) => x - y);
       const wantCols = (c.cols ?? [])
         .map((l) => parseAddress(`${l}1`)!.col)
@@ -777,6 +820,27 @@ function checkOne(
       const same = names.length === c.names.length && names.every((n, i) => n === c.names[i]);
       return same ? pass : fail(`Les onglets doivent être, dans l'ordre : ${c.names.join(', ')}.`);
     }
+    case 'definedName': {
+      const def = wb.getName(c.name);
+      const want = parseArea(c.range.replace(/\$/g, ''));
+      if (!want) throw new Error(`Plage invalide dans definedName : ${c.range}`);
+      // The sheet as the module names it, renamed since perhaps
+      const onSheet = ((c.sheet && store.currentSheetName(c.sheet)) ?? c.sheet ?? sheet).toLowerCase();
+      const same =
+        def !== undefined &&
+        def.sheet.toLowerCase() === onSheet &&
+        def.area.top === want.top &&
+        def.area.left === want.left &&
+        def.area.bottom === want.bottom &&
+        def.area.right === want.right;
+      if (!def) return fail(`Le nom ${c.name} n'existe pas encore.`);
+      if (same) return pass;
+      return fail(
+        c.sheet
+          ? `Le nom ${c.name} doit faire référence à ${c.range} de la feuille ${c.sheet}.`
+          : `Le nom ${c.name} doit faire référence à {cell:${c.range}}.`,
+      );
+    }
     case 'usedAction': {
       const labels: Record<string, string> = {
         fillHandle: 'la poignée de recopie',
@@ -790,6 +854,7 @@ function checkOne(
         hide: 'la commande Masquer',
         columnWidth: 'le redimensionnement des colonnes',
         sheet: 'les onglets des feuilles',
+        name: 'la zone Nom ou le gestionnaire de noms',
       };
       return store.usedActions().includes(c.action)
         ? pass

@@ -86,7 +86,7 @@ class Checker {
   apply(
     where: string,
     actions: SolutionAction[] | undefined,
-    features?: { filter?: boolean; insertDelete?: boolean; sheets?: boolean },
+    features?: { filter?: boolean; insertDelete?: boolean; sheets?: boolean; names?: boolean },
     sheetName?: string,
   ): void {
     for (const a of actions ?? []) {
@@ -98,6 +98,8 @@ class Checker {
         if ('structure' in a && !WHOLE.test(String(a.range)))
           this.add(`${where} solution`, `plage de lignes ou de colonnes invalide ${String(a.range)}`);
         if ('columnWidth' in a) this.column(`${where} solution`, a.columnWidth);
+      } else if ('defineName' in a) {
+        if (!features?.names) this.add(`${where} solution`, 'cette action demande features: { names: true }');
       } else if ('renameSheet' in a || 'moveSheet' in a) {
         if (!features?.sheets)
           this.add(`${where} solution`, 'cette action demande features: { sheets: true }');
@@ -177,7 +179,8 @@ class Checker {
         where,
         ex.solution.apply,
         'features' in ex
-          ? (ex.features as { filter?: boolean; insertDelete?: boolean; sheets?: boolean } | undefined)
+          ? (ex.features as
+              { filter?: boolean; insertDelete?: boolean; sheets?: boolean; names?: boolean } | undefined)
           : undefined,
         'sheet' in ex && isObject(ex.sheet) ? (ex.sheet as { name?: string }).name : undefined,
       );
@@ -209,6 +212,31 @@ class Checker {
       }
       default:
         this.add(where, `type d'exercice inconnu ${String((ex as { type?: unknown }).type)}`);
+    }
+    if (ex.type !== 'quiz' && isObject(ex.sheet)) this.sheetNames(where, ex);
+  }
+
+  /** Sheets named by perturbations and definedName checks exist in the exercise's sheet. */
+  sheetNames(where: string, ex: Exclude<Exercise, { type: 'quiz' }>): void {
+    const spec = ex.sheet;
+    const names = [spec.name ?? '', ...(spec.extraSheets ?? []).map((x) => x.name ?? '')].map((n) =>
+      n.toLowerCase(),
+    );
+    const known = (n: string | undefined) => n === undefined || names.includes(n.toLowerCase());
+    const tasks: (FormulaTask | { checks: SheetCheck[] })[] =
+      ex.type === 'formula'
+        ? [ex]
+        : ex.type === 'manipulation'
+          ? [ex]
+          : (ex.tasks ?? []).filter((t) => t.kind !== 'answer');
+    for (const t of tasks) {
+      if ('checks' in t)
+        for (const c of t.checks)
+          if (c.kind === 'definedName' && !known(c.sheet))
+            this.add(where, `feuille inconnue ${String(c.sheet)} dans definedName`);
+      if ('rules' in t)
+        for (const p of t.rules?.perturb ?? [])
+          if (!known(p.sheet)) this.add(where, `feuille inconnue ${String(p.sheet)} dans perturb`);
     }
   }
 

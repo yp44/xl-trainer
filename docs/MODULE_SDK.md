@@ -153,7 +153,8 @@ type SolutionAction =
   | { structure: 'insertRows' | 'deleteRows' | 'insertCols' | 'deleteCols' | 'hideRows' | 'unhideRows' | 'hideCols' | 'unhideCols'; range: string }
   | { columnWidth: string; px: number } // largeur de la colonne 'A' en pixels (features: { insertDelete: true })
   | { renameSheet: string; to: string } // features: { sheets: true }
-  | { moveSheet: string; index: number }; // position finale parmi les onglets
+  | { moveSheet: string; index: number } // position finale parmi les onglets
+  | { defineName: string; refersTo: string }; // ex. { defineName: 'TauxTVA', refersTo: 'Prix!$B$1' } (features: { names: true })
 ```
 
 `RichText` accepte des balises légères interprétées dans la langue courante : `{f:=SUM(A1:A3)}` (formule), `{fn:SUMIF}` (nom de fonction), `{err:VALUE}`, `{bool:true}`, `{num:2.5}`, `{date:2026-03-12}` (date écrite comme l'élève la tape : 12/03/2026 en français, 3/12/2026 en anglais), `{kbd:F4}`, `{cell:F2}` (référence cliquable qui sélectionne la cellule dans la feuille de l'exercice). Les accolades sont comptées : `{f:=SUM({1,2})}` reste une seule balise. Une balise inconnue reste du texte. `{f:...}` accepte aussi un fragment (`{f:">100"}`) ; un texte qui ne se lit pas comme une formule est affiché tel quel.
@@ -169,6 +170,7 @@ interface FormulaExercise extends ExerciseBase {
   expected: ExpectedValues; // calculé à partir d'une formule de référence OU valeurs littérales
   rules?: {
     requireFunctions?: string[]; // canoniques ; vérifié dans l'AST
+    requireNames?: string[]; // noms définis que chaque formule cible doit employer (casse indifférente)
     forbidFunctions?: string[];
     forbidHardcodedNumbers?: boolean | { allow: number[] }; // ex. autoriser 0 et 1
     requireFormula?: boolean; // défaut true : une constante est refusée
@@ -185,6 +187,7 @@ type ExpectedValues =
 
 interface Perturbation {
   set: Record<string, CellSpec>; // ex. { B3: 1234 }
+  sheet?: string; // feuille modifiée (défaut : la feuille principale)
   label?: string; // pour le message : « … quand les ventes de mars changent »
 }
 ```
@@ -210,13 +213,16 @@ type SheetCheck =
   | { kind: 'filtered'; range: string; visibleRows: number[] } // lignes visibles après filtre
   | { kind: 'hidden'; rows?: number[]; cols?: string[] } // exactement ces lignes (1, 2…) et colonnes masquées à la main
   | { kind: 'sheets'; names: string[] } // les onglets, dans l'ordre
-  | { kind: 'usedAction'; action: 'fillHandle' | 'f4' | 'copyPaste' | 'autosum' | 'sort' | 'filter' | 'format' | 'insertDelete' | 'hide' | 'columnWidth' | 'sheet' } // via l'historique
+  | { kind: 'definedName'; name: string; range: string; sheet?: string } // le nom désigne cette plage (de la feuille principale par défaut)
+  | { kind: 'usedAction'; action: 'fillHandle' | 'f4' | 'copyPaste' | 'autosum' | 'sort' | 'filter' | 'format' | 'insertDelete' | 'hide' | 'columnWidth' | 'sheet' | 'name' } // via l'historique
   | { kind: 'custom'; id: string; check: (s: SheetSnapshot, h: History) => CheckResult };
 ```
 
 `formulaShape` compare les formules en notation **R1C1 relative interne** : `=B2*$B$1` en D2 et `=B3*$B$1` en D3 ont la même forme. C'est ce qui permet de vérifier une recopie et l'usage de `$`.
 
 `custom` est une échappatoire réservée aux cas non couverts ; elle doit être testée dans le module. Le `SheetSnapshot` donne aussi `sheetNames`, `sheet`, `hiddenRows`, `hiddenCols` et `columnWidth('A')` (pixels, 110 par défaut).
+
+La **feuille principale** est la première feuille de la `SheetSpec` (celle de `name`), même si l'élève l'a renommée, déplacée ou a changé d'onglet : les vérifications `values`, `formulaShape`, `expected` et les perturbations sans `sheet` y lisent leurs cellules.
 
 Une feuille dont la solution renomme ou déplace des onglets doit nommer sa feuille principale (`name: 'Feuil1'`) : sinon son nom dépend de la langue des fonctions.
 
@@ -300,6 +306,7 @@ interface FeatureFlags {
   formats?: boolean; // défaut false (menu des formats de nombre)
   insertDelete?: boolean; // défaut false (insérer, supprimer, masquer des lignes/colonnes, largeur)
   sheets?: boolean; // défaut false (onglets : ajouter, renommer, déplacer)
+  names?: boolean; // défaut false (créer et supprimer des noms : zone Nom, gestionnaire de noms)
   autosum?: boolean; // défaut true
   autocomplete?: boolean; // défaut true (saisie semi-automatique des noms de fonctions)
 }

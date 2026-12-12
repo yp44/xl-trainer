@@ -13,6 +13,8 @@ export interface FeatureFlags {
   /** Insert, delete and hide rows and columns, column widths. */
   insertDelete?: boolean;
   sheets?: boolean;
+  /** Defined names: Name Box and Name Manager. */
+  names?: boolean;
   autosum?: boolean;
   /** Function name autocomplete while typing a formula. */
   autocomplete?: boolean;
@@ -30,6 +32,7 @@ export const DEFAULT_FEATURES: ResolvedFeatures = {
   formats: false,
   insertDelete: false,
   sheets: false,
+  names: false,
   autosum: true,
   autocomplete: true,
 };

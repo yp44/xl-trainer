@@ -34,7 +34,7 @@ export function truncateDigits(raw: string): string {
   return exp === undefined ? out : `${out}e${exp}`;
 }
 
-const WORD_START = /[A-Za-z_\\À-ɏ]/;
+const WORD_START = /[A-Za-z_\\À-ÖØ-öø-ɏ]/;
 const TWO_CHAR_OPS = ['<=', '>=', '<>'];
 const ONE_CHAR_OPS = '+-*/^&=<>%:';
 
@@ -150,7 +150,7 @@ export function tokenize(text: string, locale: Locale): Token[] {
       let sheet: string | undefined;
       let j = i;
       const quoted = /^'((?:[^']|'')+)'!/.exec(rest);
-      const plain = /^([A-Za-z_À-ɏ][A-Za-z0-9_.À-ɏ]*)!/.exec(rest);
+      const plain = /^([A-Za-z_À-ÖØ-öø-ɏ][A-Za-z0-9_.À-ÖØ-öø-ɏ]*)!/.exec(rest);
       if (quoted) {
         sheet = quoted[1]!.replace(/''/g, "'");
         j += quoted[0].length;
@@ -205,7 +205,7 @@ export function tokenize(text: string, locale: Locale): Token[] {
       if (sheet !== undefined)
         fail('Il y a un problème avec cette formule : référence de cellule attendue après « ! ».');
 
-      const word = /^[A-Za-z_\\À-ɏ][A-Za-z0-9_.À-ɏ]*/.exec(rest);
+      const word = /^[A-Za-z_\\À-ÖØ-öø-ɏ][A-Za-z0-9_.À-ÖØ-öø-ɏ]*/.exec(rest);
       if (!word) fail('Il y a un problème avec cette formule.');
       const w = word![0];
       const isCall = text[i + w.length] === '(';
