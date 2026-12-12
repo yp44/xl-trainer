@@ -442,7 +442,7 @@ Je n'ai pas pu confirmer ces comportements dans une source Microsoft. Le moteur 
 17. `=NB.SI(A1:A5;"<>")` avec une cellule contenant `=""`.
 18. `=NB.SI(A1:A5;5)` avec A1 contenant le **texte** `"5"`.
 19. `=ARRONDI(1,005;2)` → 1,01 ? ; `=ARRONDI(2,675;2)` → 2,68 ? (corrections décimales d'Excel non documentées).
-20. `=0,1+0,2=0,3` → VRAI ? ; `=1*(0,5-0,4-0,1)` → valeur non nulle minuscule ? (Excel corrige certains résultats proches de zéro sans documentation précise).
+20. `=0,1+0,2=0,3` → VRAI ? ; `=1*(0,5-0,4-0,1)` → valeur non nulle minuscule ? (Excel corrige certains résultats proches de zéro sans documentation précise). *Implémenté :* les comparaisons se font sur 15 chiffres significatifs, et un résultat final de `+`/`-` inférieur à 1e-15 fois ses opérandes est ramené à 0.
 21. Saisie de `123456789012345678` : stockée 123456789012345000 (troncature) ou 123456789012346000 (arrondi) ?
 22. Ordre de propagation : `=SOMME(A1:B2)` avec `#N/A` en B1 et `#DIV/0!` en A2.
 23. `=SI.MULTIPLE("a";"A";1;2)` → 1 ?
@@ -464,6 +464,11 @@ Je n'ai pas pu confirmer ces comportements dans une source Microsoft. Le moteur 
 37. Alignement d'un nombre auquel on applique le format Texte après saisie.
 38. Saisies `+A1`, `1E3`, `15 %` (avec espace), `12 mars 2026`, `1 234`.
 39. Un collage remplace-t-il la validation des données de la cellule cible ?
+
+### 8.4 Ajouts après la revue de code de la phase 1
+40. `=RECHERCHEV(A1;...)` avec A1 vide : valeur cherchée traitée comme 0 (supposé, idem EQUIV, EQUIVX, RECHERCHEX).
+41. `=SEQUENCE(2000000)` : `#NOMBRE!` (supposé) quand le résultat dépasse la taille de la feuille.
+42. Saisies `25:00` (durée 1,0417 ?) et `Mar-26` en EN (1er mars 2026 ?).
 
 ## 9. Stratégie de tests de référence
 
