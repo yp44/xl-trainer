@@ -21,8 +21,9 @@ export default function RechercheH() {
           </>,
           <>Impossible de renvoyer une colonne située à gauche de la colonne de recherche.</>,
           <>
-            Le numéro de colonne est écrit en dur : insérer une colonne dans le tableau le décale. Avec{' '}
-            <Formula f="=XLOOKUP(A2,E2:E9,G2:G9)" />, ces limites disparaissent.
+            Le numéro de colonne est écrit en dur : si on insère une colonne dans le tableau, il ne s’ajuste
+            pas et renvoie une autre colonne. Avec <Formula f="=XLOOKUP(A2,E2:E9,G2:G9)" />, les deux
+            dernières limites disparaissent.
           </>,
         ]}
       />

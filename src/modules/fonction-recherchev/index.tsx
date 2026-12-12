@@ -40,7 +40,7 @@ export default defineModule({
     { kind: 'exercise', id: 'defaut-approche', exercise: defautApproche },
     {
       kind: 'explanation',
-      id: 'recherchech',
+      id: 'rechercheh',
       title: 'La version horizontale et les limites',
       Component: RechercheH,
       demo: {

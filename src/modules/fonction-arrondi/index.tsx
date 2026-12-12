@@ -14,7 +14,7 @@ export default defineModule({
       demo: {
         rows: 4,
         cols: 4,
-        cells: { A1: 2.345, B1: '=ROUND(A1,2)', C1: '=ROUNDUP(A1,1)', D1: '=ROUNDDOWN(A1,0)' },
+        cells: { A1: 2.3456, B1: '=ROUND(A1,2)', C1: '=ROUNDUP(A1,1)', D1: '=ROUNDDOWN(A1,0)' },
       },
     },
     { kind: 'exercise', id: 'prix-ttc', exercise: prixTtc },

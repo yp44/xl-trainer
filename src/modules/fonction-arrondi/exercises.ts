@@ -74,7 +74,7 @@ export const cartons: Exercise = {
   },
   target: 'C2:C6',
   expected: { formula: CARTONS(2) },
-  rules: { forbidHardcodedNumbers: { allow: [0] }, perturb: [{ set: { F1: 12 } }, { set: { B3: 7 } }] },
+  rules: { forbidHardcodedNumbers: { allow: [0, 1] }, perturb: [{ set: { F1: 12 } }, { set: { B3: 7 } }] },
   diagnostics: [
     {
       kind: 'ifFormulaEquivalentTo',
@@ -101,7 +101,7 @@ export const entNegatif: Exercise = {
     { id: 'c', label: '{err:NUM}', feedback: '{fn:INT} accepte les nombres négatifs.' },
   ],
   correct: ['b'],
-  hints: ['{fn:INT} va vers l’entier inférieur. Sur une droite graduée, lequel est inférieur à -2,5 ?'],
+  hints: ['{fn:INT} va vers l’entier inférieur. Sur une droite graduée, lequel est inférieur à {num:-2.5} ?'],
   solution: {
     explanation: '{fn:INT} va vers l’entier inférieur : {num:-3}. {fn:ROUNDDOWN} irait vers zéro : {num:-2}.',
   },
@@ -137,7 +137,7 @@ export const tempsFacture: Exercise = {
   target: 'C2:C6',
   expected: { formula: QUART(2) },
   rules: { requireFunctions: ['MROUND'], forbidHardcodedNumbers: true, perturb: [{ set: { F1: 10 } }] },
-  hints: ['{f:=MROUND(B2,$F$1)}'],
+  hints: ['Le multiple est dans {cell:F1} : garde-le fixe avec des $.', '{f:=MROUND(B2,$F$1)}'],
   solution: {
     explanation: `{f:${QUART(2)}} : 52 min donne 45, 38 donne 45, 7 donne 0, 23 donne 30 (le plus proche, à égalité on s’éloigne de zéro).`,
     apply: [{ set: Object.fromEntries(R.map((r) => [`C${r}`, QUART(r)])) }],
@@ -151,9 +151,13 @@ export const affichageSeul: Exercise = {
   question:
     '{cell:A1} et {cell:A2} contiennent {num:1.4}, avec un format sans décimale : elles affichent 1. Que vaut {f:=A1+A2} ?',
   choices: [
-    { id: 'a', label: '{num:2}', feedback: 'Le format ne change pas la valeur : le calcul utilise 1,4.' },
+    {
+      id: 'a',
+      label: '{num:2}',
+      feedback: 'Le format ne change pas la valeur : le calcul utilise {num:1.4}.',
+    },
     { id: 'b', label: '{num:2.8}, affiché 3 avec le même format' },
-    { id: 'c', label: '{num:3}, mais affiché 2', feedback: 'La somme vaut exactement 2,8.' },
+    { id: 'c', label: '{num:3}, mais affiché 2', feedback: 'La somme vaut exactement {num:2.8}.' },
   ],
   correct: ['b'],
   hints: ['Le format arrondit l’affichage, pas la valeur.'],

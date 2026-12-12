@@ -29,7 +29,7 @@ export const nieme: Exercise = {
     rows: 9,
     cols: 5,
     cells: { A1: h('Joueur'), B1: h('Points'), D1: h('Rang'), E1: 3, D2: h('Joueur'), ...classementCells },
-    locked: ['A1:B7', 'D1:D2'],
+    locked: ['A1:B7', 'D1:E1', 'D2'],
   },
   target: 'E2',
   expected: { formula: '=INDEX(A2:A7,E1)' },
@@ -47,7 +47,7 @@ export const nieme: Exercise = {
   ],
   hints: ['La plage des noms est {cell:A2:A7} ; la position est {cell:E1}.'],
   solution: {
-    explanation: '{f:=INDEX(A2:A7,E1)} : la 3e cellule de A2:A7 est A4, Emma.',
+    explanation: '{f:=INDEX(A2:A7,E1)} : la 3e cellule de {cell:A2:A7} est {cell:A4}, Emma.',
     apply: [{ set: { E2: '=INDEX(A2:A7,E1)' } }],
   },
 };
@@ -67,13 +67,13 @@ export const indexHorsPlage: Exercise = {
     { id: 'c', label: '{err:REF}' },
   ],
   correct: ['c'],
-  hints: ['A2:A7 contient combien de cellules ?'],
+  hints: ['{cell:A2:A7} contient combien de cellules ?'],
   solution: { explanation: 'A2:A7 n’a que 6 cellules : la position 8 donne {err:REF}.' },
 };
 
 export const positionClient: Exercise = {
   type: 'formula',
-  id: 'position-client',
+  id: 'rang-joueur',
   title: 'Le rang d’un joueur',
   instructions:
     'En {cell:E2}, avec {fn:MATCH} ou {fn:XMATCH}, renvoie le rang (la position dans le classement) du joueur écrit en {cell:E1}.',
@@ -88,7 +88,7 @@ export const positionClient: Exercise = {
       D2: h('Rang'),
       ...classementCells,
     },
-    locked: ['A1:B7', 'D1:D2'],
+    locked: ['A1:B7', 'D1:E1', 'D2'],
   },
   target: 'E2',
   expected: { formula: '=MATCH(E1,A2:A7,0)' },
@@ -101,7 +101,10 @@ export const positionClient: Exercise = {
         'Sans 3e argument, {fn:MATCH} fait une recherche approchée, prévue pour des données triées. Les noms ne le sont pas : ajoute 0.',
     },
   ],
-  hints: ['{f:=MATCH(E1,A2:A7,0)}, ou {f:=XMATCH(E1,A2:A7)}, exact par défaut.'],
+  hints: [
+    'Le 3e argument 0 demande une correspondance exacte.',
+    '{f:=MATCH(E1,A2:A7,0)}, ou {f:=XMATCH(E1,A2:A7)}, exact par défaut.',
+  ],
   solution: {
     explanation: '{f:=MATCH(E1,A2:A7,0)} : Karim est 4e. {f:=XMATCH(E1,A2:A7)} donne le même résultat.',
     apply: [{ set: { E2: '=MATCH(E1,A2:A7,0)' } }],
@@ -133,14 +136,14 @@ const PRODUITS: [string, string, number][] = [
   ['Compas', 'P-05', 6.5],
 ];
 
-const PRIX = (r: number) => `=INDEX($C$2:$C$6,MATCH(E${r},$A$2:$A$6,0))`;
+const ARTICLE = (r: number) => `=INDEX($A$2:$A$6,MATCH(E${r},$B$2:$B$6,0))`;
 
 export const prixParNom: Exercise = {
   type: 'formula',
-  id: 'prix-par-nom',
-  title: 'INDEX et EQUIV ensemble',
+  id: 'article-par-code',
+  title: 'INDEX et EQUIV : chercher vers la gauche',
   instructions:
-    'En {cell:F2}, avec {fn:INDEX} et {fn:MATCH}, renvoie le prix de l’article écrit en {cell:E2}. Recopie jusqu’en {cell:F4}.',
+    'En {cell:F2}, avec {fn:INDEX} et {fn:MATCH}, renvoie le nom de l’article dont le code est écrit en {cell:E2}. Le nom est à gauche du code. Recopie jusqu’en {cell:F4}.',
   sheet: {
     rows: 8,
     cols: 6,
@@ -148,11 +151,11 @@ export const prixParNom: Exercise = {
       A1: h('Article'),
       B1: h('Code'),
       C1: h('Prix'),
-      E1: h('Article'),
-      F1: h('Prix'),
-      E2: 'Règle',
-      E3: 'Compas',
-      E4: 'Stylo',
+      E1: h('Code'),
+      F1: h('Article'),
+      E2: 'P-03',
+      E3: 'P-05',
+      E4: 'P-01',
       ...Object.fromEntries(
         PRODUITS.flatMap(([a, c, p], i) => [
           [`A${i + 2}`, a],
@@ -161,26 +164,21 @@ export const prixParNom: Exercise = {
         ]),
       ),
     },
-    formats: { 'F2:F4': 'currency' },
     locked: ['A1:C6', 'E1:F1', 'E2:E4'],
   },
   target: 'F2:F4',
-  expected: { formula: PRIX(2) },
+  expected: { formula: ARTICLE(2) },
   rules: {
     requireFunctions: ['INDEX', 'MATCH'],
-    perturb: [{ set: { E3: 'Gomme', C3: 4 } }, { set: { E3: 'Stylo', E4: 'Cahier' } }],
+    perturb: [{ set: { E3: 'P-04', A5: 'Taille-crayon' } }, { set: { E3: 'P-01', E4: 'P-02' } }],
   },
   hints: [
-    '{fn:MATCH} trouve la ligne : {f:MATCH(E2,$A$2:$A$6,0)}.',
-    '{fn:INDEX} lit le prix à cette ligne : {f:=INDEX($C$2:$C$6,MATCH(E2,$A$2:$A$6,0))}.',
+    '{fn:MATCH} trouve la ligne du code : {f:MATCH(E2,$B$2:$B$6,0)}.',
+    '{fn:INDEX} lit le nom à cette ligne : {f:=INDEX($A$2:$A$6,MATCH(E2,$B$2:$B$6,0))}.',
   ],
   solution: {
-    explanation: `{f:${PRIX(2)}} : les deux plages commencent à la même ligne, donc la position trouvée vaut pour les deux.`,
-    apply: [
-      {
-        set: Object.fromEntries([2, 3, 4].map((r) => [`F${r}`, { v: PRIX(r), format: 'currency' as const }])),
-      },
-    ],
+    explanation: `{f:${ARTICLE(2)}} : les deux plages commencent à la même ligne, donc la position trouvée vaut pour les deux, même si la colonne renvoyée est à gauche.`,
+    apply: [{ set: Object.fromEntries([2, 3, 4].map((r) => [`F${r}`, ARTICLE(r)])) }],
   },
 };
 
@@ -220,7 +218,7 @@ export const grilleTarifs: Exercise = {
     },
     formats: { G3: 'currency' },
     columnWidths: { B: 90, F: 80 },
-    locked: ['A1:D5', 'F1:F3'],
+    locked: ['A1:D5', 'F1:F3', 'G1:G2'],
   },
   tasks: [
     {

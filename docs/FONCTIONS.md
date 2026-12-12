@@ -294,7 +294,7 @@ Analyse d'un critère (`criteria.ts`), sources Microsoft des fonctions NB.SI et 
 ### VLOOKUP / RECHERCHEV, HLOOKUP / RECHERCHEH
 - `valeur_proche` omis = **VRAI** (approximatif) ✅.
 - Exact (`FAUX` ou `0`) : première correspondance, insensible à la casse, jokers acceptés si la valeur cherchée est du texte ✅. Absent → `#N/A`.
-- Approximatif : plus grande valeur ≤ valeur cherchée, en supposant la première colonne triée ; valeur plus petite que la première → `#N/A` ✅. Algorithme exact sur données **non triées** (recherche dichotomique) : **à vérifier** §8 ; les exercices n'en dépendent pas.
+- Approximatif : plus grande valeur ≤ valeur cherchée, en supposant la première colonne triée ; valeur plus petite que la première → `#N/A` ✅. Algorithme exact sur données **non triées** (recherche dichotomique) : **à vérifier** §8 ; les exercices ne dépendent pas de la valeur exacte renvoyée : ils refusent seulement l'oubli du 4e argument, qui donne au moins un résultat faux ou `#N/A` sur leurs données (fiche F12).
 - `no_index_col` < 1 → `#VALUE!` ; > nombre de colonnes → `#REF!` ✅.
 
 ### XLOOKUP / RECHERCHEX

@@ -130,8 +130,8 @@ export const tarifPoids: Exercise = {
     },
   ],
   hints: [
-    'Le 4e argument peut rester vide : {f:XLOOKUP(B2,$E$2:$E$6,$F$2:$F$6,,…)}.',
-    'Le mode_correspondance -1 prend la valeur exacte, sinon la valeur immédiatement inférieure.',
+    'Laisse vide le 4e argument (si_non_trouvé) et mets le mode en 5e argument.',
+    'Le mode_correspondance -1 prend la valeur exacte, sinon la valeur immédiatement inférieure : {f:=XLOOKUP(B2,$E$2:$E$6,$F$2:$F$6,,-1)}.',
   ],
   solution: {
     explanation: `{f:${TARIF(2)}} : {num:5} kg tout juste paie le tarif « à partir de 5 », {num:9.99} kg aussi.`,
@@ -212,7 +212,7 @@ export const derniereCommande: Exercise = {
         perturb: [{ set: { B8: 'Brico+', C7: 50 } }, { set: { B2: 'Zoé Déco', E3: 'Zoé Déco' } }],
       },
       hints: [
-        'Le 6e argument -1 cherche du bas vers le haut ; le 4e et le 5e peuvent rester vides ou valoir 0.',
+        'Le 6e argument -1 cherche du bas vers le haut ; laisse le 4e vide, et le 5e vide ou à {num:0}.',
       ],
     },
     {

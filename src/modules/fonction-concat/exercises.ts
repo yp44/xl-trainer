@@ -95,22 +95,21 @@ export const prixFormat: Exercise = {
   type: 'quiz',
   id: 'prix-format',
   title: 'Un nombre dans un texte',
-  question:
-    '{cell:B2} contient {num:12.5} au format monétaire : elle affiche 12,50 €. Que donne {f:="Prix : "&B2} ?',
+  question: '{cell:B2} contient {num:12.5} au format monétaire. Que donne {f:="Prix : "&B2} ?',
   choices: [
     {
       id: 'a',
-      label: '« Prix : 12,50 € »',
+      label: '« Prix : {num:12.5} € », comme affiché dans B2',
       feedback: 'Le format reste dans la cellule B2 : il ne suit pas la valeur.',
     },
-    { id: 'b', label: '« Prix : 12,5 »' },
+    { id: 'b', label: '« Prix : {num:12.5} »' },
     { id: 'c', label: '{err:VALUE}', feedback: '& accepte les nombres et les convertit en texte.' },
   ],
   correct: ['b'],
   hints: ['Le format change l’affichage de B2, pas sa valeur.'],
   solution: {
     explanation:
-      '& colle la valeur, pas l’affichage : « Prix : 12,5 ». Écris l’unité toi-même, ou utilise la fonction TEXTE quand elle sera disponible.',
+      '& colle la valeur, pas l’affichage : « Prix : {num:12.5} », sans les décimales ni le symbole €. Écris l’unité toi-même, ou utilise la fonction TEXTE quand elle sera disponible.',
   },
 };
 
@@ -121,7 +120,7 @@ export const competences: Exercise = {
   id: 'competences',
   title: 'La liste des compétences',
   instructions:
-    'En {cell:F2}, avec {fn:TEXTJOIN}, liste les compétences de B2:E2 séparées par une virgule et un espace, sans laisser de séparateur pour les cases vides. Recopie jusqu’en {cell:F5}.',
+    'En {cell:F2}, avec {fn:TEXTJOIN}, liste les compétences de {cell:B2:E2} séparées par une virgule et un espace, sans laisser de séparateur pour les cases vides. Recopie jusqu’en {cell:F5}.',
   sheet: {
     rows: 7,
     cols: 6,
@@ -148,7 +147,7 @@ export const competences: Exercise = {
       E5: 'Word',
     },
     columnWidths: { F: 220 },
-    locked: ['A1:F1', 'A2:A5'],
+    locked: ['A1:F1', 'A2:E5'],
   },
   target: 'F2:F5',
   expected: { formula: COMP(2) },
@@ -166,7 +165,7 @@ export const competences: Exercise = {
       message: 'Le séparateur demandé est une virgule suivie d’un espace : ", ".',
     },
   ],
-  hints: ['{f:=TEXTJOIN(", ",TRUE,B2:E2)}'],
+  hints: ['{bool:true} en 2e argument ignore les cases vides.', '{f:=TEXTJOIN(", ",TRUE,B2:E2)}'],
   solution: {
     explanation: `{f:${COMP(2)}} donne « Excel, Word, Anglais » pour Léa.`,
     apply: [{ set: Object.fromEntries([2, 3, 4, 5].map((r) => [`F${r}`, COMP(r)])) }],
@@ -185,7 +184,7 @@ export const vides: Exercise = {
     {
       id: 'c',
       label: '{err:VALUE}',
-      feedback: '{fn:CONCAT} accepte les plages ; c’est {fn:CONCATENATE} qui ne les gère pas.',
+      feedback: '{fn:CONCAT} accepte les plages et colle toutes leurs cellules.',
     },
   ],
   correct: ['a'],
@@ -236,12 +235,12 @@ export const adresseMail: Exercise = {
       target: 'C2:C6',
       expected: { formula: MAIL(2) },
       rules: { perturb: [{ set: { F1: 'societe.com' } }] },
-      hints: ['{f:=B2&"."&A2&"@"&$F$1}'],
+      hints: ['Prénom, point, nom, arobase, domaine.', '{f:=B2&"."&A2&"@"&$F$1}'],
     },
     {
       kind: 'formula',
       instructions:
-        'En {cell:B8}, avec {fn:TEXTJOIN}, liste toutes les adresses de {cell:C2:C6} séparées par « ; » (point-virgule et espace), pour les coller dans un logiciel de messagerie.',
+        'En {cell:B8}, avec {fn:TEXTJOIN}, liste toutes les adresses de {cell:C2:C6} séparées par un point-virgule suivi d’un espace, pour les coller dans un logiciel de messagerie.',
       target: 'B8',
       expected: { formula: '=TEXTJOIN("; ",TRUE,C2:C6)' },
       rules: { requireFunctions: ['TEXTJOIN'] },

@@ -15,8 +15,8 @@ export default function Esperluette() {
         <Formula f="=CONCAT(A2:C2)" /> colle A2, B2 et C2, sans séparateur.
       </P>
       <Callout type="excel">
-        L’ancienne <Fn name="CONCATENATE" /> existe toujours, mais n’accepte pas de plage : préfère{' '}
-        <Fn name="CONCAT" /> ou &amp;.
+        L’ancienne <Fn name="CONCATENATE" /> existe toujours, mais ne colle pas les cellules d’une plage en un
+        seul texte : préfère <Fn name="CONCAT" /> ou &amp;.
       </Callout>
     </Step>
   );

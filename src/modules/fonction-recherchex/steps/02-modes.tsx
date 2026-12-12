@@ -24,9 +24,9 @@ export default function Modes() {
         Contrairement à <Fn name="VLOOKUP" />, ces modes marchent même sur des données non triées.
       </P>
       <P>
-        Le 6e argument, <strong>mode_recherche</strong>, vaut <Num value={1} /> (du haut vers le bas) ou{' '}
-        <Num value={-1} /> (du bas vers le haut) : <Formula f="=XLOOKUP(F1,A2:A9,C2:C9,,0,-1)" /> renvoie la
-        dernière ligne qui correspond.
+        Le 6e argument, <strong>mode_recherche</strong>, peut valoir <Num value={1} /> (du haut vers le bas)
+        ou <Num value={-1} /> (du bas vers le haut) : <Formula f="=XLOOKUP(F1,A2:A9,C2:C9,,0,-1)" /> renvoie
+        la dernière ligne qui correspond.
       </P>
     </Step>
   );

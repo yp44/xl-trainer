@@ -20,7 +20,7 @@ export const tarifProduit: Exercise = {
   id: 'tarif-produit',
   title: 'Le prix d’une référence',
   instructions:
-    'En {cell:B2}, avec {fn:VLOOKUP}, cherche le prix de la référence de A2 dans le catalogue {cell:E2:G7}. Recopie jusqu’en {cell:B6}.',
+    'En {cell:B2}, avec {fn:VLOOKUP}, cherche en correspondance exacte le prix de la référence de {cell:A2} dans le catalogue {cell:E2:G7}. Recopie jusqu’en {cell:B6}.',
   sheet: {
     rows: 9,
     cols: 7,
@@ -121,7 +121,8 @@ export const fraisZone: Exercise = {
   expected: { formula: ZONE(2) },
   rules: { requireFunctions: ['HLOOKUP'], perturb: [{ set: { B3: 'D', F2: 9 } }] },
   hints: [
-    'La ligne 1 du barème contient les zones, la ligne 2 les tarifs : {f:=HLOOKUP(B2,$E$1:$H$2,2,FALSE)}.',
+    'La ligne 1 du barème contient les zones, la ligne 2 les tarifs.',
+    '{f:=HLOOKUP(B2,$E$1:$H$2,2,FALSE)}',
   ],
   solution: {
     explanation: `{f:${ZONE(2)}} : la 2e ligne du barème, pour la colonne de la zone.`,
@@ -143,7 +144,7 @@ export const versLaGauche: Exercise = {
       label: 'Oui, avec un numéro de colonne négatif',
       feedback: 'Un numéro inférieur à 1 donne {err:VALUE}.',
     },
-    { id: 'b', label: 'Non : il faut {fn:XLOOKUP} ou {fn:INDEX} avec {fn:MATCH}' },
+    { id: 'b', label: 'Pas directement : il faut {fn:XLOOKUP} ou {fn:INDEX} avec {fn:MATCH}' },
     {
       id: 'c',
       label: 'Oui, avec {bool:true} en 4e argument',
@@ -162,7 +163,7 @@ export const colonneTropGrande: Exercise = {
   type: 'quiz',
   id: 'colonne-trop-grande',
   title: 'Une colonne de trop',
-  question: 'Que renvoie {f:=VLOOKUP("R-12",E2:G7,4,FALSE)}, si le tableau E2:G7 a 3 colonnes ?',
+  question: 'Que renvoie {f:=VLOOKUP("R-12",E2:G7,4,FALSE)}, si le tableau {cell:E2:G7} n’a que 3 colonnes ?',
   choices: [
     {
       id: 'a',
@@ -184,7 +185,7 @@ export const remiseTranche: Exercise = {
   id: 'remise-tranche',
   title: 'Cas réel : la remise par tranche',
   context:
-    'La remise dépend du montant de la commande : 0 % jusqu’à 500 €, 5 % à partir de 500 €, 8 % à partir de 1 000 €, 12 % à partir de 2 000 €. Le barème {cell:E2:F5} est trié par seuil croissant.',
+    'La remise dépend du montant de la commande : 0 % en dessous de {num:500} €, 5 % à partir de {num:500} €, 8 % à partir de {num:1000} €, 12 % à partir de {num:2000} €. Le barème {cell:E2:F5} est trié par seuil croissant.',
   sheet: {
     rows: 8,
     cols: 6,
@@ -230,12 +231,12 @@ export const remiseTranche: Exercise = {
       kind: 'answer',
       question: 'Quelle remise obtient Épicerie Max, en % (écris seulement le nombre) ?',
       answer: 8,
-      hints: ['1 999 € est au-dessus de 1 000 € mais sous 2 000 €.'],
+      hints: ['{num:1999} € est au-dessus de {num:1000} € mais sous {num:2000} €.'],
     },
   ],
   hints: ['Le barème est trié : c’est le cas où la recherche approchée est utile.'],
   solution: {
-    explanation: `{f:${REMISE(2)}} : 740 € donne 5 %, 2 500 € donne 12 %, 120 € donne 0 %, 1 000 € tout juste donne 8 %, 1 999 € donne 8 %.`,
+    explanation: `{f:${REMISE(2)}} : {num:740} € donne 5 %, {num:2500} € donne 12 %, {num:120} € donne 0 %, {num:1000} € tout juste donne 8 %, {num:1999} € donne 8 %.`,
     apply: [
       { set: Object.fromEntries(R.map((r) => [`C${r}`, { v: REMISE(r), format: 'percent' as const }])) },
     ],

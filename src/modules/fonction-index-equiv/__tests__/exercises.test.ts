@@ -23,14 +23,14 @@ describe('fiche INDEX, EQUIV, EQUIVX', () => {
   test('INDEX et EQUIV', () => {
     testExercise(prixParNom, {
       accepts: [
-        '=INDEX($C$2:$C$6,MATCH(E2,$A$2:$A$6,0))',
-        '=INDEX($A$2:$C$6,MATCH(E2,$A$2:$A$6,0),3)',
-        { input: '=INDEX($C$2:$C$6;EQUIV(E2;$A$2:$A$6;0))', language: 'fr' },
+        '=INDEX($A$2:$A$6,MATCH(E2,$B$2:$B$6,0))',
+        '=INDEX($A$2:$C$6,MATCH(E2,$B$2:$B$6,0),1)',
+        { input: '=INDEX($A$2:$A$6;EQUIV(E2;$B$2:$B$6;0))', language: 'fr' },
       ],
       rejects: [
-        { input: '=INDEX(C2:C6,MATCH(E2,A2:A6,0))' },
-        { input: '=INDEX($C$2:$C$6,MATCH(E2,$A$1:$A$6,0))' },
-        { input: '=XLOOKUP(E2,$A$2:$A$6,$C$2:$C$6)' },
+        { input: '=INDEX(A2:A6,MATCH(E2,B2:B6,0))' },
+        { input: '=INDEX($A$2:$A$6,MATCH(E2,$B$1:$B$6,0))' },
+        { input: '=XLOOKUP(E2,$B$2:$B$6,$A$2:$A$6)' },
       ],
     });
   });

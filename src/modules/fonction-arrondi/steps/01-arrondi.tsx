@@ -4,6 +4,9 @@ export default function Arrondi() {
   return (
     <Step title="Trois façons d’arrondir">
       <Syntax fr="ARRONDI(nombre; no_chiffres)" en="ROUND(number, num_digits)" />
+      <P>
+        <Fn name="ROUNDUP" /> et <Fn name="ROUNDDOWN" /> ont la même syntaxe :
+      </P>
       <List
         items={[
           <>
