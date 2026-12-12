@@ -90,12 +90,20 @@ export type CellSpec =
   | string
   | number
   | boolean // raccourci : '=SUM(A1:A3)' est une formule canonique
-  | { v: string | number | boolean; format?: NumberFormatSpec; bold?: boolean; note?: string };
+  | {
+      v: string | number | boolean;
+      en?: string | number | boolean; // valeur quand les fonctions sont en anglais
+      format?: NumberFormatSpec;
+      bold?: boolean;
+      note?: string;
+    };
 ```
 
 **Règle d'écriture des formules** : toutes les formules des modules (feuilles, exercices, solutions, textes) sont écrites **une seule fois en syntaxe canonique anglaise** (`=SUMIF(A2:A10,">5",B2:B10)`). Le SDK les affiche dans la langue choisie par l'élève. Une formule canonique invalide fait échouer le test du module.
 
 Les dates s'écrivent `{ v: '2026-03-12', format: 'date' }` : le SDK les convertit en numéro de série.
+
+**Valeurs qui dépendent de la langue** : Excel reconnaît les noms de jours et de mois de sa propre langue (la recopie de « janvier » ne donne une série que dans un Excel français). `{ v: 'janvier', en: 'January' }` écrit « janvier » quand les fonctions sont en français et « January » en anglais. Les vérifications (`values`, `expected.values`, `ifValueEquals`) attendent aussi la valeur de la langue de l'élève. `en` doit avoir le même type que `v` et ne peut pas être une formule (les formules sont canoniques). Une cellule hors de la grille (`rows`, `cols`) rend la feuille invalide.
 
 ## 5. Composants de contenu
 
@@ -107,6 +115,7 @@ Les dates s'écrivent `{ v: '2026-03-12', format: 'date' }` : le SDK les convert
 | `<Fn name="SUMIF" />`                                             | Affiche un nom de fonction traduit : `SOMME.SI` ou `SUMIF`                                                                      |
 | `<Bool value />`, `<Err code="VALUE" />`                          | `VRAI` / `#VALEUR!` selon la langue                                                                                             |
 | `<Num value={2.5} />`                                             | Nombre au format de la langue (`2,5` / `2.5`)                                                                                   |
+| `<DateValue iso="2026-03-12" />`                                  | Date telle que l'élève la tape : `12/03/2026` en français, `3/12/2026` en anglais (comme la saisie du simulateur)               |
 | `<Sep />`                                                         | Le séparateur d'arguments courant (`;` / `,`)                                                                                   |
 | `<Syntax fn="SUMIF" />`                                           | Bloc de syntaxe : `SOMME.SI(plage; critère; [somme_plage])`, arguments facultatifs entre crochets, noms d'arguments en français |
 | `<Kbd>Ctrl</Kbd>`                                                 | Touche de clavier                                                                                                               |
@@ -137,7 +146,7 @@ interface ExerciseBase {
 type Exercise = FormulaExercise | ManipulationExercise | ChallengeExercise | QuizExercise;
 ```
 
-`RichText` accepte des balises légères interprétées dans la langue courante : `{f:=SUM(A1:A3)}` (formule), `{fn:SUMIF}` (nom de fonction), `{err:VALUE}`, `{bool:true}`, `{num:2.5}`, `{kbd:F4}`, `{cell:F2}` (référence cliquable qui sélectionne la cellule dans la feuille de l'exercice). Les accolades sont comptées : `{f:=SUM({1,2})}` reste une seule balise. Une balise inconnue reste du texte. `{f:...}` accepte aussi un fragment (`{f:">100"}`) ; un texte qui ne se lit pas comme une formule est affiché tel quel.
+`RichText` accepte des balises légères interprétées dans la langue courante : `{f:=SUM(A1:A3)}` (formule), `{fn:SUMIF}` (nom de fonction), `{err:VALUE}`, `{bool:true}`, `{num:2.5}`, `{date:2026-03-12}` (date écrite comme l'élève la tape : 12/03/2026 en français, 3/12/2026 en anglais), `{kbd:F4}`, `{cell:F2}` (référence cliquable qui sélectionne la cellule dans la feuille de l'exercice). Les accolades sont comptées : `{f:=SUM({1,2})}` reste une seule balise. Une balise inconnue reste du texte. `{f:...}` accepte aussi un fragment (`{f:">100"}`) ; un texte qui ne se lit pas comme une formule est affiché tel quel.
 
 ### 6.2 Type 1 : saisie de formule vérifiée
 
@@ -481,7 +490,7 @@ test('total Nord', () => {
 
 - exercice de formule ou tâche de formule d'un défi : le texte tapé dans toute la cible (comme Ctrl+Entrée), en syntaxe anglaise par défaut, ou `{ input, language: 'fr' }` ;
 - QCM : la liste des ids cochés, par exemple `['b']` ;
-- manipulation : une fonction `(store) => { ... }` qui agit sur la feuille ;
+- manipulation : une fonction `(store) => { ... }` (type `SheetAction`) qui agit sur la feuille, avec les fonctions en anglais par défaut, ou `{ input: action, language: 'fr' }` ; l'aide `area('A2:A13')` donne une plage pour `store.fill(...)` ou `store.selectArea(...)` ;
 - tâche « réponse » d'un défi : le texte de la réponse (option `task` pour choisir la tâche).
 
 Pour un exercice de formule, `testExercise` (comme l'application) refuse aussi une réponse obtenue en modifiant les données de départ, et une formule sans référence alors que la formule attendue en a (`=150`) donne le diagnostic `hardcoded-value`, même sans perturbation. Une valeur d'erreur Excel est acceptée si c'est le résultat attendu. Avec `expected.values`, chaque cellule de la cible doit avoir une valeur attendue.

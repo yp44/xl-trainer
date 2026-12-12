@@ -30,6 +30,12 @@ class Checker {
     if (!parseAddress(addr)) this.add(where, `adresse invalide ${addr}`);
     const v = isObject(spec) ? spec.v : spec;
     if (typeof v === 'string' && v.startsWith('=')) this.formula(`${where} ${addr}`, v);
+    if (isObject(spec) && spec.en !== undefined) {
+      if (typeof spec.en === 'string' && spec.en.startsWith('='))
+        this.add(`${where} ${addr}`, 'en ne peut pas être une formule (les formules sont canoniques)');
+      else if (typeof spec.en !== typeof v || (typeof v === 'string' && v.startsWith('=')))
+        this.add(`${where} ${addr}`, 'en doit avoir le même type de valeur que v');
+    }
   }
 
   cells(where: string, cells: unknown): void {
@@ -59,12 +65,19 @@ class Checker {
     if (!Number.isInteger(s.rows) || s.rows < 1 || !Number.isInteger(s.cols) || s.cols < 1)
       this.add(where, 'taille de grille invalide');
     this.cells(where, s.cells);
+    if (isObject(s.cells))
+      for (const addr of Object.keys(s.cells)) {
+        const p = parseAddress(addr);
+        if (p && (p.row >= s.rows || p.col >= s.cols))
+          this.add(where, `${addr} est hors de la grille (${s.rows} lignes, ${s.cols} colonnes)`);
+      }
     for (const [i, x] of (s.extraSheets ?? []).entries()) this.sheet(`${where} (feuille ${i + 2})`, x);
     for (const r of s.locked ?? []) this.range(`${where} locked`, r);
     for (const r of Object.keys(s.formats ?? {})) this.range(`${where} formats`, r);
     if (this.problems.length > before) return;
     try {
       createSheetStore(s, { language: 'fr' });
+      createSheetStore(s, { language: 'en' });
     } catch (e) {
       this.add(where, e instanceof Error ? e.message : String(e));
     }
@@ -156,6 +169,13 @@ class Checker {
     else if (t.kind === 'manipulation') this.checks(where, t.checks);
     else if (t.kind !== 'answer') this.add(where, 'type de tâche inconnu');
   }
+}
+
+/** Returns the problems of a sheet spec (empty when it is valid). */
+export function validateSheetSpec(spec: unknown): string[] {
+  const c = new Checker();
+  c.sheet('feuille', spec);
+  return c.problems;
 }
 
 /** Returns the problems of a module definition (empty when it is valid). */

@@ -871,11 +871,11 @@ export function Spreadsheet({
         <input
           aria-label="Zone Nom"
           className="xl-name-box"
-          value={nameText ?? store.rangeText()}
+          value={nameText ?? store.activeAddress()}
           spellCheck={false}
           autoComplete="off"
           onFocus={(e) => {
-            setNameText(store.rangeText());
+            setNameText(store.activeAddress());
             gridFocus.current = false;
             e.currentTarget.select();
           }}

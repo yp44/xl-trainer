@@ -1,14 +1,18 @@
 /**
  * Rich text with light tags interpreted in the current function language (docs/MODULE_SDK.md
- * §6.1): {f:=SUM(A1:A3)} {fn:SUMIF} {err:VALUE} {bool:true} {kbd:F4} {cell:F2} {num:2.5}.
+ * §6.1): {f:=SUM(A1:A3)} {fn:SUMIF} {err:VALUE} {bool:true} {kbd:F4} {cell:F2} {num:2.5}
+ * {date:2026-03-12}.
  */
 import { Fragment } from 'react';
-import { Bool, CellRef, Err, Fn, Formula, Kbd, Num } from './content';
+import { Bool, CellRef, DateValue, Err, Fn, Formula, Kbd, Num } from './content';
 import type { ErrorCode } from '../engine/values';
 
-export type RichPart = { kind: 'text' | 'f' | 'fn' | 'err' | 'bool' | 'kbd' | 'cell' | 'num'; value: string };
+export type RichPart = {
+  kind: 'text' | 'f' | 'fn' | 'err' | 'bool' | 'kbd' | 'cell' | 'num' | 'date';
+  value: string;
+};
 
-const TAGS = new Set(['f', 'fn', 'err', 'bool', 'kbd', 'cell', 'num']);
+const TAGS = new Set(['f', 'fn', 'err', 'bool', 'kbd', 'cell', 'num', 'date']);
 
 /** Splits rich text into parts. Braces are counted so {f:=SUM({1,2})} stays one tag. */
 export function parseRichText(text: string): RichPart[] {
@@ -73,5 +77,7 @@ function renderPart(p: RichPart) {
       return <CellRef a={p.value} />;
     case 'num':
       return <Num value={Number(p.value)} />;
+    case 'date':
+      return <DateValue iso={p.value} />;
   }
 }

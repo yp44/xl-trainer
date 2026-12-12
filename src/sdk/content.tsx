@@ -4,7 +4,7 @@ import { CONVENTIONS } from '../engine/locale/locale';
 import type { ErrorCode } from '../engine/values';
 import { Spreadsheet } from '../simulator/Spreadsheet';
 import type { FeatureFlags } from '../workbook/features';
-import { boolName, errName, fnName, numText, useFormatFormula, useFunctionLanguage } from './hooks';
+import { boolName, dateText, errName, fnName, numText, useFormatFormula, useFunctionLanguage } from './hooks';
 import { useModuleHost } from './host';
 import { createSheetStore, type SheetSpec } from './sheet';
 
@@ -51,6 +51,11 @@ export function Err({ code }: { code: ErrorCode }) {
 
 export function Num({ value }: { value: number }) {
   return <span className="sdk-num">{numText(value, useFunctionLanguage())}</span>;
+}
+
+/** A date as the student types it in the current language: <DateValue iso="2026-03-12" />. */
+export function DateValue({ iso }: { iso: string }) {
+  return <span className="sdk-num">{dateText(iso, useFunctionLanguage())}</span>;
 }
 
 export function Sep() {

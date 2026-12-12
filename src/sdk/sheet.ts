@@ -42,6 +42,11 @@ export const FORMAT_PRESETS: Record<NumberFormatSpec, string> = {
 
 export interface CellSpecObject {
   v: string | number | boolean;
+  /**
+   * The value when the functions are in English, for words Excel reads in its own language:
+   * { v: 'janvier', en: 'January' } fills as a month list in both languages. Not for formulas.
+   */
+  en?: string | number | boolean;
   format?: NumberFormatSpec;
   bold?: boolean;
   note?: string;
@@ -80,13 +85,19 @@ export function timeToFraction(t: string): number {
   return (Number(m[1]) * 3600 + Number(m[2]) * 60 + Number(m[3] ?? 0)) / 86400;
 }
 
+/** The raw value of a spec in a language: `en` replaces `v` in English when given. */
+export function specRaw(spec: CellSpec, language: Locale = 'fr'): string | number | boolean {
+  if (typeof spec !== 'object') return spec;
+  return language === 'en' && spec.en !== undefined ? spec.en : spec.v;
+}
+
 /** The value a cell spec stores: dates and times become serial numbers, as in applyCells. */
-export function specScalar(spec: CellSpec): string | number | boolean {
+export function specScalar(spec: CellSpec, language: Locale = 'fr'): string | number | boolean {
   const obj: CellSpecObject = typeof spec === 'object' ? spec : { v: spec };
-  if (typeof obj.v === 'string' && (obj.format === 'date' || obj.format === 'longDate'))
-    return isoToSerial(obj.v);
-  if (typeof obj.v === 'string' && obj.format === 'time') return timeToFraction(obj.v);
-  return obj.v;
+  const v = specRaw(spec, language);
+  if (typeof v === 'string' && (obj.format === 'date' || obj.format === 'longDate')) return isoToSerial(v);
+  if (typeof v === 'string' && obj.format === 'time') return timeToFraction(v);
+  return v;
 }
 
 /** Writes spec cells into a sheet. Throws with the address on an invalid canonical formula. */
@@ -95,7 +106,7 @@ export function applyCells(wb: Workbook, sheet: string, cells: Record<string, Ce
     for (const [addr, spec] of Object.entries(cells)) {
       if (!parseAddress(addr)) throw new Error(`Adresse invalide : ${addr}`);
       const obj: CellSpecObject = typeof spec === 'object' ? spec : { v: spec };
-      let v = obj.v;
+      let v = specRaw(spec, wb.locale);
       if (typeof v === 'string' && (obj.format === 'date' || obj.format === 'longDate')) v = isoToSerial(v);
       else if (typeof v === 'string' && obj.format === 'time') v = timeToFraction(v);
       if (typeof v === 'string' && v.startsWith('=')) {

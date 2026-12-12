@@ -20,6 +20,26 @@ export const errName = (code: ErrorCode, lang: Locale): string => errorToText(co
 export const numText = (n: number, lang: Locale): string => formatGeneral(n, lang);
 
 /**
+ * An ISO date ("2026-03-12") written the way the student types it: 12/03/2026 with French
+ * functions, 3/12/2026 (US) with English functions, as the simulator reads input.
+ */
+export function dateText(iso: string, lang: Locale): string {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso);
+  const [y, mo, d] = m ? [Number(m[1]), Number(m[2]), Number(m[3])] : [0, 0, 0];
+  const check = new Date(Date.UTC(y, mo - 1, d));
+  // Before 1900, Excel does not recognise a date: it stores the text.
+  if (
+    !m ||
+    y < 1900 ||
+    check.getUTCFullYear() !== y ||
+    check.getUTCMonth() !== mo - 1 ||
+    check.getUTCDate() !== d
+  )
+    throw new Error(`Date ISO invalide : ${iso}`);
+  return lang === 'fr' ? `${m[3]}/${m[2]}/${y}` : `${mo}/${d}/${y}`;
+}
+
+/**
  * Canonical formula (or formula fragment such as `">100"`) in a language. Text that cannot be
  * parsed is returned unchanged rather than guessed.
  */

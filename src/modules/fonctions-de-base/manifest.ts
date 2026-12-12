@@ -9,6 +9,7 @@ export default defineManifest({
   path: 'debutant',
   order: 7,
   durationMinutes: 35,
+  prerequisites: ['premieres-formules'],
   tags: ['formules', 'fonctions', 'statistiques'],
   functionsCovered: ['SUM', 'AVERAGE', 'MIN', 'MAX', 'COUNT', 'COUNTA'],
   version: '1.0.0',

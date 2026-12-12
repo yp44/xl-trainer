@@ -9,6 +9,7 @@ export default defineManifest({
   path: 'debutant',
   order: 6,
   durationMinutes: 35,
+  prerequisites: ['recopie-series'],
   tags: ['formules', 'références', 'recopie'],
   functionsCovered: [],
   version: '1.0.0',

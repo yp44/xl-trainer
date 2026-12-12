@@ -417,7 +417,8 @@ export function validateFormula(
         });
         if (compareTargets(wb, alt, sheet, targets, tolerance).length === 0) message = d.message;
       } else if (d.kind === 'ifValueEquals') {
-        if (sameValue(wb.getValue(sheet, targets[0]!), specScalar(d.value), tolerance)) message = d.message;
+        if (sameValue(wb.getValue(sheet, targets[0]!), specScalar(d.value, store.language), tolerance))
+          message = d.message;
       } else {
         message = d.detect(ctx);
       }
@@ -658,7 +659,7 @@ function checkOne(
         if (typeof v === 'string' && v.startsWith('=')) {
           setShifted(ref, sheet, v, a, a);
           expected = ref.getValue(sheet, a);
-        } else expected = specScalar(spec);
+        } else expected = specScalar(spec, store.language);
         if (!sameValue(wb.getValue(sheet, a), expected)) bad.push(a);
       }
       return bad.length ? fail(`La valeur de {cell:${bad[0]}} n'est pas celle attendue.`, bad) : pass;
