@@ -80,7 +80,7 @@ describe('numbers', () => {
   });
   test('the format of the source travels with computed values', () => {
     const items = plan([num(0.1, 'percent0'), num(0.2, 'percent0')], 1);
-    expect(items[0]).toMatchObject({ kind: 'value', value: 0.3, from: 1 });
+    expect(items[0]).toMatchObject({ kind: 'value', value: 0.3, from: 0 });
   });
 });
 

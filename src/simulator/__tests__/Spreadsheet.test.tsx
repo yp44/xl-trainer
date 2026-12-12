@@ -41,7 +41,7 @@ function setup(
 
 const cell = (a: string) => screen.getByRole('gridcell', { name: new RegExp(`^${a.replace('$', '\\$')},`) });
 const shown = (a: string) => cell(a).querySelector('[data-display]')?.textContent ?? '';
-const nameBox = () => screen.getByRole('combobox', { name: 'Zone Nom' }) as HTMLInputElement;
+const nameBox = () => screen.getByRole('textbox', { name: 'Zone Nom' }) as HTMLInputElement;
 const formulaBar = () => screen.getByRole('textbox', { name: 'Barre de formule' }) as HTMLInputElement;
 const editor = () => screen.getByRole('textbox', { name: /^Modifier la cellule/ }) as HTMLInputElement;
 const queryEditor = () => screen.queryByRole('textbox', { name: /^Modifier la cellule/ });
@@ -58,7 +58,7 @@ describe('structure and accessibility', () => {
     expect(grid).toHaveAttribute('aria-rowcount', '13');
     expect(grid).toHaveAttribute('aria-colcount', '7');
     expect(screen.getAllByRole('columnheader').map((h) => h.textContent)).toEqual([
-      '',
+      'Tout sélectionner',
       'A',
       'B',
       'C',
@@ -499,8 +499,11 @@ describe('formats, sort, filter', () => {
     const { user, store } = setup({ features: { sort: true } });
     act(() => {
       store.wb.setInput(store.sheet, 'A1', 'Nom', 'en');
+      store.wb.setInput(store.sheet, 'B1', 'Âge', 'en');
       store.wb.setInput(store.sheet, 'A2', 'b', 'en');
+      store.wb.setInput(store.sheet, 'B2', '30', 'en');
       store.wb.setInput(store.sheet, 'A3', 'a', 'en');
+      store.wb.setInput(store.sheet, 'B3', '20', 'en');
     });
     await user.click(cell('A2'));
     await user.click(screen.getByRole('button', { name: 'Trier…' }));

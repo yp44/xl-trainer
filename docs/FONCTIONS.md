@@ -470,6 +470,15 @@ Je n'ai pas pu confirmer ces comportements dans une source Microsoft. Le moteur 
 41. `=SEQUENCE(2000000)` : `#NOMBRE!` (supposé) quand le résultat dépasse la taille de la feuille.
 42. Saisies `25:00` (durée 1,0417 ?) et `Mar-26` en EN (1er mars 2026 ?).
 
+### 8.5 Ajouts de la phase 2 (simulateur)
+43. Recopie d'une heure seule (`9:00` → `10:00` ?) : refusée en attendant.
+44. Recopie d'un texte dont les chiffres ne sont pas à la fin (`1er trimestre`, `A1B`) : refusée en attendant.
+45. Recopie vers le haut d'un texte numéroté sous zéro (`Semaine 0` → ?) : refusée en attendant.
+46. Couper/coller d'un coin d'une plage référencée (`=SOMME(A1:A3)`, déplacer A3) : refusé en attendant.
+47. Saisie de `#SPILL!` / `#PROPAGATION!` ou `#CALC!` au clavier : stockée en texte (supposé).
+48. Détection de l'en-tête dans la boîte de dialogue Trier (règle simple : première ligne en texte au-dessus de données non textuelles).
+49. Ctrl+Entrée sur une plage filtrée : refusé en attendant.
+
 ## 9. Stratégie de tests de référence
 
 - Un fichier de tests par famille (`engine/__tests__/math.test.ts`…), format tabulaire :

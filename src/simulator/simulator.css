@@ -1,0 +1,254 @@
+/* Spreadsheet simulator. Colours come from theme.ts (CSS variables --xl-*). */
+.xl-spreadsheet {
+  font-family: 'Segoe UI', Inter, system-ui, sans-serif;
+  font-size: 14px;
+  color: var(--xl-text);
+  background: var(--xl-background);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  position: relative;
+}
+.xl-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.xl-toolbar button,
+.xl-toolbar select,
+.xl-tabs button,
+.xl-dialog button {
+  font: inherit;
+  padding: 2px 8px;
+}
+.xl-formula-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.xl-name-box {
+  width: 7em;
+  font: inherit;
+}
+.xl-fx {
+  font-style: italic;
+  color: var(--xl-textMuted);
+}
+.xl-formula-bar {
+  flex: 1;
+  font: inherit;
+  font-family: Consolas, 'Courier New', monospace;
+}
+.xl-formula-bar[data-ghost='true'] {
+  color: var(--xl-textMuted);
+}
+:where(.xl-spreadsheet) :focus-visible {
+  outline: 2px solid var(--xl-focusRing);
+  outline-offset: 1px;
+}
+.xl-grid {
+  display: grid;
+  grid-template-columns: 44px repeat(var(--xl-cols), 110px);
+  overflow: auto;
+  max-width: 100%;
+  border-top: 1px solid var(--xl-gridLine);
+  border-left: 1px solid var(--xl-gridLine);
+  font-variant-numeric: tabular-nums;
+  user-select: none;
+}
+.xl-row {
+  display: contents;
+}
+.xl-corner,
+.xl-col-header,
+.xl-row-header {
+  background: var(--xl-headerBg);
+  color: var(--xl-text);
+  text-align: center;
+  border-right: 1px solid var(--xl-gridLine);
+  border-bottom: 1px solid var(--xl-gridLine);
+  height: 24px;
+  line-height: 24px;
+  cursor: default;
+}
+.xl-header-selected {
+  background: var(--xl-headerSelectedBg);
+  font-weight: 600;
+}
+.xl-hidden-after {
+  border-bottom: 2px solid var(--xl-focusRing);
+}
+.xl-cell {
+  position: relative;
+  height: 24px;
+  line-height: 24px;
+  padding: 0 4px;
+  border-right: 1px solid var(--xl-gridLine);
+  border-bottom: 1px solid var(--xl-gridLine);
+  white-space: nowrap;
+  overflow: hidden;
+  cursor: cell;
+}
+.xl-cell.xl-overflow {
+  overflow: visible;
+  z-index: 1;
+}
+.xl-cell.xl-editing {
+  overflow: visible;
+  z-index: 5;
+}
+.xl-align-right {
+  text-align: right;
+}
+.xl-align-center {
+  text-align: center;
+}
+.xl-selected {
+  background: var(--xl-selectionBg);
+}
+.xl-active {
+  outline: 2px solid var(--xl-activeBorder);
+  outline-offset: -2px;
+  z-index: 2;
+}
+.xl-cell[data-ref] {
+  outline: 2px solid;
+  outline-offset: -2px;
+}
+.xl-cell[data-spill='true'] {
+  box-shadow: inset 0 0 0 1px var(--xl-spillBorder);
+  border-style: dashed;
+}
+.xl-cell[data-clipboard] {
+  box-shadow: inset 0 0 0 2px var(--xl-clipboardBorder);
+}
+.xl-cell[data-fill-preview='true'] {
+  box-shadow: inset 0 0 0 1px var(--xl-fillPreview);
+  border-style: dashed;
+}
+.xl-cell-editor {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  border: none;
+  padding: 0 4px;
+  font: inherit;
+  background: var(--xl-background);
+  color: var(--xl-text);
+}
+.xl-cell-editor:focus-visible {
+  outline: none;
+}
+.xl-fill-handle {
+  position: absolute;
+  right: -1px;
+  bottom: -1px;
+  width: 7px;
+  height: 7px;
+  background: var(--xl-activeBorder);
+  border: 1px solid var(--xl-background);
+  cursor: crosshair;
+  z-index: 3;
+}
+.xl-filter-button {
+  position: absolute;
+  right: 2px;
+  top: 2px;
+  height: 18px;
+  line-height: 14px;
+  padding: 0 3px;
+  font-size: 11px;
+}
+.xl-filter-button[data-active='true'] {
+  color: var(--xl-focusRing);
+  font-weight: 700;
+}
+.xl-autocomplete {
+  position: absolute;
+  top: 24px;
+  left: 0;
+  min-width: 180px;
+  margin: 0;
+  padding: 2px 0;
+  list-style: none;
+  background: var(--xl-background);
+  border: 1px solid var(--xl-gridLine);
+  box-shadow: 0 2px 6px rgb(0 0 0 / 15%);
+  z-index: 10;
+  text-align: left;
+}
+.xl-autocomplete li {
+  padding: 0 8px;
+}
+.xl-autocomplete li[aria-selected='true'] {
+  background: var(--xl-selectionBg);
+  font-weight: 600;
+}
+.xl-bubble,
+.xl-error-note {
+  background: var(--xl-warningBg);
+  color: var(--xl-warningText);
+  border: 1px solid var(--xl-warningText);
+  border-radius: 4px;
+  padding: 6px 10px;
+}
+.xl-bubble p {
+  margin: 0 0 4px;
+}
+.xl-dialog {
+  position: absolute;
+  top: 60px;
+  left: 60px;
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 240px;
+  padding: 10px;
+  background: var(--xl-background);
+  border: 1px solid var(--xl-gridLine);
+  box-shadow: 0 4px 12px rgb(0 0 0 / 20%);
+}
+.xl-dialog-actions {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.xl-filter-values {
+  display: flex;
+  flex-direction: column;
+  max-height: 200px;
+  overflow: auto;
+}
+.xl-tabs {
+  display: flex;
+  gap: 4px;
+}
+.xl-tabs [role='tab'][aria-selected='true'] {
+  font-weight: 700;
+  border-bottom: 2px solid var(--xl-activeBorder);
+}
+.xl-statusbar {
+  display: flex;
+  justify-content: space-between;
+  min-height: 1.5em;
+  color: var(--xl-textMuted);
+}
+.xl-circular {
+  margin: 0;
+  color: var(--xl-error);
+}
+.xl-visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+@media (prefers-reduced-motion: reduce) {
+  .xl-spreadsheet * {
+    transition: none !important;
+    animation: none !important;
+  }
+}

@@ -123,6 +123,8 @@ describe('selection', () => {
     expect(active(s)).toBe('C2'); // wraps to the next column
     expect(range(s)).toBe('B2:C3');
     s.moveWithin(0, 1);
+    expect(active(s)).toBe('B3'); // Tab goes along rows
+    s.moveWithin(0, 1);
     expect(active(s)).toBe('C3');
     s.moveWithin(0, 1);
     expect(active(s)).toBe('B2'); // wraps to the start
@@ -512,7 +514,7 @@ describe('fill handle', () => {
       ['A3', '3'],
       ['A4', '4'],
     ])
-      type(s, a, x);
+      type(s, a!, x!);
     type(s, 'B1', '=A1*2');
     s.selectCell(p('B1'));
     expect(s.fillDoubleClick().ok).toBe(true);
@@ -711,7 +713,7 @@ describe('sort', () => {
       ['A7', 'a'],
       ['A8', '1'],
     ])
-      type(s, a, x);
+      type(s, a!, x!);
     s.sort([{ col: 0, order: 'asc' }], { area: area('A1:A8'), header: false });
     const got = col(s, 'A', 1, 8).map((x) => (x instanceof ExcelError ? x.code : x));
     expect(got).toEqual([1, 2, 'a', 'b', false, true, 'NA', { kind: 'empty' }]);
