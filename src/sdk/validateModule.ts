@@ -61,6 +61,7 @@ class Checker {
     this.cells(where, s.cells);
     for (const [i, x] of (s.extraSheets ?? []).entries()) this.sheet(`${where} (feuille ${i + 2})`, x);
     for (const r of s.locked ?? []) this.range(`${where} locked`, r);
+    for (const r of Object.keys(s.formats ?? {})) this.range(`${where} formats`, r);
     if (this.problems.length > before) return;
     try {
       createSheetStore(s, { language: 'fr' });

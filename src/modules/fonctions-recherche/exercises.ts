@@ -144,7 +144,7 @@ const villes: [string, number][] = [
   ['Nantes', 44000],
   ['Bordeaux', 33000],
   ['Rennes', 35000],
-  ['Nice', 6000],
+  ['Brest', 29200],
   ['Toulouse', 31000],
   ['Strasbourg', 67000],
 ];
@@ -173,7 +173,7 @@ export const rechercheGauche: Exercise = {
   expected: { formula: '=INDEX(A2:A9,MATCH(F2,B2:B9,0))' },
   rules: {
     requireFunctions: ['INDEX', 'MATCH'],
-    perturb: [{ set: { F2: 59000 } }, { set: { F2: 6000 } }, { set: { F2: 67000 } }],
+    perturb: [{ set: { F2: 59000 } }, { set: { F2: 29200 } }, { set: { F2: 67000 } }],
   },
   hints: [
     '{fn:MATCH} donne la position d’une valeur dans une plage ; {fn:INDEX} renvoie la cellule à une position donnée.',

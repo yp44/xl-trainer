@@ -42,7 +42,11 @@ describe('références relatives et absolues', () => {
   test('table de multiplication', () => {
     testExercise(tableMultiplication, {
       accepts: ['=$A2*B$1', '=B$1*$A2'],
-      rejects: [{ input: '=A2*B1' }, { input: '=$A$2*$B$1' }, { input: '=$A2*$B1' }],
+      rejects: [
+        { input: '=A2*B1', diagnostic: 'custom', message: 'un seul $' },
+        { input: '=$A$2*$B$1', diagnostic: 'custom', message: 'un seul $' },
+        { input: '=$A2*$B1' },
+      ],
     });
   });
   test('quiz', () => {

@@ -44,7 +44,11 @@ describe('fonctions de recherche', () => {
         '=VLOOKUP(A2,$E$2:$F$5,2)',
       ],
       rejects: [
-        { input: '=VLOOKUP(A2,E2:F5,2,TRUE)', diagnostic: 'relative-should-be-absolute' },
+        {
+          input: '=VLOOKUP(A2,E2:F5,2,TRUE)',
+          diagnostic: 'relative-should-be-absolute',
+          message: '{cell:E2:F5}',
+        },
         { input: '=VLOOKUP(A2,$E$2:$F$5,2,FALSE)' },
       ],
     });

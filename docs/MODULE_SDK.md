@@ -82,6 +82,7 @@ export interface SheetSpec {
   names?: Record<string, string>; // noms définis : { TauxTVA: 'Feuil1!$B$1' }
   columnWidths?: Record<string, number>;
   locked?: string[]; // plages non modifiables, ex. ['A1:D10']
+  formats?: Record<string, NumberFormatSpec>; // format des cellules vides à remplir : { 'C6:C10': 'percent' }
   today?: string; // date ISO figée pour AUJOURDHUI()
 }
 

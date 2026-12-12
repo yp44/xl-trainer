@@ -138,6 +138,20 @@ export const tableMultiplication: Exercise = {
     forbidHardcodedNumbers: true,
     perturb: [{ set: { A2: 12, B1: 7 }, label: 'quand on change les nombres des en-têtes' }],
   },
+  diagnostics: [
+    {
+      kind: 'ifFormulaEquivalentTo',
+      formula: '=A2*B1',
+      message:
+        'Sans $, la recopie décale les deux nombres : en {cell:C3}, la formule devient {f:=B3*C2} et multiplie des résultats entre eux. Il faut un seul $ par nombre : devant la colonne A pour le premier, devant la ligne 1 pour le second.',
+    },
+    {
+      kind: 'ifFormulaEquivalentTo',
+      formula: '=$A$2*$B$1',
+      message:
+        'Avec deux $ par nombre, toutes les cases calculent 1 × 1. Il ne faut bloquer que la colonne A pour le premier nombre et la ligne 1 pour le second : un seul $ chacun.',
+    },
+  ],
   hints: [
     'Chaque case multiplie le nombre de sa ligne (colonne A) par celui de sa colonne (ligne 1).',
     'Il faut bloquer la colonne A pour le premier nombre, et la ligne 1 pour le second.',

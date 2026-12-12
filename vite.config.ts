@@ -10,6 +10,7 @@ export default defineConfig({
     rolldownOptions: {
       output: {
         // React in its own chunk: it changes rarely, so browsers keep it cached between releases.
+        // `codeSplitting` is a rolldown option (Vite 8+); older Vite versions would ignore it.
         codeSplitting: {
           groups: [{ name: 'react', test: /node_modules[\\/](react|react-dom|scheduler)[\\/]/ }],
         },

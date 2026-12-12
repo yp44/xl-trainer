@@ -81,7 +81,7 @@ export const grossesVentes: Exercise = {
   type: 'formula',
   id: 'grosses-ventes',
   title: 'Les ventes de plus de 1 000 €',
-  instructions: 'En {cell:G2}, additionne les montants strictement supérieurs à 1 000 €.',
+  instructions: 'En {cell:G2}, additionne avec {fn:SUMIF} les montants strictement supérieurs à 1 000 €.',
   sheet: feuille({ F2: { v: 'Total > 1 000 €', bold: true } }),
   target: 'G2',
   expected: { formula: '=SUMIF(D2:D13,">1000")' },

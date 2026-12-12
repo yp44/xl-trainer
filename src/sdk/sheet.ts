@@ -62,6 +62,8 @@ export interface SheetSpec {
   columnWidths?: Record<string, number>;
   /** Ranges the student cannot change, e.g. ['A1:D10']. */
   locked?: string[];
+  /** Number formats of empty cells the student fills in: { 'C6:C10': 'percent' }. */
+  formats?: Record<string, NumberFormatSpec>;
   /** Fixed date for TODAY(), ISO "2026-03-15". */
   today?: string;
 }
@@ -135,6 +137,14 @@ export function createSheetStore(
   wb.batch(() => {
     extra.forEach((x, i) => applyCells(wb, x.name ?? `${main}${i + 2}`, x.cells));
     applyCells(wb, main, spec.cells);
+    for (const [range, format] of Object.entries(spec.formats ?? {})) {
+      const a = parseArea(range.replace(/\$/g, ''));
+      if (!a) throw new Error(`Plage de format invalide : ${range}`);
+      const preset = FORMAT_PRESETS[format];
+      if (!preset) throw new Error(`Format inconnu : ${format}`);
+      for (let r = a.top; r <= a.bottom; r++)
+        for (let c = a.left; c <= a.right; c++) wb.setFormat(main, formatAddress({ row: r, col: c }), preset);
+    }
     if (spec.names) defineNames(wb, main, spec.names);
   });
   const decorations = new Map<string, CellDecoration>();

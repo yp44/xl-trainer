@@ -253,6 +253,7 @@ export const commissions: Exercise = {
       ),
     },
     locked: ['A1:B3', 'A5:D5', 'A6:B10'],
+    formats: { 'C6:C10': 'percent', 'D6:D10': 'currency' },
   },
   tasks: [
     {

@@ -67,23 +67,32 @@ function run(ex: Exercise, answer: Answer | 'solution', task: number): Validatio
     typeof answer === 'object' && !Array.isArray(answer) && answer.language ? answer.language : 'en';
   const store = storeFor(ex, language)!;
   let text: string | undefined;
-  // Challenge tasks build on each other: earlier work comes from the official solution, except
-  // the cells of the task under test.
+  // Challenge tasks build on each other: earlier work comes from the official solution. The
+  // cells of the task under test and of later formula tasks are left empty. For a manipulation
+  // task, solution cells outside every formula target are left out too: they are what the
+  // manipulation itself should produce.
   if (ex.type === 'challenge' && answer !== 'solution') {
     const t = ex.tasks[task];
-    const area = t?.kind === 'formula' ? parseArea(t.target) : undefined;
+    const areaOf = (x: (typeof ex.tasks)[number] | undefined) =>
+      x?.kind === 'formula' ? parseArea(x.target) : undefined;
+    const overlaps = (p: NonNullable<ReturnType<typeof parseArea>>, area: typeof p) =>
+      !(p.top > area.bottom || p.bottom < area.top || p.left > area.right || p.right < area.left);
+    const earlier = ex.tasks
+      .slice(0, task)
+      .map(areaOf)
+      .filter((a) => !!a);
+    const notYet = ex.tasks
+      .slice(task)
+      .map(areaOf)
+      .filter((a) => !!a);
     for (const a of ex.solution.apply ?? []) {
       if (!('set' in a)) continue;
       const keep = Object.entries(a.set).filter(([addr]) => {
         const p = parseArea(addr);
-        return (
-          !area ||
-          !p ||
-          p.top > area.bottom ||
-          p.bottom < area.top ||
-          p.left > area.right ||
-          p.right < area.left
-        );
+        if (!p) return true;
+        if (notYet.some((area) => overlaps(p, area))) return false;
+        if (t?.kind === 'manipulation') return earlier.some((area) => overlaps(p, area));
+        return true;
       });
       applyCells(store.wb, store.sheet, Object.fromEntries(keep));
     }
