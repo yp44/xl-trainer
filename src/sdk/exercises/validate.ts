@@ -62,6 +62,28 @@ export function cloneWorkbook(wb: Workbook): Workbook {
   return copy;
 }
 
+/**
+ * The student's workbook with every sheet of the exercise under its original name: expected
+ * formulas and perturbations name the sheets as the module wrote them, even after a rename.
+ */
+function withOriginalNames(store: WorkbookStore): { wb: Workbook; sheet: string } {
+  const original = store.originalSheetNames();
+  const current = store.wb.sheetNames();
+  const same = current.every((n) => {
+    const o = store.originOf(n);
+    return o !== undefined && original[o] === n;
+  });
+  if (same) return { wb: store.wb, sheet: store.mainSheet };
+  const wb = cloneWorkbook(store.wb);
+  // Two passes through temporary names, so that no rename collides with another sheet
+  current.forEach((n, i) => wb.renameSheet(n, `\u0000${i}`));
+  current.forEach((n, i) => {
+    const o = store.originOf(n);
+    wb.renameSheet(`\u0000${i}`, o !== undefined ? original[o]! : `\u0001${n}`);
+  });
+  return { wb, sheet: original[0]! };
+}
+
 /** Values are equal on 15 significant digits (or within the tolerance); types must match. */
 function sameValue(a: Scalar, b: Scalar, tolerance = 0): boolean {
   if (typeof a === 'number' && typeof b === 'number') {
@@ -337,9 +359,9 @@ export function validateFormula(
   store: WorkbookStore,
   opts: { spec?: SheetSpec } = {},
 ): ValidationResult {
-  const wb = store.wb;
-  // Targets are on the main sheet of the exercise, whatever sheet the student is looking at
-  const sheet = store.mainSheet;
+  // Targets are on the main sheet of the exercise, whatever sheet the student is looking at;
+  // sheets renamed by the student are read under the names the module uses.
+  const { wb, sheet } = withOriginalNames(store);
   const lang = store.language;
   const area = parseArea(task.target);
   if (!area) throw new Error(`Cible invalide : ${task.target}`);
@@ -800,8 +822,10 @@ function checkOne(
     }
     case 'definedName': {
       const def = wb.getName(c.name);
-      const want = parseArea(c.range.replace(/\$/g, ''))!;
-      const onSheet = (c.sheet ?? sheet).toLowerCase();
+      const want = parseArea(c.range.replace(/\$/g, ''));
+      if (!want) throw new Error(`Plage invalide dans definedName : ${c.range}`);
+      // The sheet as the module names it, renamed since perhaps
+      const onSheet = ((c.sheet && store.currentSheetName(c.sheet)) ?? c.sheet ?? sheet).toLowerCase();
       const same =
         def !== undefined &&
         def.sheet.toLowerCase() === onSheet &&
@@ -810,7 +834,12 @@ function checkOne(
         def.area.bottom === want.bottom &&
         def.area.right === want.right;
       if (!def) return fail(`Le nom ${c.name} n'existe pas encore.`);
-      return same ? pass : fail(`Le nom ${c.name} doit faire référence à {cell:${c.range}}.`);
+      if (same) return pass;
+      return fail(
+        c.sheet
+          ? `Le nom ${c.name} doit faire référence à ${c.range} de la feuille ${c.sheet}.`
+          : `Le nom ${c.name} doit faire référence à {cell:${c.range}}.`,
+      );
     }
     case 'usedAction': {
       const labels: Record<string, string> = {

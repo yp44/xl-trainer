@@ -3,7 +3,14 @@ import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode, type R
 import { colToLetters, type Area } from '../engine/address';
 import { BLANK_LABEL } from '../workbook/store';
 
-export function Dialog(props: { label: string; onClose: () => void; children: ReactNode }) {
+export function Dialog(props: {
+  label: string;
+  onClose: () => void;
+  children: ReactNode;
+  /** Element focused on opening (default: the first field or button). */
+  focus?: string;
+}) {
+  const focusRef = useRef(props.focus);
   const ref = useRef<HTMLDivElement>(null);
   const onCloseRef = useRef(props.onClose);
   useEffect(() => {
@@ -11,7 +18,7 @@ export function Dialog(props: { label: string; onClose: () => void; children: Re
   }, [props.onClose]);
   useEffect(() => {
     const el = ref.current;
-    el?.querySelector<HTMLElement>('input, select, button')?.focus();
+    el?.querySelector<HTMLElement>(focusRef.current ?? 'input, select, button')?.focus();
     const onKeyDown = (e: globalThis.KeyboardEvent) => {
       if (e.key === 'Escape') {
         e.stopPropagation();
@@ -34,8 +41,10 @@ export function Dialog(props: { label: string; onClose: () => void; children: Re
         }
       }
     };
-    el?.addEventListener('keydown', onKeyDown);
-    return () => el?.removeEventListener('keydown', onKeyDown);
+    // On the document, so that the keys still work when the focused element disappears
+    // (a deleted row): the dialog is modal.
+    document.addEventListener('keydown', onKeyDown, true);
+    return () => document.removeEventListener('keydown', onKeyDown, true);
   }, []);
   return (
     <div ref={ref} role="dialog" aria-modal="true" aria-label={props.label} className="xl-dialog">
@@ -362,8 +371,18 @@ export function NameManagerDialog(props: {
   const [name, setName] = useState('');
   const [refersTo, setRefersTo] = useState(props.selection);
   const [error, setError] = useState('');
+  const [confirm, setConfirm] = useState<string | null>(null);
+  const nameInput = useRef<HTMLInputElement>(null);
+  const confirmButton = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (confirm) confirmButton.current?.focus();
+  }, [confirm]);
+  const done = () => {
+    setConfirm(null);
+    nameInput.current?.focus();
+  };
   return (
-    <Dialog label="Gestionnaire de noms" onClose={props.onClose}>
+    <Dialog label="Gestionnaire de noms" onClose={props.onClose} focus="input">
       {props.names.length === 0 ? (
         <p>Aucun nom défini.</p>
       ) : (
@@ -385,13 +404,32 @@ export function NameManagerDialog(props: {
                 <td>{n.refersTo}</td>
                 <td>Classeur</td>
                 <td>
-                  <button
-                    type="button"
-                    aria-label={`Supprimer le nom ${n.name}`}
-                    onClick={() => setError(props.onDelete(n.name) ?? '')}
-                  >
-                    Supprimer
-                  </button>
+                  {confirm === n.name ? (
+                    <span role="group" aria-label={`Voulez-vous vraiment supprimer le nom ${n.name} ?`}>
+                      Supprimer {n.name} ?{' '}
+                      <button
+                        ref={confirmButton}
+                        type="button"
+                        onClick={() => {
+                          setError(props.onDelete(n.name) ?? '');
+                          done();
+                        }}
+                      >
+                        OK
+                      </button>{' '}
+                      <button type="button" onClick={done}>
+                        Annuler
+                      </button>
+                    </span>
+                  ) : (
+                    <button
+                      type="button"
+                      aria-label={`Supprimer le nom ${n.name}`}
+                      onClick={() => setConfirm(n.name)}
+                    >
+                      Supprimer
+                    </button>
+                  )}
                 </td>
               </tr>
             ))}
@@ -410,16 +448,29 @@ export function NameManagerDialog(props: {
         <fieldset>
           <legend>Nouveau nom</legend>
           <label>
-            Nom <input value={name} onChange={(e) => setName(e.target.value)} />
+            Nom{' '}
+            <input
+              ref={nameInput}
+              value={name}
+              aria-invalid={error ? true : undefined}
+              aria-describedby={error ? 'xl-names-error' : undefined}
+              onChange={(e) => setName(e.target.value)}
+            />
           </label>
           <label>
-            Fait référence à <input value={refersTo} onChange={(e) => setRefersTo(e.target.value)} />
+            Fait référence à{' '}
+            <input
+              value={refersTo}
+              aria-invalid={error ? true : undefined}
+              aria-describedby={error ? 'xl-names-error' : undefined}
+              onChange={(e) => setRefersTo(e.target.value)}
+            />
           </label>
           <button type="submit">Ajouter</button>
         </fieldset>
       </form>
       {error && (
-        <p role="alert" className="xl-dialog-error">
+        <p id="xl-names-error" role="alert" className="xl-dialog-error">
           {error}
         </p>
       )}

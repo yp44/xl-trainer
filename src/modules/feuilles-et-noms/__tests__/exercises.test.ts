@@ -17,6 +17,12 @@ describe('feuilles et noms', () => {
       task: 0,
       accepts: [
         (s) => fill(s, { B2: '=Janvier!B5', B3: '=Février!B5', B4: '=Mars!B5' }),
+        // A month sheet renamed afterwards: the formulas follow it and stay right
+        (s) => {
+          fill(s, { B2: '=Janvier!B5', B3: '=Février!B5', B4: '=Mars!B5' });
+          ok(s.renameSheet('Janvier', 'Jan'));
+          ok(s.renameSheet('Bilan', 'Synthèse'));
+        },
         // Equivalent formulas: the month's own sum, quotes that are not needed
         (s) => fill(s, { B2: '=SUM(Janvier!B2:B4)', B3: "='Février'!B5", B4: '=mars!b5' }),
       ],
@@ -24,6 +30,16 @@ describe('feuilles et noms', () => {
         { input: (s) => fill(s, { B2: '245', B3: '255', B4: '250' }) },
         // The same month three times
         { input: (s) => fill(s, { B2: '=Janvier!B5', B3: '=Janvier!B5', B4: '=Janvier!B5' }) },
+        // Right by chance (45 + 60 + 50 + 95 = 250): caught when a February sale changes
+        {
+          input: (s) =>
+            fill(s, {
+              B2: '=Janvier!B5',
+              B3: '=Février!B5',
+              B4: '=Janvier!B4+Février!B4+Mars!B4+Février!B3',
+            }),
+          message: 'février',
+        },
         // A wrong cell of the month sheet
         { input: (s) => fill(s, { B2: '=Janvier!B5', B3: '=Février!B5', B4: '=Mars!B4' }) },
       ],

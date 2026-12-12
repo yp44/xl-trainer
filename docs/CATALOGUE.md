@@ -372,8 +372,8 @@ Le module **D9** (`lignes-colonnes-feuilles`) complète le parcours débutant. L
 Le module **I7** (`feuilles-et-noms`) entre dans le parcours intermédiaire après I6 (ordre 7). Le simulateur sait maintenant définir des noms. Choix et limites :
 
 - On crée un nom en le tapant dans la zone Nom (sélection puis Entrée) ou dans le gestionnaire de noms (bouton « Noms… », Ctrl+F3), qui liste aussi les noms et permet de les supprimer. La zone Nom affiche le nom quand la sélection lui correspond exactement, comme Excel.
-- Règles de nom d'Excel : commence par une lettre, `_` ou `\`, sans espace, 255 caractères au plus, ne ressemble ni à une référence A1 ou L1C1, ni à VRAI/FAUX ; unique sans tenir compte de la casse. Un nom refusé affiche un message.
-- Seule la portée « Classeur » existe ; la portée limitée à une feuille n'est pas proposée (la leçon le dit). Les noms ne peuvent désigner qu'une plage, pas une constante ni une formule.
+- Sous-ensemble des règles de nom d'Excel : commence par une lettre, `_` ou `\`, puis lettres, chiffres, `_` et `.`, sans espace, 255 caractères au plus, ne ressemble ni à une référence A1 ou L1C1, ni à VRAI/FAUX ; unique sans tenir compte de la casse. Un nom refusé affiche un message.
+- Seule la portée « Classeur » existe ; la portée limitée à une feuille n'est pas proposée (la leçon le dit). Les noms ne peuvent désigner qu'une plage absolue de la grille, pas une constante, une formule ni une référence relative.
 - Créer ou supprimer un nom n'est pas annulable et vide l'historique d'annulation (supposé, voir FONCTIONS.md n° 57).
 - Désigner une cellule d'une autre feuille en cliquant pendant la saisie d'une formule n'est pas simulé : l'élève tape la référence (la leçon le signale). Les références 3D (`Feuil1:Feuil3!A1`) restent exclues.
 - Exercices : défi « bilan du trimestre » (trois feuilles mensuelles), QCM sur les apostrophes, manipulation « nomme B1 TauxTVA », formule « prix TTC avec le nom », QCM sur la recopie d'un nom et sur la suppression d'un nom utilisé.

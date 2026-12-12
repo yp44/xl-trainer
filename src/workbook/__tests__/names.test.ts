@@ -5,9 +5,9 @@ import { WorkbookStore } from '../store';
 import { Workbook } from '../workbook';
 import { quoteSheet } from '../../engine/address';
 import { ExcelError } from '../../engine/values';
-import { DISABLED_MESSAGE } from '../features';
+import { DISABLED_MESSAGE, type FeatureFlags } from '../features';
 
-const make = (features = { names: true, sheets: true }) => {
+const make = (features: FeatureFlags = { names: true, sheets: true }) => {
   const s = new WorkbookStore({ rows: 10, cols: 5, language: 'fr', features, sheets: ['Feuil1', 'Feuil2'] });
   s.wb.setValue('Feuil1', 'B1', 0.2);
   s.wb.setValue('Feuil1', 'B4', 100);
@@ -55,6 +55,8 @@ describe('name rules', () => {
     'c',
     'R2',
     'Taux-TVA',
+    'Prix×2',
+    'a\\b',
     'VRAI',
     'a'.repeat(256),
   ])('%s is refused', (n) => {
@@ -86,6 +88,23 @@ describe('Name Box', () => {
     expect(s.nameBoxEnter('montants')).toEqual({ ok: true });
     expect(s.sheet).toBe('Feuil1');
     expect(s.rangeText()).toBe('B1:B4');
+  });
+
+  test('a reference outside the grid keeps its own message, names on or off', () => {
+    const s = make();
+    expect(s.nameBoxEnter('Z99')).toEqual({ ok: false, message: expect.stringMatching(/en dehors/) });
+    expect(s.nameBoxEnter('A1:Z3')).toEqual({ ok: false, message: expect.stringMatching(/en dehors/) });
+    expect(s.definedNames()).toEqual([]);
+  });
+
+  test('a reference on another sheet goes there, as in Excel', () => {
+    const s = make();
+    expect(s.nameBoxEnter('Feuil2!B3').ok).toBe(true);
+    expect(s.sheet).toBe('Feuil2');
+    expect(s.nameBoxText()).toBe('B3');
+    expect(s.nameBoxEnter("'Feuil1'!A2:B3").ok).toBe(true);
+    expect(s.sheet).toBe('Feuil1');
+    expect(s.nameBoxEnter('Feuil9!A1')).toEqual({ ok: false, message: 'Cette feuille n’existe pas.' });
   });
 
   test('an invalid name is refused with the rules', () => {
@@ -133,7 +152,7 @@ describe('names in formulas', () => {
   test('Name Manager: list with references, duplicates and bad references refused', () => {
     const s = make();
     s.defineName('TauxTVA', '=Feuil1!$B$1');
-    s.defineName('Ventes', "='Feuil2'!B2:B9");
+    s.defineName('Ventes', "='Feuil2'!$B$2:$B$9");
     expect(s.definedNames().map((n) => [n.name, n.refersTo])).toEqual([
       ['TauxTVA', '=Feuil1!$B$1'],
       ['Ventes', '=Feuil2!$B$2:$B$9'],
@@ -142,6 +161,41 @@ describe('names in formulas', () => {
     expect(s.defineName('Autre', '=Feuil9!B1').ok).toBe(false);
     expect(s.defineName('Autre', '=0,2').ok).toBe(false);
     expect(s.deleteName('Nope').ok).toBe(false);
+  });
+
+  test('relative references and ranges outside the grid are refused', () => {
+    const s = make();
+    // Excel would create a relative name: not simulated, refused with a message
+    expect(s.defineName('Rel', '=Feuil1!B1')).toEqual({
+      ok: false,
+      message: expect.stringMatching(/absolue/),
+    });
+    expect(s.defineName('Mixte', '=$B1').ok).toBe(false);
+    expect(s.defineName('Loin', '=Feuil1!$Z$999')).toEqual({
+      ok: false,
+      message: expect.stringMatching(/en dehors/),
+    });
+    expect(s.definedNames()).toEqual([]);
+  });
+
+  test('inserting rows moves a name; deleting its whole range is refused', () => {
+    const s = make({ names: true, sheets: true, insertDelete: true });
+    s.defineName('Ventes', '=Feuil1!$B$4:$B$5');
+    s.goTo('2:2');
+    expect(s.insertRows().ok).toBe(true);
+    expect(s.definedNames()[0]!.refersTo).toBe('=Feuil1!$B$5:$B$6');
+    s.goTo('5:6');
+    expect(s.deleteRows().ok).toBe(false);
+    expect(s.definedNames()[0]!.refersTo).toBe('=Feuil1!$B$5:$B$6');
+  });
+
+  test('@unverified n° 57: defining a name clears the undo history', () => {
+    const s = make();
+    s.goTo('A1');
+    s.commit('x');
+    expect(s.canUndo()).toBe(true);
+    s.defineName('TauxTVA', '$B$1');
+    expect(s.canUndo()).toBe(false);
   });
 
   test('names follow a renamed sheet', () => {
@@ -154,5 +208,23 @@ describe('names in formulas', () => {
   test('disabled unless the exercise enables names', () => {
     const s = make({ names: false, sheets: true });
     expect(s.defineName('X', '$B$1')).toEqual({ ok: false, message: DISABLED_MESSAGE });
+  });
+});
+
+describe('@unverified names that look like booleans', () => {
+  // Microsoft documents TRUE/FALSE as reserved; VRAI/FAUX in a French Excel and both in an
+  // English Excel are assumed refused (docs/FONCTIONS.md §7.9).
+  test.each(['VRAI', 'FAUX', 'TRUE', 'false'])('%s is refused', (n) => {
+    expect(nameError(n)).not.toBeNull();
+  });
+});
+
+describe('sheet names with × or ÷ need quotes', () => {
+  test.each([
+    ['Prix×2', "'Prix×2'"],
+    ['a÷b', "'a÷b'"],
+    ['Été', 'Été'],
+  ])('%s → %s', (name, quoted) => {
+    expect(quoteSheet(name)).toBe(quoted);
   });
 });

@@ -72,7 +72,7 @@ export function formatArea(a: Area): string {
  */
 export function quoteSheet(name: string): string {
   const plain =
-    /^[A-Za-z_À-ɏ][A-Za-z0-9_.À-ɏ]*$/.test(name) &&
+    /^[A-Za-z_À-ÖØ-öø-ɏ][A-Za-z0-9_.À-ÖØ-öø-ɏ]*$/.test(name) &&
     !/^[A-Za-z]{1,3}\d+$/.test(name) &&
     !/^(R|C|R\d+|C\d+|R\d*C\d*)$/i.test(name);
   return plain ? name : `'${name.replace(/'/g, "''")}'`;

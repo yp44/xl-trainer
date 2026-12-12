@@ -12,8 +12,8 @@ export default function AutreFeuille() {
         une vente change en janvier, le bilan se met à jour.
       </P>
       <Callout type="attention">
-        Quand le nom de la feuille contient une espace ou commence par un chiffre, il s’écrit entre
-        apostrophes : <Formula f="='Ventes 2026'!B3" />.
+        Quand le nom de la feuille contient une espace ou un autre caractère spécial (tiret…), ou commence par
+        un chiffre, il s’écrit entre apostrophes : <Formula f="='Ventes 2026'!B3" />.
       </Callout>
       <Callout type="excel">
         Dans Excel, tu peux aussi cliquer sur l’onglet puis sur la cellule pendant la saisie. Ici, tape la

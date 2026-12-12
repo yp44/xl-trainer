@@ -40,6 +40,7 @@ describe('names', () => {
     await user.click(screen.getByRole('button', { name: 'Noms…' }));
     const dialog = screen.getByRole('dialog', { name: 'Gestionnaire de noms' });
     expect(within(dialog).getByText('Aucun nom défini.')).toBeInTheDocument();
+    expect(within(dialog).getByRole('textbox', { name: 'Nom' })).toHaveFocus();
     expect(within(dialog).getByRole('textbox', { name: 'Fait référence à' })).toHaveValue('=Feuil1!$B$1');
     await user.type(within(dialog).getByRole('textbox', { name: 'Nom' }), 'TauxTVA');
     await user.click(within(dialog).getByRole('button', { name: 'Ajouter' }));
@@ -47,9 +48,21 @@ describe('names', () => {
     expect(within(dialog).getByRole('cell', { name: '=Feuil1!$B$1' })).toBeInTheDocument();
     const results = await axe.run(container, { rules: { 'color-contrast': { enabled: false } } });
     expect(results.violations.map((v) => v.id)).toEqual([]);
+    // Deleting asks for a confirmation first, as in Excel
     await user.click(within(dialog).getByRole('button', { name: 'Supprimer le nom TauxTVA' }));
+    expect(store.wb.getName('TauxTVA')).toBeDefined();
+    const confirm = within(dialog).getByRole('group', {
+      name: 'Voulez-vous vraiment supprimer le nom TauxTVA ?',
+    });
+    await user.click(within(confirm).getByRole('button', { name: 'Annuler' }));
+    expect(store.wb.getName('TauxTVA')).toBeDefined();
+    await user.click(within(dialog).getByRole('button', { name: 'Supprimer le nom TauxTVA' }));
+    expect(within(dialog).getByRole('button', { name: 'OK' })).toHaveFocus();
+    await user.keyboard('{Enter}');
     expect(store.wb.getName('TauxTVA')).toBeUndefined();
-    await user.click(within(dialog).getByRole('button', { name: 'Fermer' }));
+    // The focus stays in the dialog, so Escape still closes it
+    expect(within(dialog).getByRole('textbox', { name: 'Nom' })).toHaveFocus();
+    await user.keyboard('{Escape}');
     expect(screen.queryByRole('dialog')).toBeNull();
   });
 

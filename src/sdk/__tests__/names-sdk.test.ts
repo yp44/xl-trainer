@@ -67,6 +67,49 @@ describe('perturbations on another sheet', () => {
   });
 });
 
+describe('sheets renamed by the student', () => {
+  test('expected formulas and perturbations still find the sheets', () => {
+    const s = createSheetStore(SHEET, { language: 'fr', features: { sheets: true } });
+    s.goTo('D1');
+    s.commit('=Données!A1');
+    expect(s.renameSheet('Données', 'Data').ok).toBe(true);
+    expect(s.renameSheet('Synthèse', 'Données').ok).toBe(true);
+    expect(validateFormula(lire, s, { spec: SHEET }).ok).toBe(true);
+    // A wrong cell is still caught by the perturbation of the renamed sheet
+    s.setSheet('Données');
+    s.goTo('D1');
+    s.commit('=Data!A2');
+    expect(validateFormula(lire, s, { spec: SHEET }).ok).toBe(false);
+  });
+  test('definedName follows a renamed sheet', () => {
+    const s = createSheetStore(SHEET, { language: 'fr', features: { names: true, sheets: true } });
+    expect(s.defineName('Seuil', '=Données!$A$2').ok).toBe(true);
+    expect(s.renameSheet('Données', 'Paramètres').ok).toBe(true);
+    expect(validateManipulation(nommer, s).ok).toBe(true);
+  });
+  test('module validation checks the sheets of perturb and definedName', () => {
+    const errors = validateModuleDefinition(
+      {
+        steps: [
+          {
+            kind: 'exercise',
+            id: 'lire',
+            exercise: { ...lire, rules: { perturb: [{ sheet: 'Inconnue', set: { A1: 1 } }] } },
+          },
+          {
+            kind: 'exercise',
+            id: 'nommer',
+            exercise: { ...nommer, checks: [{ kind: 'definedName', name: 'X', range: 'A1', sheet: 'Nope' }] },
+          },
+        ],
+      },
+      'x',
+    ).join('\n');
+    expect(errors).toMatch(/feuille inconnue Inconnue dans perturb/);
+    expect(errors).toMatch(/feuille inconnue Nope dans definedName/);
+  });
+});
+
 describe('requireNames', () => {
   test('the name must appear in every target formula, in any case', () => {
     testExercise(remise, {

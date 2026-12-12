@@ -214,7 +214,7 @@ type SheetCheck =
   | { kind: 'hidden'; rows?: number[]; cols?: string[] } // exactement ces lignes (1, 2…) et colonnes masquées à la main
   | { kind: 'sheets'; names: string[] } // les onglets, dans l'ordre
   | { kind: 'definedName'; name: string; range: string; sheet?: string } // le nom désigne cette plage (de la feuille principale par défaut)
-  | { kind: 'usedAction'; action: 'fillHandle' | 'f4' | 'copyPaste' | 'autosum' | 'sort' | 'filter' | 'format' | 'insertDelete' | 'hide' | 'columnWidth' | 'sheet' } // via l'historique
+  | { kind: 'usedAction'; action: 'fillHandle' | 'f4' | 'copyPaste' | 'autosum' | 'sort' | 'filter' | 'format' | 'insertDelete' | 'hide' | 'columnWidth' | 'sheet' | 'name' } // via l'historique
   | { kind: 'custom'; id: string; check: (s: SheetSnapshot, h: History) => CheckResult };
 ```
 

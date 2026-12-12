@@ -6,19 +6,23 @@ export const bilanTrimestre: Exercise = {
   id: 'bilan-trimestre',
   title: 'Cas réel : le bilan du trimestre',
   context:
-    'Les ventes de chaque mois sont sur leur propre feuille, avec le total du mois en {cell:B5}. La feuille Bilan doit les rassembler.',
+    'Les ventes de chaque mois sont sur leur propre feuille, avec le total du mois dans la cellule B5. La feuille Bilan doit les rassembler.',
   sheet: trimestre(),
   features: { sheets: true },
   tasks: [
     {
       kind: 'formula',
       instructions:
-        'En {cell:B2:B4}, affiche le total de chaque mois en lisant la cellule {cell:B5} de sa feuille.',
+        'En {cell:B2:B4}, affiche le total de chaque mois en lisant la cellule B5 de sa feuille mensuelle.',
       target: 'B2:B4',
       expected: { values: { B2: '=Janvier!B5', B3: '=Février!B5', B4: '=Mars!B5' } },
       rules: {
         forbidHardcodedNumbers: true,
-        perturb: [{ sheet: 'Janvier', set: { B2: 200 }, label: 'quand une vente de janvier change' }],
+        perturb: [
+          { sheet: 'Janvier', set: { B2: 200 }, label: 'quand une vente de janvier change' },
+          { sheet: 'Février', set: { B3: 10 }, label: 'quand une vente de février change' },
+          { sheet: 'Mars', set: { B4: 90 }, label: 'quand une vente de mars change' },
+        ],
       },
       hints: [
         'Chaque mois a sa feuille : la formule doit aller lire la feuille du mois.',
@@ -77,7 +81,7 @@ export const apostrophes: Exercise = {
   hints: ['Compare avec {f:=Janvier!B5}, qui n’en a pas besoin.'],
   solution: {
     explanation:
-      'Un nom de feuille qui contient une espace, ou qui commence par un chiffre, s’écrit entre apostrophes.',
+      'Un nom de feuille qui contient une espace ou un autre caractère spécial (tiret…), ou qui commence par un chiffre, s’écrit entre apostrophes.',
   },
 };
 

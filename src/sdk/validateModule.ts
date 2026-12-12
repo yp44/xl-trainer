@@ -213,6 +213,31 @@ class Checker {
       default:
         this.add(where, `type d'exercice inconnu ${String((ex as { type?: unknown }).type)}`);
     }
+    if (ex.type !== 'quiz' && isObject(ex.sheet)) this.sheetNames(where, ex);
+  }
+
+  /** Sheets named by perturbations and definedName checks exist in the exercise's sheet. */
+  sheetNames(where: string, ex: Exclude<Exercise, { type: 'quiz' }>): void {
+    const spec = ex.sheet;
+    const names = [spec.name ?? '', ...(spec.extraSheets ?? []).map((x) => x.name ?? '')].map((n) =>
+      n.toLowerCase(),
+    );
+    const known = (n: string | undefined) => n === undefined || names.includes(n.toLowerCase());
+    const tasks: (FormulaTask | { checks: SheetCheck[] })[] =
+      ex.type === 'formula'
+        ? [ex]
+        : ex.type === 'manipulation'
+          ? [ex]
+          : (ex.tasks ?? []).filter((t) => t.kind !== 'answer');
+    for (const t of tasks) {
+      if ('checks' in t)
+        for (const c of t.checks)
+          if (c.kind === 'definedName' && !known(c.sheet))
+            this.add(where, `feuille inconnue ${String(c.sheet)} dans definedName`);
+      if ('rules' in t)
+        for (const p of t.rules?.perturb ?? [])
+          if (!known(p.sheet)) this.add(where, `feuille inconnue ${String(p.sheet)} dans perturb`);
+    }
   }
 
   task(where: string, t: ChallengeTask): void {
