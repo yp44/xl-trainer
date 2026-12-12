@@ -3,6 +3,7 @@
 import { afterEach, beforeEach, describe, expect, test } from 'vitest';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import axe from 'axe-core';
 import { App } from '../App';
 import { buildRegistry } from '../registry/registry';
 import { createStorage, memoryBackend, KEYS } from '../../persistence/storage';
@@ -206,7 +207,8 @@ describe('catalogue', () => {
       }),
     );
     setup('#/', backend);
-    expect(screen.getByRole('link', { name: /Module demo/ })).toHaveTextContent('En cours 2/3');
+    // The resume link also contains the title: the card's accessible name starts with it.
+    expect(screen.getByRole('link', { name: /^Module demo/ })).toHaveTextContent('En cours 2/3');
     expect(screen.getByRole('link', { name: /Reprendre : Module demo/ })).toHaveAttribute(
       'href',
       '#/module/demo/etape/2',
@@ -285,7 +287,7 @@ describe('module page', () => {
   test('quiz', async () => {
     const { user } = setup('#/module/demo/etape/3');
     await screen.findByText('Une question');
-    const group = screen.getByRole('radiogroup');
+    const group = screen.getByRole('radiogroup', { name: /Que vaut/ });
     await user.click(within(group).getByRole('radio', { name: '-4' }));
     await user.click(screen.getByRole('button', { name: 'Vérifier' }));
     expect(screen.getByTestId('feedback')).toHaveTextContent('passe avant la puissance');
@@ -421,5 +423,22 @@ describe('routing', () => {
       fireEvent(window, new HashChangeEvent('hashchange'));
     });
     expect(await screen.findByRole('heading', { name: 'Ma progression' })).toBeInTheDocument();
+  });
+});
+
+describe('accessibility', () => {
+  test.each([
+    ['catalogue', '#/', /Parcours Débutant/],
+    ['explanation step', '#/module/demo', /Additionner/],
+    ['exercise step', '#/module/demo/etape/2', /Le total/],
+    ['quiz step', '#/module/demo/etape/3', /Une question/],
+    ['progress page', '#/progression', /Ma progression/],
+  ])('no axe violations on the %s', async (_, hash, heading) => {
+    const { container } = setup(hash);
+    await screen.findByRole('heading', { name: heading });
+    const results = await axe.run(container, { rules: { 'color-contrast': { enabled: false } } });
+    expect(
+      results.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(' ')).join(', ')}`),
+    ).toEqual([]);
   });
 });

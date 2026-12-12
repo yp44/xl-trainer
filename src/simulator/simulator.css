@@ -252,3 +252,24 @@
     animation: none !important;
   }
 }
+.xl-bold {
+  font-weight: 700;
+}
+.xl-note::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  right: 0;
+  border-left: 6px solid transparent;
+  border-top: 6px solid var(--xl-ref1);
+}
+/* Wrong cells after a check: colour plus a dashed border and stripes (not colour alone). */
+.xl-cell.xl-wrong {
+  outline: 2px dashed var(--xl-wrongBorder);
+  outline-offset: -3px;
+  background-image: repeating-linear-gradient(
+    135deg,
+    transparent 0 6px,
+    color-mix(in srgb, var(--xl-wrongBorder) 15%, transparent) 6px 8px
+  );
+}
