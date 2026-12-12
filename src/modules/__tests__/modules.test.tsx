@@ -85,6 +85,14 @@ const LOT_7 = [
   'fonction-concat',
 ];
 
+const LOT_8 = [
+  'fonction-gauche-droite-stxt',
+  'fonction-nbcar-supprespace',
+  'fonction-dates-base',
+  'fonction-datedif-jours-ouvres',
+  'fonction-sommeprod',
+];
+
 describe('delivered modules', () => {
   test('the five phase 4 modules are present', () => {
     expect(modules.map((m) => m.folder)).toEqual(expect.arrayContaining(PHASE_4));
@@ -139,6 +147,19 @@ describe('delivered modules', () => {
       ['fonction-recherchev'],
       ['formats-nombre'],
       ['premieres-formules'],
+    ]);
+  });
+  test('the function sheets of the eighth batch follow, in catalogue order', () => {
+    const m = (id: string) => modules.find((x) => x.manifest.id === id)!.manifest;
+    expect(modules.map((x) => x.folder)).toEqual(expect.arrayContaining(LOT_8));
+    expect(LOT_8.map((id) => m(id).path)).toEqual(LOT_8.map(() => 'fonctions'));
+    expect(LOT_8.map((id) => m(id).order)).toEqual([17, 18, 20, 21, 22]);
+    expect(LOT_8.map((id) => m(id).prerequisites)).toEqual([
+      ['premieres-formules'],
+      ['fonction-gauche-droite-stxt'],
+      ['formats-nombre'],
+      ['fonction-dates-base'],
+      ['fonction-somme-si'],
     ]);
   });
   test('the intermediate path is in catalogue order', () => {
