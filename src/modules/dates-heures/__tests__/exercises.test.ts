@@ -49,8 +49,8 @@ describe('dates et heures', () => {
   test('jours ouvrés', () => {
     testExercise(joursOuvres, {
       accepts: [
-        '=NETWORKDAYS(B2,C2,$G$2:$G$4)',
-        { input: '=NB.JOURS.OUVRES(B2;C2;$G$2:$G$4)', language: 'fr' },
+        '=NETWORKDAYS(B2,C2,$G$2:$G$5)',
+        { input: '=NB.JOURS.OUVRES(B2;C2;$G$2:$G$5)', language: 'fr' },
       ],
       rejects: [{ input: '=NETWORKDAYS(B2,C2)', message: 'fériés' }, { input: '=C2-B2' }],
     });
@@ -63,7 +63,7 @@ describe('dates et heures', () => {
   });
   test('heures en nombre', () => {
     testExercise(heuresTravaillees, {
-      accepts: ['=(C2-B2)*24', '=24*(C2-B2)'],
+      accepts: ['=(C2-B2)*24', '=24*(C2-B2)', '=HOUR(C2-B2)+MINUTE(C2-B2)/60'],
       rejects: [{ input: '=C2-B2', message: '24' }, { input: '=C2*24-B2' }],
     });
   });
@@ -75,12 +75,12 @@ describe('dates et heures', () => {
     });
     testExercise(conges, {
       task: 1,
-      accepts: ['=NETWORKDAYS(B2,C2,$G$2:$G$5)'],
+      accepts: ['=NETWORKDAYS(B2,C2,$G$2:$G$6)'],
       rejects: [{ input: '=NETWORKDAYS(B2,C2)' }],
     });
     testExercise(conges, {
       task: 2,
-      accepts: ['=WORKDAY(C2,1,$G$2:$G$5)'],
+      accepts: ['=WORKDAY(C2,1,$G$2:$G$6)'],
       rejects: [{ input: '=C2+1' }, { input: '=WORKDAY(C2,1)' }],
     });
     testExercise(conges, { task: 3, accepts: ['36'], rejects: [{ input: '40' }] });
@@ -88,7 +88,7 @@ describe('dates et heures', () => {
     if (conges.type !== 'challenge') throw new Error();
     const s = createSheetStore(conges.sheet, { language: 'en' });
     s.goTo('E2');
-    s.commit('=NETWORKDAYS(B2,C2,$G$2:$G$5)');
+    s.commit('=NETWORKDAYS(B2,C2,$G$2:$G$6)');
     s.goTo('E2:E6');
     s.fillDown();
     s.goTo('E7');

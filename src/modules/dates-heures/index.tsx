@@ -72,7 +72,7 @@ export default defineModule({
           A1: { v: '08:30', format: 'time' },
           B1: { v: '10:00', format: 'time' },
           C1: { v: '=B1-A1', format: 'time' },
-          D1: '=(B1-A1)*24',
+          D1: { v: '=(B1-A1)*24', format: 'number' },
         },
       },
     },

@@ -116,14 +116,14 @@ export const suiviCommercial: Exercise = {
     {
       kind: 'answer',
       question: 'Quel est le montant total des commissions, en euros ?',
-      answer: 2415.5,
+      answer: 2465.5,
       hints: ['Additionne la colonne F.'],
     },
   ],
   hints: ['Avance colonne par colonne : chaque tâche utilise les précédentes.'],
   solution: {
     explanation:
-      'D : {f:=PROPER(TRIM(A2))}. E : {f:=XLOOKUP(B2,$H$2:$H$5,$I$2:$I$5,0)}. F : {f:=IF(C2>=10000,C2*E2,0)}. K2 : {f:=SORT(UNIQUE(B2:B9))}. L2 : {f:=SUMIFS(C2:C9,B2:B9,K2#)}. N2 : {f:=FILTER(D2:D9,F2:F9>0)}. Total des commissions : 2 415,50 €.',
+      'D : {f:=PROPER(TRIM(A2))}. E : {f:=XLOOKUP(B2,$H$2:$H$5,$I$2:$I$5,0)}. F : {f:=IF(C2>=10000,C2*E2,0)}. K2 : {f:=SORT(UNIQUE(B2:B9))}. L2 : {f:=SUMIFS(C2:C9,B2:B9,K2#)}. N2 : {f:=FILTER(D2:D9,F2:F9>0)}. Total des commissions : {num:2465.5} €.',
     apply: [
       {
         set: {

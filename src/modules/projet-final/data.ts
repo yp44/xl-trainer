@@ -15,7 +15,7 @@ export const TAUX: [string, number][] = [
   ['Nord', 0.04],
   ['Sud', 0.05],
   ['Est', 0.03],
-  ['Ouest', 0.045],
+  ['Ouest', 0.05],
 ];
 
 const h = (v: string): CellSpec => ({ v, bold: true });

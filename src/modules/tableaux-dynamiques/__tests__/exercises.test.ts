@@ -74,10 +74,10 @@ describe('tableaux dynamiques', () => {
     });
     testExercise(tableauDeBord, {
       task: 2,
-      accepts: ['=FILTER(A2:A11,(B2:B11="Nord")*(D2:D11>1000),"Aucune")'],
+      accepts: ['=FILTER(A2:A11,(B2:B11="Nord")*(D2:D11>1000),"Aucun")'],
       rejects: [
         { input: '=FILTER(A2:A11,(B2:B11="Nord")*(D2:D11>1000))' },
-        { input: '=FILTER(A2:A11,(B2:B11="Nord")+(D2:D11>1000),"Aucune")' },
+        { input: '=FILTER(A2:A11,(B2:B11="Nord")+(D2:D11>1000),"Aucun")' },
       ],
     });
     testExercise(tableauDeBord, { task: 3, accepts: ['4'], rejects: [{ input: '3' }] });

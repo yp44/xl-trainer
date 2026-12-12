@@ -314,4 +314,5 @@ Limites, signalées dans les modules :
 - le format `[h]:mm` (durées de plus de 24 heures) n'est pas disponible : I4 le mentionne sans exercice.
 
 Le validateur compare maintenant un résultat qui déborde sur toute sa plage, pas seulement sur sa cellule d'ancrage.
-
+- une seule formule qui déborde sur toute la cible (`=GAUCHE(A2:A6;5)` en B2 pour B2:B6) est juste dans Excel 365 mais refusée par le validateur des exercices de recopie (« B3 est vide ») : à prendre en charge plus tard ;
+- TEXTE.APRES et TEXTE.AVANT (Excel 365) ne sont pas encore dans le moteur : I3 enseigne TROUVE avec GAUCHE, DROITE et STXT.

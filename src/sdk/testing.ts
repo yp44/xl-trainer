@@ -15,7 +15,7 @@ import {
   validateManipulation,
   validateQuiz,
 } from './exercises/validate';
-import { applyCells, createSheetStore, type SheetSpec } from './sheet';
+import { applyCells, createSheetStore, specScalar, type SheetSpec } from './sheet';
 import { applySolution } from './exercises/solution';
 import type { WorkbookStore } from '../workbook/store';
 
@@ -117,9 +117,10 @@ function run(ex: Exercise, answer: Answer | 'solution', task: number): Validatio
         t?.kind === 'manipulation'
           ? keep.map(([addr, spec]) => {
               if (typeof spec !== 'object') return [addr, spec] as const;
+              // Dates and times become their serial number before the format is dropped.
               const { format: _format, ...rest } = spec;
               void _format;
-              return [addr, rest] as const;
+              return [addr, { ...rest, v: specScalar(spec, store.language) }] as const;
             })
           : keep;
       applyCells(store.wb, store.sheet, Object.fromEntries(cells));

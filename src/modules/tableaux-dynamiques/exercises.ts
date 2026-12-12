@@ -69,7 +69,7 @@ export const classement: Exercise = {
   ],
   solution: {
     explanation:
-      '{f:=SORT(A2:D11,4,-1)} : Inès (2 100) arrive en tête. {f:=SORTBY(A2:D11,D2:D11,-1)} donne le même résultat.',
+      '{f:=SORT(A2:D11,4,-1)} : Inès ({num:2100}) arrive en tête. {f:=SORTBY(A2:D11,D2:D11,-1)} donne le même résultat.',
     apply: [{ set: { F2: '=SORT(A2:D11,4,-1)' } }],
   },
 };
@@ -144,7 +144,7 @@ export const totalParRegion: Exercise = {
   }),
   target: 'G2',
   expected: { formula: '=SUMIF(B2:B11,F2#,D2:D11)' },
-  rules: { requireFunctions: ['SUMIF'], perturb: [{ set: { B3: 'Centre' } }] },
+  rules: { perturb: [{ set: { B3: 'Centre' } }] },
   diagnostics: [
     {
       kind: 'ifFormulaEquivalentTo',
@@ -182,7 +182,7 @@ export const calc: Exercise = {
   hints: ['Le simulateur affiche le résultat en F2.'],
   solution: {
     explanation:
-      'Un tableau vide donne {err:CALC}. Le troisième argument évite l’erreur : {f:=FILTER(A2:A11,B2:B11="Centre","Aucune")}.',
+      'Un tableau vide donne {err:CALC}. Le troisième argument évite l’erreur : {f:=FILTER(A2:A11,B2:B11="Centre","Aucun")}.',
   },
 };
 
@@ -211,15 +211,14 @@ export const tableauDeBord: Exercise = {
       instructions: 'En {cell:G2}, compte le nombre de ventes de chaque produit de la liste F2#.',
       target: 'G2',
       expected: { formula: '=COUNTIF(C2:C11,F2#)' },
-      rules: { requireFunctions: ['COUNTIF'] },
       hints: ['{fn:COUNTIF} avec {f:F2#} comme critère.'],
     },
     {
       kind: 'formula',
       instructions:
-        'En {cell:I2}, liste les vendeurs du Nord dont le montant dépasse 1 000. S’il n’y en a aucun, la formule doit afficher « Aucune ».',
+        'En {cell:I2}, liste les vendeurs du Nord dont le montant dépasse 1 000. S’il n’y en a aucun, la formule doit afficher « Aucun ».',
       target: 'I2',
-      expected: { formula: '=FILTER(A2:A11,(B2:B11="Nord")*(D2:D11>1000),"Aucune")' },
+      expected: { formula: '=FILTER(A2:A11,(B2:B11="Nord")*(D2:D11>1000),"Aucun")' },
       rules: {
         requireFunctions: ['FILTER'],
         perturb: [{ set: { D2: 900, D6: 800 }, label: 'plus aucune grosse vente au Nord' }],
@@ -239,13 +238,13 @@ export const tableauDeBord: Exercise = {
   hints: ['Chaque tâche tient en une seule formule.'],
   solution: {
     explanation:
-      'Produits : {f:=SORT(UNIQUE(C2:C11))}. Ventes : {f:=COUNTIF(C2:C11,F2#)}. Nord : {f:=FILTER(A2:A11,(B2:B11="Nord")*(D2:D11>1000),"Aucune")} donne Camille et Léa. Il y a 4 ventes de tables.',
+      'Produits : {f:=SORT(UNIQUE(C2:C11))}. Ventes : {f:=COUNTIF(C2:C11,F2#)}. Nord : {f:=FILTER(A2:A11,(B2:B11="Nord")*(D2:D11>1000),"Aucun")} donne Camille et Léa. Il y a 4 ventes de tables.',
     apply: [
       {
         set: {
           F2: '=SORT(UNIQUE(C2:C11))',
           G2: '=COUNTIF(C2:C11,F2#)',
-          I2: '=FILTER(A2:A11,(B2:B11="Nord")*(D2:D11>1000),"Aucune")',
+          I2: '=FILTER(A2:A11,(B2:B11="Nord")*(D2:D11>1000),"Aucun")',
         },
       },
     ],

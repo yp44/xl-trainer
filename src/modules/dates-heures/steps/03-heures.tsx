@@ -9,7 +9,8 @@ export default function Heures() {
       </P>
       <P>
         Pour obtenir un nombre d’heures, par exemple pour le multiplier par un tarif horaire, multiplie la
-        durée par 24 : <Formula f="=(B1-A1)*24" />.
+        durée par 24 : <Formula f="=(B1-A1)*24" />. Excel donne souvent à ce résultat le format Heure de B1 :
+        passe la cellule au format Nombre.
       </P>
       <Callout type="attention">
         Au format Heure, une durée de plus de 24 heures repart de zéro. Excel propose le format [h]:mm pour

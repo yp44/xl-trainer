@@ -4,8 +4,8 @@ export default function Durees() {
   return (
     <Step title="Calculer des durées">
       <P>
-        <Fn name="TODAY" /> renvoie la date du jour, recalculée à chaque ouverture du classeur. Dans les
-        exercices, la date du jour est fixée pour que les résultats ne changent pas.
+        <Fn name="TODAY" /> renvoie la date du jour, recalculée à chaque recalcul, par exemple à l’ouverture
+        du classeur. Dans les exercices, la date du jour est fixée pour que les résultats ne changent pas.
       </P>
       <P>
         <Formula f='=DATEDIF(A1,B1,"Y")' /> compte les années complètes entre deux dates : l’âge,

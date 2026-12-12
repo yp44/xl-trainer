@@ -163,7 +163,7 @@ export const separer: Exercise = {
   type: 'challenge',
   id: 'separer-prenom-nom',
   title: 'Défi : séparer prénom et nom',
-  context: 'Un export a mis le prénom et le nom dans la même colonne, séparés par une espace.',
+  context: 'Un export a mis le prénom et le nom dans la même colonne, séparés par un espace.',
   sheet: liste(['Nom complet', 'Prénom', 'Nom', 'Liste'], [COMPLETS], 130),
   tasks: [
     {

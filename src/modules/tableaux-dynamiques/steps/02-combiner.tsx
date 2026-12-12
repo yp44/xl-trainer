@@ -15,7 +15,7 @@ export default function Combiner() {
       </P>
       <Callout type="attention">
         Si <Fn name="FILTER" /> ne trouve rien, elle renvoie <Err code="CALC" />, sauf si tu donnes un
-        troisième argument : <Formula f='=FILTER(A2:A11,B2:B11="Centre","Aucune")' />.
+        troisième argument : <Formula f='=FILTER(A2:A11,B2:B11="Centre","Aucun")' />.
       </Callout>
     </Step>
   );

@@ -59,8 +59,8 @@ describe('projet intermédiaire', () => {
     });
     testExercise(suiviCommercial, {
       task: 7,
-      accepts: ['2415,5', '2 415,50 €', '2415.5'],
-      rejects: [{ input: '2415' }],
+      accepts: ['2465,5', '2 465,50 €', '2465.5'],
+      rejects: [{ input: '2415,5' }],
     });
   });
 });

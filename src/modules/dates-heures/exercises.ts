@@ -52,10 +52,10 @@ export const celluleDate: Exercise = {
     },
   ],
   correct: ['b'],
-  hints: ['Le 15 mars 2026 vaut 46 096.'],
+  hints: ['Le {date:2026-03-15} vaut {num:46096}.'],
   solution: {
     explanation:
-      'Le 1er janvier 2027 est le 46 388e jour depuis le 1er janvier 1900. Au format Standard, la cellule afficherait {num:46388}.',
+      'Le 1er janvier 2027 porte le numéro de série {num:46388} : au format Standard, c’est ce que la cellule afficherait.',
   },
 };
 
@@ -172,14 +172,14 @@ export const age: Exercise = {
   },
 };
 
-const FERIES = ['2026-04-06', '2026-05-01', '2026-05-08'];
+const FERIES = ['2026-04-06', '2026-05-01', '2026-05-08', '2026-05-14'];
 
 export const joursOuvres: Exercise = {
   type: 'formula',
   id: 'jours-ouvres',
   title: 'Jours ouvrés d’un projet',
   instructions:
-    'En {cell:D2}, calcule le nombre de jours ouvrés de chaque phase, du début à la fin comprises, sans les jours fériés de {cell:G2:G4}. Recopie jusqu’en {cell:D6}.',
+    'En {cell:D2}, calcule le nombre de jours ouvrés de chaque phase, du début à la fin comprises, sans les jours fériés de {cell:G2:G5}. Recopie jusqu’en {cell:D6}.',
   sheet: tableau(
     ['Phase', 'Début', 'Fin', 'Jours ouvrés'],
     [
@@ -191,24 +191,24 @@ export const joursOuvres: Exercise = {
     { G1: h('Fériés'), ...Object.fromEntries(FERIES.map((f, i) => [`G${i + 2}`, d(f)])) },
   ),
   target: 'D2:D6',
-  expected: { formula: '=NETWORKDAYS(B2,C2,$G$2:$G$4)' },
+  expected: { formula: '=NETWORKDAYS(B2,C2,$G$2:$G$5)' },
   rules: { requireFunctions: ['NETWORKDAYS'] },
   diagnostics: [
     {
       kind: 'ifFormulaEquivalentTo',
       formula: '=NETWORKDAYS(B2,C2)',
       message:
-        'Les week-ends sont retirés, mais pas les jours fériés : ajoute la plage G2:G4 en troisième argument.',
+        'Les week-ends sont retirés, mais pas les jours fériés : ajoute la plage G2:G5 en troisième argument.',
     },
   ],
   hints: [
     '{fn:NETWORKDAYS} prend le début, la fin, puis la liste des jours fériés.',
-    'La liste des fériés ne doit pas bouger quand tu recopies : {f:$G$2:$G$4}.',
+    'La liste des fériés ne doit pas bouger quand tu recopies : {f:$G$2:$G$5}.',
   ],
   solution: {
     explanation:
-      '{f:=NETWORKDAYS(B2,C2,$G$2:$G$4)} : la phase Développement perd le lundi de Pâques, la phase Tests perd les 1er et 8 mai.',
-    apply: [{ set: formulas('D', (r) => `=NETWORKDAYS(B${r},C${r},$G$2:$G$4)`) }],
+      '{f:=NETWORKDAYS(B2,C2,$G$2:$G$5)} : la phase Développement perd le lundi de Pâques, la phase Tests perd les 1er et 8 mai, le Lancement perd l’Ascension.',
+    apply: [{ set: formulas('D', (r) => `=NETWORKDAYS(B${r},C${r},$G$2:$G$5)`) }],
   },
 };
 
@@ -238,7 +238,7 @@ export const heuresTravaillees: Exercise = {
   id: 'heures-travaillees',
   title: 'Des heures en nombre',
   instructions:
-    'En {cell:D2}, calcule le nombre d’heures de chaque intervention sous forme de nombre (1,5 pour une heure et demie), puis recopie jusqu’en {cell:D6}.',
+    'En {cell:D2}, calcule le nombre d’heures de chaque intervention sous forme de nombre ({num:1.5} pour une heure et demie), puis recopie jusqu’en {cell:D6}.',
   sheet: tableau(
     ['Jour', 'Début', 'Fin', 'Heures'],
     [
@@ -250,13 +250,13 @@ export const heuresTravaillees: Exercise = {
   ),
   target: 'D2:D6',
   expected: { formula: '=(C2-B2)*24' },
-  rules: { forbidHardcodedNumbers: { allow: [24] } },
+  rules: { forbidHardcodedNumbers: { allow: [24, 60] } },
   diagnostics: [
     {
       kind: 'ifFormulaEquivalentTo',
       formula: '=C2-B2',
       message:
-        'C2-B2 est une fraction de jour : 1 h 30 vaut 0,0625. Multiplie par 24 pour obtenir des heures.',
+        'C2-B2 est une fraction de jour : 1 h 30 vaut {num:0.0625}. Multiplie par 24 pour obtenir des heures.',
     },
   ],
   hints: [
@@ -264,19 +264,19 @@ export const heuresTravaillees: Exercise = {
     'Un jour compte 24 heures : {f:=(C2-B2)*24}.',
   ],
   solution: {
-    explanation: '{f:=(C2-B2)*24} : de 8:30 à 10:00, il y a 0,0625 jour, soit 1,5 heure.',
+    explanation: '{f:=(C2-B2)*24} : de 8:30 à 10:00, il y a {num:0.0625} jour, soit {num:1.5} heure.',
     apply: [{ set: formulas('D', (r) => `=(C${r}-B${r})*24`, 'number') }],
   },
 };
 
-const FERIES_CONGES = ['2026-07-14', '2026-08-15', '2026-11-11', '2026-12-25'];
+const FERIES_CONGES = ['2026-07-14', '2026-08-15', '2026-11-11', '2026-12-25', '2027-01-01'];
 
 export const conges: Exercise = {
   type: 'challenge',
   id: 'conges',
   title: 'Défi : le planning des congés',
   context:
-    'Tu gères les congés de l’équipe. Chaque congé a une date de début et une date de fin, comprises. Les jours fériés sont en {cell:G2:G5}.',
+    'Tu gères les congés de l’équipe. Chaque congé a une date de début et une date de fin, comprises. Les jours fériés sont en {cell:G2:G6}.',
   sheet: tableau(
     ['Salarié', 'Début', 'Fin', 'Jours', 'Jours ouvrés', 'Retour'],
     [
@@ -300,16 +300,16 @@ export const conges: Exercise = {
       kind: 'formula',
       instructions: 'En {cell:E2:E6}, calcule le nombre de jours ouvrés de chaque congé, sans les fériés.',
       target: 'E2:E6',
-      expected: { formula: '=NETWORKDAYS(B2,C2,$G$2:$G$5)' },
+      expected: { formula: '=NETWORKDAYS(B2,C2,$G$2:$G$6)' },
       rules: { requireFunctions: ['NETWORKDAYS'] },
-      hints: ['{f:=NETWORKDAYS(B2,C2,$G$2:$G$5)}'],
+      hints: ['{f:=NETWORKDAYS(B2,C2,$G$2:$G$6)}'],
     },
     {
       kind: 'formula',
       instructions:
         'En {cell:F2:F6}, calcule la date de retour : le premier jour ouvré après la fin du congé.',
       target: 'F2:F6',
-      expected: { formula: '=WORKDAY(C2,1,$G$2:$G$5)' },
+      expected: { formula: '=WORKDAY(C2,1,$G$2:$G$6)' },
       // A congé ending the day before a public holiday.
       rules: { requireFunctions: ['WORKDAY'], perturb: [{ set: { C2: d('2026-07-13') } }] },
       hints: ['{fn:WORKDAY} avance d’un nombre de jours ouvrés, en sautant les week-ends et les fériés.'],
@@ -324,13 +324,13 @@ export const conges: Exercise = {
   hints: ['Début et fin sont compris dans le congé.'],
   solution: {
     explanation:
-      'Jours : {f:=C2-B2+1}. Jours ouvrés : {f:=NETWORKDAYS(B2,C2,$G$2:$G$5)}. Retour : {f:=WORKDAY(C2,1,$G$2:$G$5)}. Au total, 36 jours ouvrés.',
+      'Jours : {f:=C2-B2+1}. Jours ouvrés : {f:=NETWORKDAYS(B2,C2,$G$2:$G$6)}. Retour : {f:=WORKDAY(C2,1,$G$2:$G$6)}. Au total, 36 jours ouvrés.',
     apply: [
       {
         set: {
           ...formulas('D', (r) => `=C${r}-B${r}+1`),
-          ...formulas('E', (r) => `=NETWORKDAYS(B${r},C${r},$G$2:$G$5)`),
-          ...formulas('F', (r) => `=WORKDAY(C${r},1,$G$2:$G$5)`, 'date'),
+          ...formulas('E', (r) => `=NETWORKDAYS(B${r},C${r},$G$2:$G$6)`),
+          ...formulas('F', (r) => `=WORKDAY(C${r},1,$G$2:$G$6)`, 'date'),
         },
       },
     ],
