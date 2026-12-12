@@ -35,7 +35,8 @@ export const saisirValeurs: Exercise = {
     {
       kind: 'values',
       cells: { B5: { v: '2026-03-12', format: 'date' } },
-      message: 'En {cell:B5}, tape la date sous la forme {date:2026-03-12} : elle doit s’aligner à droite.',
+      message:
+        'En {cell:B5}, tape la date exactement sous la forme {date:2026-03-12} : jour/mois/année avec les fonctions en français, mois/jour/année avec les fonctions en anglais.',
     },
   ],
   hints: [
@@ -71,7 +72,7 @@ export const dateOuTexte: Exercise = {
   hints: ['Regarde de quel côté de la cellule s’aligne une date.'],
   solution: {
     explanation:
-      'Excel enregistre une date comme un nombre : le nombre de jours depuis le 1er janvier 1900. Le format d’affichage la montre comme une date.',
+      'Excel enregistre une date comme un nombre : un numéro de série (le 1er janvier 1900 vaut 1). Le format d’affichage la montre comme une date.',
   },
 };
 
@@ -107,7 +108,7 @@ export const corrigerFaute: Exercise = {
     },
   ],
   hints: [
-    '{kbd:F2} ouvre la cellule sans effacer son contenu. Un double-clic fait la même chose.',
+    '{kbd:F2} ouvre la cellule sans effacer son contenu, curseur à la fin. Un double-clic aussi, curseur à l’endroit cliqué.',
     'Si tu tapes directement sans {kbd:F2}, le nouveau texte remplace tout : il faut alors écrire Pommes en entier.',
   ],
   solution: {

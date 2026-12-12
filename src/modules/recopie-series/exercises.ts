@@ -95,7 +95,7 @@ export const mois: Exercise = {
   id: 'mois',
   title: 'Les douze mois',
   instructions:
-    '{cell:A2} contient « janvier ». Avec la poignée de recopie, crée la liste des mois jusqu’en {cell:A13}.',
+    '{cell:A2} contient le premier mois de l’année. Avec la poignée de recopie, crée la liste des douze mois jusqu’en {cell:A13}.',
   sheet: {
     rows: 15,
     cols: 3,
@@ -106,14 +106,14 @@ export const mois: Exercise = {
     {
       kind: 'values',
       cells: Object.fromEntries(MOIS.map((_, i) => [`A${i + 2}`, mot(MOIS, MONTHS, i)])),
-      message: 'La liste doit aller de janvier, en A2, à décembre, en A13.',
+      message: 'La liste doit aller du premier mois, en A2, au douzième, en A13.',
     },
     { kind: 'usedAction', action: 'fillHandle' },
   ],
   hints: ['Sélectionne A2 et tire la poignée vers le bas jusqu’à la ligne 13.'],
   solution: {
     explanation:
-      'Excel reconnaît les noms de mois : la recopie de « janvier » donne février, mars… jusqu’à décembre.',
+      'Excel reconnaît les noms de mois de sa langue : la recopie du premier mois donne la suite, jusqu’au douzième.',
     apply: [{ set: Object.fromEntries(MOIS.map((_, i) => [`A${i + 2}`, mot(MOIS, MONTHS, i)])) }],
   },
 };
@@ -175,7 +175,7 @@ export const jours: Exercise = {
   id: 'jours',
   title: 'Les jours de la semaine',
   instructions:
-    '{cell:B1} contient « lundi ». Recopie vers la droite jusqu’en {cell:H1} pour obtenir toute la semaine.',
+    '{cell:B1} contient le premier jour de la semaine. Recopie vers la droite jusqu’en {cell:H1} pour obtenir toute la semaine.',
   sheet: {
     rows: 4,
     cols: 9,
@@ -186,14 +186,14 @@ export const jours: Exercise = {
     {
       kind: 'values',
       cells: Object.fromEntries(JOURS.map((_, i) => [`${'BCDEFGH'[i]}1`, mot(JOURS, DAYS, i)])),
-      message: 'La semaine doit aller de lundi, en B1, à dimanche, en H1.',
+      message: 'La semaine doit compter sept jours, de B1 à H1.',
     },
     { kind: 'usedAction', action: 'fillHandle' },
   ],
   hints: ['La poignée se tire aussi vers la droite.'],
   solution: {
     explanation:
-      'Comme les mois, les jours de la semaine forment une liste qu’Excel prolonge : mardi, mercredi… dimanche.',
+      'Comme les mois, les jours de la semaine forment une liste qu’Excel prolonge, jusqu’au septième jour.',
     apply: [{ set: Object.fromEntries(JOURS.map((_, i) => [`${'BCDEFGH'[i]}1`, mot(JOURS, DAYS, i)])) }],
   },
 };
@@ -225,12 +225,13 @@ export const planning: Exercise = {
   tasks: [
     {
       kind: 'manipulation',
-      instructions: 'En {cell:A2:A6}, complète les jours du lundi au vendredi.',
+      instructions:
+        'En {cell:A2:A6}, complète les cinq jours travaillés, à partir du jour écrit en {cell:A2}.',
       checks: [
         {
           kind: 'values',
           cells: Object.fromEntries(JOURS.slice(0, 5).map((_, i) => [`A${i + 2}`, mot(JOURS, DAYS, i)])),
-          message: 'Les jours doivent aller de lundi, en A2, à vendredi, en A6.',
+          message: 'Il faut les cinq premiers jours de la semaine, de A2 à A6.',
         },
       ],
       hints: ['La poignée de recopie prolonge les jours de la semaine.'],
@@ -253,7 +254,7 @@ export const planning: Exercise = {
   hints: ['Chaque jour a son propre tarif : la formule doit le suivre quand tu la recopies.'],
   solution: {
     explanation:
-      'Jours : recopie de « lundi » jusqu’en A6. Coûts : {f:=B2*C2} recopiée jusqu’en D6 (320, 280, 240, 180 et 140 €). Total : 1 160 €.',
+      'Jours : recopie du premier jour jusqu’en A6. Coûts : {f:=B2*C2} recopiée jusqu’en D6 (320, 280, 240, 180 et 140 €). Total : 1 160 €.',
     apply: [
       {
         set: {

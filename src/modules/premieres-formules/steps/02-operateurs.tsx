@@ -17,7 +17,9 @@ export default function Operateurs() {
           <>le pourcentage ;</>,
           <>la puissance ;</>,
           <>multiplication et division, de gauche à droite ;</>,
-          <>addition et soustraction, de gauche à droite.</>,
+          <>addition et soustraction, de gauche à droite ;</>,
+          <>la concaténation &amp; (étape suivante) ;</>,
+          <>enfin les comparaisons, comme &gt; ou =.</>,
         ]}
       />
       <P>

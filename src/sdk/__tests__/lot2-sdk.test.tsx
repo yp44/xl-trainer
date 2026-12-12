@@ -8,7 +8,8 @@ import { FunctionLanguageProvider } from '../i18n';
 import { area, plainText, testExercise } from '../testing';
 import type { ManipulationExercise } from '../exercises/types';
 import { createSheetStore, specScalar } from '../sheet';
-import { validateManipulation } from '../exercises/validate';
+import { validateFormula, validateManipulation } from '../exercises/validate';
+import { validateSheetSpec } from '../validateModule';
 
 describe('{date:…} shows a date the way the student types it', () => {
   test('French: dd/mm/yyyy, English (US): m/d/yyyy', () => {
@@ -126,5 +127,49 @@ describe('cell values that follow the language (day and month names)', () => {
       expect(s.wb.getValue(s.sheet, 'A2')).toBe(ok);
       expect(validateManipulation(ex, s).ok).toBe(true);
     }
+  });
+});
+
+describe('review fixes (PR 8)', () => {
+  test('dateText refuses dates Excel stores as text (before 1900)', () => {
+    expect(() => dateText('1899-12-31', 'fr')).toThrow(/Date/);
+    expect(dateText('1900-01-01', 'fr')).toBe('01/01/1900');
+  });
+  test('`en` values are used by ifValueEquals and expected.values', () => {
+    const sheet = { rows: 3, cols: 2, cells: { A1: { v: 'lundi', en: 'Monday' } } };
+    for (const language of ['fr', 'en'] as const) {
+      const s = createSheetStore(sheet, { language });
+      s.goTo('B1');
+      s.commit('=A1');
+      const r = validateFormula(
+        {
+          target: 'B1',
+          expected: { values: { B1: { v: 'mardi', en: 'Tuesday' } } },
+          diagnostics: [{ kind: 'ifValueEquals', value: { v: 'lundi', en: 'Monday' }, message: 'copié' }],
+        },
+        s,
+      );
+      expect(r.feedback[0]!.message, language).toBe('copié');
+      const ok = validateFormula(
+        { target: 'B1', expected: { values: { B1: { v: 'lundi', en: 'Monday' } } } },
+        s,
+      );
+      expect(ok.ok, language).toBe(true);
+    }
+  });
+  test('a sheet with cells outside its grid is refused', () => {
+    expect(validateSheetSpec({ rows: 2, cols: 2, cells: { C1: 1 } })).toEqual([
+      expect.stringMatching(/C1.*hors de la grille/),
+    ]);
+    expect(validateSheetSpec({ rows: 2, cols: 2, cells: { A3: 1 } })).toHaveLength(1);
+  });
+  test('`en` must not be a formula and must have the type of `v`', () => {
+    expect(validateSheetSpec({ rows: 2, cols: 2, cells: { A1: { v: 'lundi', en: '=TODAY()' } } })).toEqual([
+      expect.stringMatching(/en.*formule/),
+    ]);
+    expect(validateSheetSpec({ rows: 2, cols: 2, cells: { A1: { v: 'lundi', en: 1 } } })).toEqual([
+      expect.stringMatching(/en.*type/),
+    ]);
+    expect(validateSheetSpec({ rows: 2, cols: 2, cells: { A1: { v: 'lundi', en: 'Monday' } } })).toEqual([]);
   });
 });

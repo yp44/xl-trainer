@@ -9,7 +9,7 @@ export default function Plages() {
       </P>
       <P>
         Pour la sélectionner, clique sur B2 et glisse jusqu’à D6, ou clique sur B2 puis sur D6 en maintenant
-        la touche Maj. La zone Nom affiche la plage pendant que tu la sélectionnes.
+        la touche Maj. La première cellule reste la cellule active : c’est son adresse que montre la zone Nom.
       </P>
       <Callout type="astuce">
         Nombre de cellules d’une plage : colonnes × lignes. B2:D6 compte 3 × 5 = 15 cellules.

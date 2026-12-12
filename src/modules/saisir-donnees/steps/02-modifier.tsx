@@ -7,7 +7,8 @@ export default function Modifier() {
       <List
         items={[
           <>
-            <Kbd>F2</Kbd> ou un double-clic ouvre la cellule, curseur à la fin ;
+            <Kbd>F2</Kbd> ouvre la cellule, curseur à la fin ; un double-clic aussi, curseur à l’endroit
+            cliqué ;
           </>,
           <>tu peux aussi modifier le contenu dans la barre de formule ;</>,
           <>

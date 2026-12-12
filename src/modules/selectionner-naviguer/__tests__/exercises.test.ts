@@ -54,7 +54,7 @@ describe('sélectionner et se déplacer', () => {
           s.selectEntireColumn();
         },
       ],
-      rejects: [{ input: goTo('C2:C12') }, { input: goTo('C4') }],
+      rejects: [{ input: goTo('C1:C13') }, { input: goTo('C4') }],
     });
   });
   test('Ctrl+flèche et cellule vide', () => {

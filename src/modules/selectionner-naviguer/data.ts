@@ -11,7 +11,7 @@ const vendeurs = [
   'André',
   'Mercier',
   'Blanc',
-  'Guerin',
+  'Guérin',
   'Martin',
 ];
 const regions = ['Nord', 'Sud', 'Est', 'Ouest'];

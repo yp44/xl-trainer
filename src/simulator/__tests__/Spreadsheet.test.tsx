@@ -111,7 +111,8 @@ describe('selection', () => {
     await user.keyboard('{ArrowDown}{ArrowRight}');
     expect(cell('B2')).toHaveFocus();
     await user.keyboard('{Shift>}{ArrowDown}{ArrowRight}{/Shift}');
-    expect(nameBox().value).toBe('B2:C3');
+    // As in Excel, the name box shows the active cell, not the range.
+    expect(nameBox().value).toBe('B2');
     expect(cell('C3')).toHaveAttribute('aria-selected', 'true');
     expect(cell('B2')).toHaveFocus();
   });
@@ -134,14 +135,17 @@ describe('selection', () => {
     fireEvent.mouseDown(cell('A1'), { button: 0, buttons: 1 });
     fireEvent.mouseEnter(cell('C3'), { buttons: 1 });
     fireEvent.mouseUp(cell('C3'));
-    expect(nameBox().value).toBe('A1:C3');
+    expect(nameBox().value).toBe('A1');
+    expect(cell('C3')).toHaveAttribute('aria-selected', 'true');
   });
   test('headers select a whole column or row', async () => {
     const { user } = setup();
     await user.click(screen.getByRole('columnheader', { name: 'B' }));
-    expect(nameBox().value).toBe('B1:B12');
+    expect(nameBox().value).toBe('B1');
+    expect(cell('B12')).toHaveAttribute('aria-selected', 'true');
     await user.click(screen.getByRole('rowheader', { name: '3' }));
-    expect(nameBox().value).toBe('A3:F3');
+    expect(nameBox().value).toBe('A3');
+    expect(cell('F3')).toHaveAttribute('aria-selected', 'true');
   });
   test('the name box moves the selection', async () => {
     const { user } = setup();

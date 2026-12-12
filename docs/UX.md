@@ -278,7 +278,7 @@ Sous 1024 px, la page module passe en **deux onglets** « Explications » / « F
  Feuil1 │ Feuil2 │ +            (onglets si l'exercice l'autorise)
 ```
 
-- **Zone Nom** : affiche l'adresse ou la plage (`B2:D6`) ; saisir une adresse puis Entrée y déplace la sélection ; saisir un nom défini sélectionne sa plage.
+- **Zone Nom** : affiche l'adresse de la cellule active, comme Excel, même quand une plage est sélectionnée (l'indication « 5L x 3C » pendant un glisser n'est pas simulée) ; saisir une adresse puis Entrée y déplace la sélection ; saisir un nom défini sélectionne sa plage.
 - **Barre de formule** : contenu brut de la cellule (formule dans la langue choisie, ou valeur saisie), éditable. Pendant l'édition, les références sont **colorées** et les plages correspondantes encadrées de la même couleur dans la grille (couleurs choisies pour rester distinguables en daltonisme, et numérotées dans l'infobulle).
 - **Info-bulle de syntaxe** pendant la saisie d'une fonction : `SOMME.SI(plage; critère; [somme_plage])`, l'argument courant en gras.
 - **Saisie semi-automatique** des noms de fonctions (liste filtrée dans la langue choisie, Tab pour accepter) : comme Excel 365. Désactivable par exercice.
@@ -351,7 +351,7 @@ Sur macOS, Ctrl est remplacé par ⌘ pour copier/coller/annuler ; F4 a pour éq
 - `role="grid"` avec `aria-rowcount`/`aria-colcount`, `role="row"`, `role="columnheader"` (A, B…), `role="rowheader"` (1, 2…), `role="gridcell"`.
 - Navigation par **cellule active unique** focusable (`tabindex` itinérant) ; la grille est une seule étape de tabulation.
 - Libellé de chaque cellule : « B2, 120,00 €, formule =A2*(1+$B$1) » ; erreurs lues avec leur explication.
-- `aria-selected` sur les cellules sélectionnées ; la zone Nom annonce la plage.
+- `aria-selected` sur les cellules sélectionnées ; la zone Nom annonce la cellule active.
 - Les messages de vérification sont dans une région `aria-live`.
 - Contrastes vérifiés avec un outil automatique (axe) dans les tests.
 - Respect de `prefers-reduced-motion` (pas d'animation de confettis, transitions coupées).

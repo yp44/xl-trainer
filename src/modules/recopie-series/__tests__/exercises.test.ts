@@ -30,7 +30,7 @@ describe('recopier des formules et créer des séries', () => {
   test('les mois', () => {
     testExercise(mois, {
       accepts: [fill('A2', 'A2:A13'), { input: fill('A2', 'A2:A13'), language: 'fr' }],
-      rejects: [{ input: fill('A2', 'A2:A12'), message: 'décembre' }],
+      rejects: [{ input: fill('A2', 'A2:A12'), message: 'douzième' }],
     });
   });
   test('série à pas constant', () => {

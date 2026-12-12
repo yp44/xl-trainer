@@ -24,7 +24,7 @@ describe('premières formules', () => {
   });
   test('moyenne de deux notes', () => {
     testExercise(moyenneDeuxNotes, {
-      accepts: ['=(A2+B2)/2', '=(B2+A2)/2', '=A2/2+B2/2'],
+      accepts: ['=(A2+B2)/2', '=(B2+A2)/2', '=A2/2+B2/2', '=(A2+B2)*0.5'],
       rejects: [
         { input: '=A2+B2/2', diagnostic: 'custom', message: 'parenthèses' },
         { input: '=AVERAGE(A2:B2)', diagnostic: 'rule' },
@@ -47,7 +47,11 @@ describe('premières formules', () => {
   test('comparaison', () => {
     testExercise(comparaison, {
       accepts: ['=B2>B1', '=B1<B2'],
-      rejects: [{ input: '=B2>=B1' }, { input: '=B2-B1' }, { input: { input: 'VRAI', language: 'fr' }, diagnostic: 'constant-not-formula' }],
+      rejects: [
+        { input: '=B2>=B1' },
+        { input: '=B2-B1' },
+        { input: { input: 'VRAI', language: 'fr' }, diagnostic: 'constant-not-formula' },
+      ],
     });
   });
   test('défi : facture simple', () => {

@@ -65,7 +65,7 @@ export const moyenneDeuxNotes: Exercise = {
   expected: { formula: '=(A2+B2)/2' },
   rules: {
     forbidFunctions: ['AVERAGE'],
-    forbidHardcodedNumbers: { allow: [2] },
+    forbidHardcodedNumbers: { allow: [2, 0.5] },
     perturb: [{ set: { A2: 18 }, label: 'avec une autre première note' }],
   },
   diagnostics: [
@@ -95,7 +95,7 @@ export const priorite: Exercise = {
   choices: [
     { id: 'a', label: '20', feedback: 'La multiplication passe avant l’addition : 3 × 4 d’abord.' },
     { id: 'b', label: '14' },
-    { id: 'c', label: '24', feedback: 'Il n’y a qu’une multiplication : 3 × 4 = 12, puis 2 + 12.' },
+    { id: 'c', label: '24', feedback: '24 = 2 × 3 × 4 : le + reste une addition. 3 × 4 = 12, puis 2 + 12.' },
   ],
   correct: ['b'],
   hints: ['Comme en mathématiques : la multiplication avant l’addition.'],

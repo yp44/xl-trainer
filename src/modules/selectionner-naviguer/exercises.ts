@@ -65,12 +65,12 @@ export const selectionnerColonne: Exercise = {
   title: 'Sélectionner une colonne entière',
   instructions:
     'Sélectionne toute la colonne C : clique sur une cellule de la colonne C, puis appuie sur {kbd:Ctrl}+{kbd:Espace}.',
-  sheet: { ...ventes(), rows: 12 },
+  sheet: ventes(),
   features: lectureSeule,
   checks: [
     {
       kind: 'selection',
-      range: 'C1:C12',
+      range: 'C1:C16',
       message:
         'Sélectionne toute la colonne C, de la première à la dernière ligne : {kbd:Ctrl}+{kbd:Espace}.',
     },
@@ -78,7 +78,7 @@ export const selectionnerColonne: Exercise = {
   hints: ['{kbd:Ctrl}+{kbd:Espace} sélectionne la colonne, {kbd:Maj}+{kbd:Espace} la ligne.'],
   solution: {
     explanation: '{kbd:Ctrl}+{kbd:Espace} étend la sélection à toute la colonne de la cellule active.',
-    apply: [{ select: 'C1:C12' }],
+    apply: [{ select: 'C1:C16' }],
   },
 };
 
