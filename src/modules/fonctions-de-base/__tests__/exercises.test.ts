@@ -54,6 +54,9 @@ describe('fonctions de base', () => {
     });
   });
   test('quiz', () => {
-    testExercise(quizMoyenneVide, { accepts: [['a']], rejects: [{ input: ['b'], message: 'ignore' }, { input: ['c'] }] });
+    testExercise(quizMoyenneVide, {
+      accepts: [['a']],
+      rejects: [{ input: ['b'], message: 'ignore' }, { input: ['c'] }],
+    });
   });
 });

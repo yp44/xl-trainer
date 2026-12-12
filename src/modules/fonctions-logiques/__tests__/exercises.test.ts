@@ -45,7 +45,10 @@ describe('fonctions logiques', () => {
     });
   });
   test('quiz', () => {
-    testExercise(quizCasse, { accepts: [['a']], rejects: [{ input: ['b'], message: 'majuscules' }, { input: ['c'] }] });
+    testExercise(quizCasse, {
+      accepts: [['a']],
+      rejects: [{ input: ['b'], message: 'majuscules' }, { input: ['c'] }],
+    });
   });
   test('défi : commissions', () => {
     testExercise(commissions, {

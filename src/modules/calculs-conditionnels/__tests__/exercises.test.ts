@@ -5,7 +5,11 @@ import { grossesVentes, joker, nbNord, nordMars, quizNonVide, tableauDeBord, tot
 describe('calculs conditionnels', () => {
   test('nombre de ventes du Nord', () => {
     testExercise(nbNord, {
-      accepts: ['=COUNTIF(A2:A13,"Nord")', '=COUNTIF(A2:A13,"nord")', { input: '=NB.SI(A2:A13;"Nord")', language: 'fr' }],
+      accepts: [
+        '=COUNTIF(A2:A13,"Nord")',
+        '=COUNTIF(A2:A13,"nord")',
+        { input: '=NB.SI(A2:A13;"Nord")', language: 'fr' },
+      ],
       rejects: [{ input: '=3', diagnostic: 'hardcoded-value' }, { input: '=COUNTIF(A2:A12,"Nord")' }],
     });
   });
@@ -34,11 +38,22 @@ describe('calculs conditionnels', () => {
     });
   });
   test('quiz', () => {
-    testExercise(quizNonVide, { accepts: [['a']], rejects: [{ input: ['b'], message: 'vides' }, { input: ['c'] }] });
+    testExercise(quizNonVide, {
+      accepts: [['a']],
+      rejects: [{ input: ['b'], message: 'vides' }, { input: ['c'] }],
+    });
   });
   test('défi : tableau de bord', () => {
-    testExercise(tableauDeBord, { task: 0, accepts: ['=SUMIF(A2:A13,"Sud",D2:D13)'], rejects: [{ input: '=SUM(D2:D13)' }] });
-    testExercise(tableauDeBord, { task: 1, accepts: ['=COUNTIF(D2:D13,">1500")'], rejects: [{ input: '=COUNT(D2:D13)' }] });
+    testExercise(tableauDeBord, {
+      task: 0,
+      accepts: ['=SUMIF(A2:A13,"Sud",D2:D13)'],
+      rejects: [{ input: '=SUM(D2:D13)' }],
+    });
+    testExercise(tableauDeBord, {
+      task: 1,
+      accepts: ['=COUNTIF(D2:D13,">1500")'],
+      rejects: [{ input: '=COUNT(D2:D13)' }],
+    });
     testExercise(tableauDeBord, {
       task: 2,
       accepts: ['=AVERAGEIF(A2:A13,"Est",D2:D13)'],
@@ -46,6 +61,10 @@ describe('calculs conditionnels', () => {
     });
     const t = tableauDeBord.type === 'challenge' ? tableauDeBord.tasks[3]! : undefined;
     expect(t?.kind).toBe('answer');
-    testExercise(tableauDeBord, { task: 3, accepts: [String(t?.kind === 'answer' ? t.answer : '')], rejects: [{ input: 'Lune' }] });
+    testExercise(tableauDeBord, {
+      task: 3,
+      accepts: [String(t?.kind === 'answer' ? t.answer : '')],
+      rejects: [{ input: 'Lune' }],
+    });
   });
 });

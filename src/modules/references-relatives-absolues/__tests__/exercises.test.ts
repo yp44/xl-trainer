@@ -46,7 +46,10 @@ describe('références relatives et absolues', () => {
     });
   });
   test('quiz', () => {
-    testExercise(quizMixte, { accepts: [['b']], rejects: [{ input: ['a'], message: 'ligne' }, { input: ['c'] }] });
+    testExercise(quizMixte, {
+      accepts: [['b']],
+      rejects: [{ input: ['a'], message: 'ligne' }, { input: ['c'] }],
+    });
   });
   test('défi : conversion de devises', () => {
     testExercise(conversionDevises, {

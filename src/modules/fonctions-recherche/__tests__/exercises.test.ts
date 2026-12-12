@@ -1,6 +1,14 @@
 import { describe, test } from 'vitest';
 import { testExercise } from '@sdk/testing';
-import { facture, nonTrouve, prixRechercheV, prixRechercheX, quizRechercheV, rechercheGauche, remiseBareme } from '../exercises';
+import {
+  facture,
+  nonTrouve,
+  prixRechercheV,
+  prixRechercheX,
+  quizRechercheV,
+  rechercheGauche,
+  remiseBareme,
+} from '../exercises';
 
 describe('fonctions de recherche', () => {
   test('prix avec RECHERCHEX', () => {
@@ -22,12 +30,19 @@ describe('fonctions de recherche', () => {
   test('prix avec RECHERCHEV', () => {
     testExercise(prixRechercheV, {
       accepts: ['=VLOOKUP(F2,A2:C9,3,FALSE)', '=VLOOKUP(F2,A2:C9,3,0)'],
-      rejects: [{ input: '=VLOOKUP(F2,A2:C9,3)', message: 'approximative' }, { input: '=VLOOKUP(F2,A2:C9,2,FALSE)' }],
+      rejects: [
+        { input: '=VLOOKUP(F2,A2:C9,3)', message: 'approximative' },
+        { input: '=VLOOKUP(F2,A2:C9,2,FALSE)' },
+      ],
     });
   });
   test('barème de remise', () => {
     testExercise(remiseBareme, {
-      accepts: ['=VLOOKUP(A2,$E$2:$F$5,2,TRUE)', '=XLOOKUP(A2,$E$2:$E$5,$F$2:$F$5,,-1)', '=VLOOKUP(A2,$E$2:$F$5,2)'],
+      accepts: [
+        '=VLOOKUP(A2,$E$2:$F$5,2,TRUE)',
+        '=XLOOKUP(A2,$E$2:$E$5,$F$2:$F$5,,-1)',
+        '=VLOOKUP(A2,$E$2:$F$5,2)',
+      ],
       rejects: [
         { input: '=VLOOKUP(A2,E2:F5,2,TRUE)', diagnostic: 'relative-should-be-absolute' },
         { input: '=VLOOKUP(A2,$E$2:$F$5,2,FALSE)' },
@@ -37,11 +52,17 @@ describe('fonctions de recherche', () => {
   test('recherche à gauche', () => {
     testExercise(rechercheGauche, {
       accepts: ['=INDEX(A2:A9,MATCH(F2,B2:B9,0))'],
-      rejects: [{ input: '=XLOOKUP(F2,B2:B9,A2:A9)', diagnostic: 'function-missing' }, { input: '=INDEX(A2:A9,MATCH(F2,B2:B9))' }],
+      rejects: [
+        { input: '=XLOOKUP(F2,B2:B9,A2:A9)', diagnostic: 'function-missing' },
+        { input: '=INDEX(A2:A9,MATCH(F2,B2:B9))' },
+      ],
     });
   });
   test('quiz', () => {
-    testExercise(quizRechercheV, { accepts: [['a']], rejects: [{ input: ['b'], message: '#REF!' }, { input: ['c'] }] });
+    testExercise(quizRechercheV, {
+      accepts: [['a']],
+      rejects: [{ input: ['b'], message: '#REF!' }, { input: ['c'] }],
+    });
   });
   test('défi : facture', () => {
     testExercise(facture, {

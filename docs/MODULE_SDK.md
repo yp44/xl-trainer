@@ -485,6 +485,8 @@ test('total Nord', () => {
 
 Pour un exercice de formule, `testExercise` (comme l'application) refuse aussi une réponse obtenue en modifiant les données de départ, et une formule sans référence alors que la formule attendue en a (`=150`) donne le diagnostic `hardcoded-value`, même sans perturbation. Une valeur d'erreur Excel est acceptée si c'est le résultat attendu. Avec `expected.values`, chaque cellule de la cible doit avoir une valeur attendue.
 
+Pour une tâche d'un défi, les autres tâches sont d'abord remplies avec la solution officielle (les tâches s'enchaînent). L'option `message` est comparée au texte tel que l'élève le lit avec les fonctions en français (`{err:REF}` devient `#REF!`, `{fn:SUM}` devient `SOMME`) et au texte brut. La solution officielle d'une manipulation compte comme ayant utilisé les actions demandées (`usedAction`).
+
 Une saisie refusée par le simulateur (syntaxe invalide) compte comme rejetée, sauf si un diagnostic ou un message est attendu.
 
 ## 11. Versionnement du SDK

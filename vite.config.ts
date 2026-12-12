@@ -6,6 +6,16 @@ import { fileURLToPath } from 'node:url';
 export default defineConfig({
   base: './',
   plugins: [react()],
+  build: {
+    rolldownOptions: {
+      output: {
+        // React in its own chunk: it changes rarely, so browsers keep it cached between releases.
+        codeSplitting: {
+          groups: [{ name: 'react', test: /node_modules[\\/](react|react-dom|scheduler)[\\/]/ }],
+        },
+      },
+    },
+  },
   resolve: {
     alias: {
       '@sdk': fileURLToPath(new URL('./src/sdk', import.meta.url)),

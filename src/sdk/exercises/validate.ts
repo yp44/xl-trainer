@@ -233,8 +233,24 @@ function relativeShouldBeAbsolute(
     candidates.push([i]);
     const op = first.tokens[i + 1];
     const end = first.tokens[i + 2];
-    if (op?.t === 'op' && op.v === ':' && end?.t === 'ref' && end.ref.kind === 'cell') candidates.push([i, i + 2]);
+    if (op?.t === 'op' && op.v === ':' && end?.t === 'ref' && end.ref.kind === 'cell')
+      candidates.push([i, i + 2]);
   });
+  // Or every reference outside the row (vertical recopie) or column (horizontal) of the first cell.
+  const start = parseAddress(targets[0]!)!;
+  const vertical = targets.some((t) => parseAddress(t)!.row !== start.row);
+  const outside = first.tokens.flatMap((t, i) =>
+    isRelCell(t) &&
+    t.t === 'ref' &&
+    t.ref.kind === 'cell' &&
+    (vertical ? t.ref.row !== start.row : t.ref.col !== start.col)
+      ? [i]
+      : [],
+  );
+  if (outside.length > 1) candidates.push(outside);
+  // Or every range at once (lookup tables, criteria ranges).
+  const ranges = candidates.filter((c) => c.length === 2 && first.tokens[c[0]! + 1]?.t === 'op').flat();
+  if (ranges.length > 2) candidates.push(ranges);
   for (const set of candidates) {
     const tokens = first.tokens.map((x, j) =>
       set.includes(j) && x.t === 'ref' && x.ref.kind === 'cell'
@@ -251,10 +267,36 @@ function relativeShouldBeAbsolute(
       const b = first.tokens[set[set.length - 1]!]!;
       if (a.t !== 'ref' || a.ref.kind !== 'cell' || b.t !== 'ref' || b.ref.kind !== 'cell') return null;
       const from = addr(a.ref.row, a.ref.col);
-      return set.length > 1 ? `${from}:${addr(b.ref.row, b.ref.col)}` : from;
+      if (set.length === 2 && first.tokens[set[0]! + 1]?.t === 'op')
+        return `${from}:${addr(b.ref.row, b.ref.col)}`;
+      if (set.length === 1) return from;
+      const parts: string[] = [];
+      for (let k = 0; k < set.length; k++) {
+        const t = first.tokens[set[k]!]!;
+        if (t.t !== 'ref' || t.ref.kind !== 'cell') continue;
+        const next = first.tokens[set[k + 1] ?? -1];
+        if (
+          set[k + 1] === set[k]! + 2 &&
+          first.tokens[set[k]! + 1]?.t === 'op' &&
+          next?.t === 'ref' &&
+          next.ref.kind === 'cell'
+        ) {
+          parts.push(`${addr(t.ref.row, t.ref.col)}:${addr(next.ref.row, next.ref.col)}`);
+          k++;
+        } else parts.push(addr(t.ref.row, t.ref.col));
+      }
+      return parts.join(', ');
     }
   }
   return null;
+}
+
+function absoluteMessage(cells: string): string {
+  const list = cells.split(', ');
+  const refs = list.map((c) => `{cell:${c}}`).join(', ');
+  return list.length > 1
+    ? `La première cellule est juste, mais la recopie décale ${refs}. Bloque-les avec $ (touche {kbd:F4}).`
+    : `La première cellule est juste, mais la recopie décale ${refs}. Bloque-la avec $ (touche {kbd:F4}).`;
 }
 
 function diagnosticContext(wb: Workbook, sheet: string, target: string): DiagnosticContext {
@@ -352,6 +394,25 @@ export function validateFormula(
 
   // 4. Error values (unless the expected result is that same error)
   const ref = referenceWorkbook(wb, sheet, task, targets);
+  // A recopie that drifts off a fixed cell often ends on an error: say so first.
+  if (
+    targets.length > 1 &&
+    sameValue(wb.getValue(sheet, targets[0]!), ref.getValue(sheet, targets[0]!), tolerance)
+  ) {
+    const drift = compareTargets(wb, ref, sheet, targets, tolerance);
+    const cell = drift.length ? relativeShouldBeAbsolute(wb, ref, sheet, targets, tolerance) : null;
+    if (cell)
+      return failure(
+        [
+          {
+            kind: 'error',
+            code: 'relative-should-be-absolute',
+            message: absoluteMessage(cell),
+          },
+        ],
+        drift,
+      );
+  }
   for (const t of targets) {
     const v = wb.getValue(sheet, t);
     const want = ref.getValue(sheet, t);
@@ -406,7 +467,7 @@ export function validateFormula(
         feedback.push({
           kind: 'error',
           code: 'relative-should-be-absolute',
-          message: `La première cellule est juste, mais la recopie décale {cell:${cell}}. Bloque-la avec $ (touche {kbd:F4}).`,
+          message: absoluteMessage(cell),
         });
     }
     feedback.push({
@@ -703,7 +764,10 @@ export function validateChallengeTask(
   const text = (answer ?? '').trim();
   if (!text) return failure([{ kind: 'error', message: 'Écris ta réponse avant de vérifier.' }]);
   if (typeof task.answer === 'number') {
-    const n = parseNumericText(text, store.language, store.wb.today);
+    // The answer box is part of the French interface: "38,25" and "38.25" both read as decimals.
+    const locale: Locale =
+      /^[^.]*,\d+$/.test(text) && !/\s/.test(text) ? 'fr' : /^[^,]*\.\d+$/.test(text) ? 'en' : store.language;
+    const n = parseNumericText(text, locale, store.wb.today);
     const value = n && typeof n.value === 'number' ? n.value : undefined;
     if (value !== undefined && sameValue(value, task.answer, task.tolerance))
       return success('Bravo, c’est la bonne réponse !');
