@@ -2,6 +2,7 @@
  * Checks a module definition when the module is loaded (docs/MODULE_SDK.md §7, step 5). Every
  * canonical formula of the module is parsed: one error makes the whole module invalid.
  */
+import { buildValidation, type DvInput } from '../workbook/validation';
 import { buildRule, CF_KINDS, CF_STYLES, type CfKind, type CfStyleId } from '../workbook/conditional';
 import { formatAddress, parseAddress, parseArea } from '../engine/address';
 import { parseFormula } from '../engine/formula';
@@ -93,6 +94,7 @@ class Checker {
       sheets?: boolean;
       names?: boolean;
       conditional?: boolean;
+      validation?: boolean;
     },
     sheetName?: string,
   ): void {
@@ -109,6 +111,10 @@ class Checker {
         if (!features?.conditional)
           this.add(`${where} solution`, 'cette action demande features: { conditional: true }');
         this.conditional(`${where} solution`, a.conditional.range, a.conditional);
+      } else if ('validation' in a) {
+        if (!features?.validation)
+          this.add(`${where} solution`, 'cette action demande features: { validation: true }');
+        this.validationSpec(`${where} solution`, a.validation.range, a.validation);
       } else if ('moveRule' in a) {
         if (!features?.conditional)
           this.add(`${where} solution`, 'cette action demande features: { conditional: true }');
@@ -176,12 +182,24 @@ class Checker {
       if (c.kind === 'values') this.cells(`${where} check`, c.cells);
       if (c.kind === 'formulaShape') this.formula(`${where} check`, c.like);
       if (c.kind === 'hidden') for (const l of c.cols ?? []) this.column(`${where} check`, l);
+      if (c.kind === 'validation') {
+        this.validationSpec(`${where} check`, c.range, c.like);
+        for (const p of c.perturb ?? []) this.cells(`${where} check perturb`, p.set);
+      }
       if (c.kind === 'conditionalFormat') {
         for (const l of Array.isArray(c.like) ? c.like : [c.like])
           this.conditional(`${where} check`, c.range, { ...l, style: l.style ?? 'rougeClair' });
         for (const p of c.perturb ?? []) this.cells(`${where} check perturb`, p.set);
       }
     }
+  }
+
+  /** A validation spec builds, with canonical values. */
+  validationSpec(where: string, range: unknown, spec: DvInput): void {
+    const area = typeof range === 'string' ? parseArea(range.replace(/\$/g, '')) : undefined;
+    if (!area) return this.add(where, `plage invalide ${String(range)}`);
+    const r = buildValidation(spec, { row: area.top, col: area.left }, 'en', 0);
+    if (!r.ok) this.add(where, `validation invalide : ${r.message}`);
   }
 
   /** A conditional rule spec builds, with canonical values. */
@@ -222,6 +240,7 @@ class Checker {
                   sheets?: boolean;
                   names?: boolean;
                   conditional?: boolean;
+                  validation?: boolean;
                 }
               | undefined)
           : undefined,
@@ -265,6 +284,17 @@ class Checker {
       const f = ex.features as { conditional?: boolean } | undefined;
       if (checks.some((c) => c.kind === 'conditionalFormat') && !f?.conditional)
         this.add(where, 'la vérification conditionalFormat demande features: { conditional: true }');
+      if (
+        checks.some((c) => c.kind === 'validation') &&
+        !(f as { validation?: boolean } | undefined)?.validation
+      )
+        this.add(where, 'la vérification validation demande features: { validation: true }');
+      // The check reads every rule of the sheet as the student's own
+      if (checks.some((c) => c.kind === 'validation') && ex.sheet.validation?.length)
+        this.add(
+          where,
+          'une vérification validation ne peut pas suivre une feuille qui a déjà sheet.validation',
+        );
     }
   }
 

@@ -29,6 +29,7 @@ const ALL_FEATURES: FeatureFlags = {
   sheets: true,
   names: true,
   conditional: true,
+  validation: true,
   autosum: true,
   autocomplete: true,
 };

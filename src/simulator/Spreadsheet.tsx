@@ -27,6 +27,8 @@ import {
   FilterDialog,
   MoveSheetDialog,
   NameManagerDialog,
+  ListDropdown,
+  ValidationDialog,
   ConditionalRuleDialog,
   ConditionalRulesDialog,
   SortDialog,
@@ -150,6 +152,8 @@ export function Spreadsheet({
   const [namesOpen, setNamesOpen] = useState(false);
   const [cfDialog, setCfDialog] = useState<CfKind | null>(null);
   const [cfManager, setCfManager] = useState(false);
+  const [dvOpen, setDvOpen] = useState(false);
+  const [listOpen, setListOpen] = useState(false);
   const cfButtonRef = useRef<HTMLButtonElement>(null);
 
   const gridRef = useRef<HTMLDivElement>(null);
@@ -187,7 +191,21 @@ export function Spreadsheet({
       const cell = gridRef.current?.querySelector<HTMLElement>('[role="gridcell"][tabindex="0"]');
       if (cell && document.activeElement !== cell) cell.focus();
     }
-  }, [edit, version, filterCol, sortArea, menu, widthOpen, moving, renaming, namesOpen, cfDialog, cfManager]);
+  }, [
+    edit,
+    version,
+    filterCol,
+    sortArea,
+    menu,
+    widthOpen,
+    moving,
+    renaming,
+    namesOpen,
+    cfDialog,
+    cfManager,
+    dvOpen,
+    listOpen,
+  ]);
 
   // The tab being renamed gets the focus, its name selected (as in Excel).
   const renamingSheet = renaming?.sheet;
@@ -417,6 +435,7 @@ export function Spreadsheet({
       const fa = store.filter?.area;
       if (fa && active.row === fa.top && active.col >= fa.left && active.col <= fa.right)
         setFilterCol(active.col - fa.left);
+      else if (store.listChoices()) setListOpen(true);
       return;
     }
     const arrow = ARROWS[key];
@@ -686,6 +705,8 @@ export function Spreadsheet({
     return undefined;
   };
   const activeInfo = store.cellInfo(active);
+  const inputMessage = f.validation || store.validationEntries().length ? store.inputMessage() : undefined;
+  const choices = store.listChoices();
   const spill = store.spillArea(active);
   const clip = store.clipboard && store.clipboard.sheet === store.sheet ? store.clipboard : null;
   const fillPreview = drag?.kind === 'fill' ? drag.target : null;
@@ -824,6 +845,8 @@ export function Spreadsheet({
     if (deco?.bold) classes.push('xl-bold');
     if (deco?.note) classes.push('xl-note');
     if (wrong) classes.push('xl-wrong');
+    // The open list of a validated cell spills below the cell
+    if (isActive && !edit && listOpen && choices) classes.push('xl-list-open');
     const cellStyle: CSSProperties = {};
     if (ref !== undefined) cellStyle.outlineColor = THEME[REF_COLORS[ref % REF_COLORS.length]!];
     if (cf.fill) cellStyle.backgroundColor = cf.fill;
@@ -839,6 +862,7 @@ export function Spreadsheet({
         aria-colindex={c + 2}
         aria-selected={selected}
         aria-label={parts.join(', ')}
+        aria-describedby={isActive && inputMessage ? `${ids}-input-message` : undefined}
         tabIndex={isActive ? 0 : -1}
         className={classes.join(' ')}
         style={cellStyle}
@@ -894,6 +918,41 @@ export function Spreadsheet({
           <span data-display className="xl-display">
             {isActive && edit ? edit.text : info.display}
           </span>
+        )}
+        {isActive && !edit && choices && (
+          <button
+            type="button"
+            tabIndex={-1}
+            className="xl-dv-button"
+            aria-label={`Afficher la liste de ${info.address} (Alt+Bas)`}
+            aria-haspopup="listbox"
+            aria-expanded={listOpen}
+            onMouseDown={(e) => {
+              e.stopPropagation();
+              // Keep the focus in the open list: its blur would close it, then the click reopen it
+              e.preventDefault();
+            }}
+            onClick={() => setListOpen((o) => !o)}
+          >
+            ▾
+          </button>
+        )}
+        {isActive && !edit && choices && listOpen && (
+          <ListDropdown
+            cell={info.address}
+            items={choices}
+            current={info.display}
+            onPick={(item) => {
+              setListOpen(false);
+              const r = store.commit(item);
+              report(r);
+              backToGrid();
+            }}
+            onClose={() => {
+              setListOpen(false);
+              backToGrid();
+            }}
+          />
         )}
         {isFilterHeader && (
           <button
@@ -1092,6 +1151,18 @@ export function Spreadsheet({
         >
           Mise en forme conditionnelle ▾
         </button>
+        <button
+          type="button"
+          aria-haspopup="dialog"
+          disabled={!f.validation}
+          title={disabledTitle(f.validation)}
+          onClick={() => {
+            if (edit && !commitEdit({})) return;
+            setDvOpen(true);
+          }}
+        >
+          Validation des données…
+        </button>
         {menu?.kind === 'cf' && (
           <CommandMenu
             label="Mise en forme conditionnelle"
@@ -1211,6 +1282,12 @@ export function Spreadsheet({
       {nameError && (
         <div role="alert" className="xl-bubble">
           {nameError}
+        </div>
+      )}
+      {!edit && inputMessage && (
+        <div id={`${ids}-input-message`} role="note" className="xl-input-message">
+          {inputMessage.title && <strong>{inputMessage.title}</strong>}
+          {inputMessage.text && <p>{inputMessage.text}</p>}
         </div>
       )}
       {!edit && activeInfo.error && (
@@ -1464,6 +1541,29 @@ export function Spreadsheet({
           }}
           onClose={() => {
             setWidthOpen(false);
+            backToGrid();
+          }}
+        />
+      )}
+      {dvOpen && (
+        <ValidationDialog
+          range={store.rangeText()}
+          initial={store.validationFields()}
+          mix={store.validationMix()}
+          onApply={(input) => {
+            const r = store.setValidation(input);
+            if (!r.ok) return r.message;
+            setDvOpen(false);
+            backToGrid();
+            return null;
+          }}
+          onClear={() => {
+            report(store.clearValidation());
+            setDvOpen(false);
+            backToGrid();
+          }}
+          onClose={() => {
+            setDvOpen(false);
             backToGrid();
           }}
         />

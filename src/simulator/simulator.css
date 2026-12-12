@@ -93,6 +93,10 @@
   overflow: visible;
   z-index: 1;
 }
+.xl-cell.xl-list-open {
+  overflow: visible;
+  z-index: 6;
+}
 .xl-cell.xl-editing {
   overflow: visible;
   z-index: 5;
@@ -346,4 +350,65 @@
 }
 .xl-dialog-error {
   color: var(--xl-error);
+}
+
+/* Data validation: in-cell dropdown, input message, dialog */
+.xl-dv-button {
+  position: absolute;
+  right: 2px;
+  top: 2px;
+  width: 18px;
+  height: 18px;
+  line-height: 14px;
+  padding: 0;
+  font-size: 11px;
+  z-index: 2;
+}
+.xl-dv-list {
+  position: absolute;
+  left: 0;
+  top: 100%;
+  z-index: 5;
+  min-width: 100%;
+  margin: 0;
+  padding: 2px 0;
+  list-style: none;
+  background: var(--xl-cellBg, #fff);
+  border: 1px solid var(--xl-gridLine);
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.2);
+}
+.xl-dv-list li {
+  padding: 0 6px;
+  cursor: pointer;
+}
+.xl-dv-list li[aria-selected='true'] {
+  background: var(--xl-selectionBg);
+}
+.xl-dv-list:focus {
+  outline: 2px solid var(--xl-focusRing);
+}
+.xl-input-message {
+  max-width: 320px;
+  background: #ffffe1;
+  color: #000;
+  border: 1px solid #767676;
+  padding: 4px 8px;
+}
+.xl-input-message p {
+  margin: 2px 0 0;
+}
+.xl-dv-form fieldset {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+.xl-dv-form textarea {
+  display: block;
+  width: 100%;
+  min-height: 3em;
+}
+.xl-dialog-note {
+  margin: 0 0 8px;
+  font-size: 0.9em;
 }

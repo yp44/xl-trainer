@@ -12,7 +12,16 @@ import {
   type CfRule,
   type CfStyleId,
 } from '../workbook/conditional';
-import type { ConditionalSpec } from './exercises/types';
+import type { ConditionalSpec, ValidationSpec } from './exercises/types';
+import {
+  buildValidation,
+  DV_KINDS,
+  DV_OPERATORS,
+  validationIsReadable,
+  type DvKind,
+  type DvOperator,
+  type DvRule,
+} from '../workbook/validation';
 import { z } from 'zod';
 import { formatAddress, parseAddress, parseArea, type Area } from '../engine/address';
 import { serialFromYmd } from '../engine/dates';
@@ -77,6 +86,8 @@ export interface SheetSpec {
   columnWidths?: Record<string, number>;
   /** Conditional formatting rules of the main sheet, highest priority first (canonical values). */
   conditional?: ConditionalSpec[];
+  /** Data validation of the main sheet (canonical values); a later entry wins on shared cells. */
+  validation?: ValidationSpec[];
   /** Ranges the student cannot change, e.g. ['A1:D10']. */
   locked?: string[];
   /** Number formats of empty cells the student fills in: { 'C6:C10': 'percent' }. */
@@ -221,10 +232,20 @@ export function createSheetStore(
     if (!r.ok) throw new Error(`Règle invalide dans conditional : ${r.message}`);
     return { ...r.rule, origin: i };
   });
-  if (rules.length) {
+  const validation = (spec.validation ?? []).map(({ range, ...input }) => {
+    const area = parseArea(range.replace(/\$/g, ''));
+    if (!area) throw new Error(`Plage invalide dans validation : ${range}`);
+    const r = buildValidation(input, { row: area.top, col: area.left }, 'en', wb.today);
+    if (!r.ok) throw new Error(`Validation invalide : ${r.message}`);
+    return { area, rule: r.rule };
+  });
+  if (rules.length || validation.length) {
+    const extra: Partial<SheetLayout> = {};
+    if (rules.length) extra.rules = rules;
+    if (validation.length) extra.validation = validation;
     const i = layouts.findIndex(([n]) => n === main);
-    if (i >= 0) layouts[i] = [main, { ...layouts[i]![1], rules }];
-    else layouts.push([main, { hiddenRows: [], hiddenCols: [], widths: [], rules }]);
+    if (i >= 0) layouts[i] = [main, { ...layouts[i]![1], ...extra }];
+    else layouts.push([main, { hiddenRows: [], hiddenCols: [], widths: [], ...extra }]);
   }
   if (layouts.length) store.importLayouts({ ...store.exportLayouts(), layouts });
   return store;
@@ -240,6 +261,7 @@ const CellJson = z.object({
   fmt: z.string().optional(),
 });
 const AreaJson = z.object({ top: z.number(), left: z.number(), bottom: z.number(), right: z.number() });
+const DvMessageJson = z.object({ title: z.string(), text: z.string() });
 const LayoutJson = z.object({
   /** Sheets in tab order; origin: position of the sheet when the exercise was created. */
   sheets: z.array(z.object({ name: z.string(), origin: z.number().optional() })).optional(),
@@ -261,6 +283,30 @@ const LayoutJson = z.object({
               // Canonical tokens: a damaged formula evaluates to an error, the rule then never applies
               operands: z.array(z.array(z.any())),
               condition: z.array(z.any()),
+            }),
+          )
+          .optional(),
+        validation: z
+          .array(
+            z.object({
+              area: AreaJson,
+              rule: z
+                .object({
+                  kind: z.enum(DV_KINDS.map((k) => k.kind) as [DvKind, ...DvKind[]]),
+                  operator: z.enum(DV_OPERATORS.map((o) => o.op) as [DvOperator, ...DvOperator[]]),
+                  anchor: z.object({ row: z.number(), col: z.number() }),
+                  operands: z.array(z.array(z.any())),
+                  list: z
+                    .union([
+                      z.object({ items: z.array(z.string()), locale: z.enum(['fr', 'en']).optional() }),
+                      z.object({ tokens: z.array(z.any()) }),
+                    ])
+                    .optional(),
+                  dropdown: z.boolean(),
+                  input: DvMessageJson.optional(),
+                  error: DvMessageJson.optional(),
+                })
+                .nullable(),
             }),
           )
           .optional(),
@@ -413,13 +459,23 @@ export function restoreStore(store: WorkbookStore, json: unknown): boolean {
   renames.forEach(([, name], i) => store.followRename(`\u0000${i}`, name));
   store.importLayouts({
     layouts: layout.layouts.map(([n, x]) => {
-      const { rules, ...rest } = x;
-      const kept = (rules ?? []).filter((r) => {
-        const inGrid =
-          r.area.bottom < store.rows && r.area.right < store.cols && r.area.top >= 0 && r.area.left >= 0;
-        return inGrid && ruleIsReadable(r as CfRule);
-      }) as CfRule[];
-      return [map(n), kept.length ? { ...rest, rules: kept } : rest];
+      const { rules, validation, ...rest } = x;
+      const inGrid = (a: Area) =>
+        a.bottom < store.rows &&
+        a.right < store.cols &&
+        a.top >= 0 &&
+        a.left >= 0 &&
+        a.top <= a.bottom &&
+        a.left <= a.right;
+      const kept = (rules ?? []).filter((r) => inGrid(r.area) && ruleIsReadable(r as CfRule)) as CfRule[];
+      // A damaged validation rule is dropped with its entry
+      const dv = (validation ?? []).filter(
+        (e) => inGrid(e.area) && (e.rule === null || validationIsReadable(e.rule as DvRule)),
+      ) as { area: Area; rule: DvRule | null }[];
+      const out: SheetLayout = { ...rest };
+      if (kept.length) out.rules = kept;
+      if (dv.length) out.validation = dv;
+      return [map(n), out];
     }),
     locked: layout.locked,
     decorations: layout.decorations.map(([k, d]) => {

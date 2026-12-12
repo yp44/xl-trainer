@@ -4,7 +4,9 @@
  * the formula on a copy of the workbook with changed data; the student's sheet is never modified.
  */
 import { buildRule, cellStyle, CF_STYLES, describeRule } from '../../workbook/conditional';
+import { accepts as acceptsEntry, buildValidation, validationProbes } from '../../workbook/validation';
 import { walk, type Ast } from '../../engine/ast';
+import { ymdFromSerial } from '../../engine/dates';
 import { colToLetters, formatAddress, parseAddress, parseArea, type Area } from '../../engine/address';
 import { parseFormula, printFormula } from '../../engine/formula';
 import { CONVENTIONS, type Locale } from '../../engine/locale/locale';
@@ -823,6 +825,65 @@ function checkOne(
       const same = names.length === c.names.length && names.every((n, i) => n === c.names[i]);
       return same ? pass : fail(`Les onglets doivent être, dans l'ordre : ${c.names.join(', ')}.`);
     }
+    case 'validation': {
+      const area = parseArea(c.range.replace(/\$/g, ''));
+      if (!area) throw new Error(`Plage invalide dans validation : ${c.range}`);
+      const built = buildValidation(c.like, { row: area.top, col: area.left }, 'en', wb.today);
+      if (!built.ok) throw new Error(`Validation invalide : ${built.message}`);
+      const expected = built.rule;
+      const entries = store.validationEntries(sheet);
+      const ruleAt = (p: { row: number; col: number }) => store.validationAt(p, sheet);
+      const inRange = (p: { row: number; col: number }) =>
+        p.row >= area.top && p.row <= area.bottom && p.col >= area.left && p.col <= area.right;
+      // Cells outside the range must stay free
+      for (const e of entries)
+        for (const a of cellsOf(e.area)) {
+          const p = parseAddress(a)!;
+          if (!inRange(p) && ruleAt(p))
+            return fail(`Ta validation déborde : {cell:${a}} est en dehors de {cell:${c.range}}.`, [a]);
+        }
+      const missing = cellsOf(area).filter((a) => !ruleAt(parseAddress(a)!));
+      if (missing.length) return fail(`Ajoute une validation des données à {cell:${missing[0]}}.`, missing);
+      // A Décimal rule with the same serial numbers behaves the same, but the exercise asks for dates
+      if (c.like.kind === 'date') {
+        const notDate = cellsOf(area).filter((a) => ruleAt(parseAddress(a)!)!.kind !== 'date');
+        if (notDate.length) return fail('Choisis Date dans « Autoriser ».', notDate);
+      }
+      const scenarios: { wb: Workbook; label?: string }[] = [{ wb }];
+      for (const p of c.perturb ?? []) {
+        const copy = cloneWorkbook(wb);
+        applyCells(copy, p.sheet ?? sheet, p.set);
+        scenarios.push({ wb: copy, ...(p.label !== undefined ? { label: p.label } : {}) });
+      }
+      const lang = store.language;
+      for (const sc of scenarios) {
+        for (const a of cellsOf(area)) {
+          const pos = parseAddress(a)!;
+          const mine = ruleAt(pos)!;
+          for (const v of validationProbes(sc.wb, sheet, expected, mine, pos, lang)) {
+            const want = acceptsEntry(sc.wb, sheet, expected, pos, v, lang);
+            if (acceptsEntry(sc.wb, sheet, mine, pos, v, lang) === want) continue;
+            const shown = probeText(v, c.like.kind);
+            const when = sc.label ? ` ${sc.label}` : sc.wb === wb ? '' : ' quand les données changent';
+            return fail(
+              want
+                ? `{cell:${a}} refuse ${shown}${when}, qui devrait être accepté.`
+                : `{cell:${a}} accepte ${shown}${when}, qui devrait être refusé.`,
+              [a],
+            );
+          }
+        }
+      }
+      if (c.like.kind === 'list' && c.like.dropdown !== false) {
+        const without = cellsOf(area).filter((a) => !ruleAt(parseAddress(a)!)!.dropdown);
+        if (without.length) return fail('Coche « Liste déroulante dans la cellule ».', without);
+      }
+      if (c.requireInputMessage && !cellsOf(area).every((a) => ruleAt(parseAddress(a)!)?.input?.text.trim()))
+        return fail('Ajoute un message de saisie, affiché quand la cellule est sélectionnée.');
+      if (c.requireErrorMessage && !cellsOf(area).every((a) => ruleAt(parseAddress(a)!)?.error?.text.trim()))
+        return fail('Rédige un message d’erreur dans l’onglet « Alerte d’erreur ».');
+      return pass;
+    }
     case 'conditionalFormat': {
       const area = parseArea(c.range.replace(/\$/g, ''));
       if (!area) throw new Error(`Plage invalide dans conditionalFormat : ${c.range}`);
@@ -1011,4 +1072,16 @@ export function validateQuiz(ex: QuizExercise, selected: string[]): ValidationRe
     feedback.push({ kind: 'error', message: 'Il manque au moins une bonne réponse.' });
   feedback.push({ kind: 'error', message: 'Pas encore. Relis la question et réessaie.' });
   return failure(feedback);
+}
+
+/** A validation probe in feedback: text in quotes, VRAI/FAUX, a date for date rules, a number. */
+function probeText(v: Scalar, kind: string): string {
+  if (typeof v === 'string') return `« ${v} »`;
+  if (typeof v === 'boolean') return `{bool:${String(v)}}`;
+  if (typeof v === 'number' && kind === 'date' && Number.isInteger(v) && v > 60) {
+    const d = ymdFromSerial(v);
+    const pad = (n: number) => String(n).padStart(2, '0');
+    return `{date:${d.year}-${pad(d.month)}-${pad(d.day)}}`;
+  }
+  return `{num:${String(v)}}`;
 }

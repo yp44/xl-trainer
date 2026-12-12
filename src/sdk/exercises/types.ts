@@ -1,4 +1,5 @@
 /** Declarative exercises (docs/MODULE_SDK.md §6). Formulas are canonical (English syntax). */
+import type { DvInput } from '../../workbook/validation';
 import type { CfKind, CfStyleId } from '../../workbook/conditional';
 import type { Scalar } from '../../engine/values';
 import type { FeatureFlags } from '../../workbook/features';
@@ -38,7 +39,15 @@ export type SolutionAction =
    */
   | { conditional: ConditionalSpec }
   /** Moves a conditional rule of the main sheet up (-1) or down (+1) in priority. */
-  | { moveRule: number; delta: -1 | 1 };
+  | { moveRule: number; delta: -1 | 1 }
+  /** Data validation on `range` (active cell: its top-left cell), canonical values (features: { validation: true }). */
+  | { validation: ValidationSpec };
+
+/**
+ * A data validation rule: { range: 'B2:B9', kind: 'decimal', operator: 'between', values: ['0', '20'] }
+ * or { range: 'C2:C9', kind: 'list', source: 'Oui,Non' } (canonical: « , » between items) or source: '=$E$2:$E$5'.
+ */
+export type ValidationSpec = DvInput & { range: string };
 
 export type ConditionalLike = Omit<ConditionalSpec, 'range' | 'style'> & { style?: CfStyleId };
 
@@ -161,6 +170,19 @@ export type SheetCheck = WithMessage<
       /** One rule, or several in priority order (first = highest). */
       like: ConditionalLike | ConditionalLike[];
       perturb?: Perturbation[];
+    }
+  /**
+   * The cells of `range` accept and refuse the same entries as `like` would, now and after each
+   * perturbation (entries tried around the bounds and the list items). Cells outside `range`
+   * must have no validation from the student. Optionally require an input or error message.
+   */
+  | {
+      kind: 'validation';
+      range: string;
+      like: DvInput;
+      perturb?: Perturbation[];
+      requireInputMessage?: boolean;
+      requireErrorMessage?: boolean;
     }
   /** A defined name refers to this range of the main sheet (or of `sheet`). */
   | { kind: 'definedName'; name: string; range: string; sheet?: string }
