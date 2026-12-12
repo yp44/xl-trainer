@@ -9,7 +9,7 @@ export const ventesParVille: Exercise = {
   id: 'ventes-par-ville',
   title: 'Le nombre de ventes par ville',
   instructions:
-    'En {cell:F2}, compte les ventes de la ville écrite en {cell:E2}, puis recopie jusqu’en {cell:F4}.',
+    'En {cell:F2}, avec {fn:COUNTIF}, compte les ventes de la ville écrite en {cell:E2}, puis recopie jusqu’en {cell:F4}.',
   sheet: (() => {
     const s = ventesSheet({ E1: h('Ville'), F1: h('Ventes'), E2: 'Paris', E3: 'Lyon', E4: 'Nantes' });
     return { ...s, locked: [...s.locked!, 'E1:F1', 'E2:E4'] };
@@ -31,11 +31,11 @@ export const ventesParVille: Exercise = {
   },
 };
 
-export const grosseVentes: Exercise = {
+export const grossesVentes: Exercise = {
   type: 'formula',
   id: 'grosses-ventes',
   title: 'Les ventes d’au moins 100 €',
-  instructions: 'En {cell:F2}, compte les ventes d’un montant d’au moins 100 €.',
+  instructions: 'En {cell:F2}, avec {fn:COUNTIF}, compte les ventes d’un montant d’au moins 100 €.',
   sheet: (() => {
     const s = ventesSheet({ E2: h('≥ 100 €') });
     return { ...s, locked: [...s.locked!, 'E2'] };
@@ -62,7 +62,7 @@ export const critereCellule: Exercise = {
   id: 'critere-cellule',
   title: 'Un seuil dans une cellule',
   instructions:
-    'En {cell:F2}, compte les ventes d’un montant supérieur ou égal au seuil de {cell:F1}, sans écrire le seuil dans la formule.',
+    'En {cell:F2}, avec {fn:COUNTIF}, compte les ventes d’un montant supérieur ou égal au seuil de {cell:F1}, sans écrire le seuil dans la formule.',
   sheet: (() => {
     const s = ventesSheet({ E1: h('Seuil'), F1: { v: 150, format: 'currency' }, E2: h('Ventes') });
     return { ...s, locked: [...s.locked!, 'E1:F1', 'E2'] };
@@ -114,7 +114,9 @@ export const ventesVilleMontant: Exercise = {
   target: 'F2',
   expected: { formula: '=COUNTIFS(B2:B11,F1,C2:C11,">=100")' },
   rules: { requireFunctions: ['COUNTIFS'], perturb: [{ set: { F1: 'Paris' } }] },
-  hints: ['Une paire plage-critère par condition : {f:B2:B11,F1} puis {f:C2:C11,">=100"}.'],
+  hints: [
+    'Une paire plage-critère par condition : la plage {cell:B2:B11} avec le critère {cell:F1}, puis la plage {cell:C2:C11} avec le critère ">=100".',
+  ],
   solution: {
     explanation:
       '{f:=COUNTIFS(B2:B11,F1,C2:C11,">=100")} : 2 ventes (150 et 175 €). Celle de 99 € ne compte pas.',
@@ -189,7 +191,7 @@ export const ticketsOuverts: Exercise = {
     },
     {
       kind: 'formula',
-      instructions: 'En {cell:F2}, compte les tickets « Ouvert » de priorité « Haute ».',
+      instructions: 'En {cell:F2}, avec {fn:COUNTIFS}, compte les tickets « Ouvert » de priorité « Haute ».',
       target: 'F2',
       expected: { formula: '=COUNTIFS(B2:B9,"Ouvert",C2:C9,"Haute")' },
       rules: { requireFunctions: ['COUNTIFS'], perturb: [{ set: { C4: 'Haute' } }] },

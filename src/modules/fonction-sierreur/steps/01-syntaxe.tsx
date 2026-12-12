@@ -4,8 +4,8 @@ export default function Syntaxe() {
   return (
     <Step title="Une valeur de secours">
       <P>
-        <Fn name="IFERROR" /> renvoie la valeur de son premier argument, ou la valeur de secours si elle est
-        en erreur. <Fn name="IFNA" /> fait de même, mais seulement pour <Err code="NA" />.
+        <Fn name="IFERROR" /> renvoie la valeur de son premier argument, ou la valeur de secours si celle-ci
+        est une erreur. <Fn name="IFNA" /> fait de même, mais seulement pour <Err code="NA" />.
       </P>
       <Syntax fr="SIERREUR(valeur; valeur_si_erreur)" en="IFERROR(value, value_if_error)" />
       <Syntax fr="SI.NON.DISP(valeur; valeur_si_na)" en="IFNA(value, value_if_na)" />

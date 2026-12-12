@@ -8,7 +8,7 @@ export default defineManifest({
   path: 'fonctions',
   order: 7,
   durationMinutes: 15,
-  prerequisites: ['fonction-si'],
+  prerequisites: ['fonction-si', 'fonctions-recherche'],
   tags: ['fiche', 'erreurs', 'logique'],
   functionsCovered: ['IFERROR', 'IFNA'],
   version: '1.0.0',

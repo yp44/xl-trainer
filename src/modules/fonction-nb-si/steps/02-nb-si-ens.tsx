@@ -15,8 +15,9 @@ export default function NbSiEns() {
         <Formula f='=COUNTIFS(B2:B9,"Paris",C2:C9,">=100")' /> compte les ventes de Paris d’au moins 100.
       </P>
       <Callout type="attention">
-        Les plages doivent avoir la même taille, sinon le résultat est <Err code="VALUE" />. Pour compter un
-        vrai astérisque, écris <Formula f='"~*"' />.
+        Les plages doivent avoir la même taille, sinon le résultat est <Err code="VALUE" />. Un ~ devant * ou
+        ? cherche le caractère lui-même : <Formula f='"*~**"' /> compte les cellules qui contiennent un
+        astérisque.
       </Callout>
     </Step>
   );

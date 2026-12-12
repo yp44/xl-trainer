@@ -2,7 +2,7 @@ import { describe, expect, test } from 'vitest';
 import { evaluateFormula, testExercise } from '@sdk/testing';
 import {
   critereCellule,
-  grosseVentes,
+  grossesVentes,
   majuscules,
   tailleDifferente,
   ticketsOuverts,
@@ -20,9 +20,13 @@ describe('fiche NB.SI, NB.SI.ENS', () => {
       ],
       rejects: [{ input: '=COUNTIF(B2:B11,E2)' }, { input: '=COUNTIF($B$2:$B$11,"Paris")' }],
     });
-    testExercise(grosseVentes, {
+    testExercise(grossesVentes, {
       accepts: ['=COUNTIF(C2:C11,">=100")', { input: '=NB.SI(C2:C11;">=100")', language: 'fr' }],
-      rejects: [{ input: '=COUNTIF(C2:C11,">100")', message: '">=100"' }, { input: '=6' }],
+      rejects: [
+        { input: '=COUNTIF(C2:C11,">100")', message: '">=100"' },
+        { input: '=6' },
+        { input: '=COUNTIFS(C2:C11,">=100")', message: 'COUNTIF' },
+      ],
     });
     testExercise(critereCellule, {
       accepts: ['=COUNTIF(C2:C11,">="&F1)', '=COUNTIF(C2:C11,">="&$F$1)'],
@@ -51,6 +55,9 @@ describe('fiche NB.SI, NB.SI.ENS', () => {
     const s = { rows: 3, cols: 1, cells: { A1: 'Paris', A2: 'PARIS', A3: 'Lyon' } };
     expect(evaluateFormula(s, '=COUNTIF(A1:A3,"paris")')).toBe(2);
     expect(evaluateFormula(s, '=COUNTIFS(A1:A3,"Lyon",A1:A2,"x")')).toEqual({ code: 'VALUE' });
+    const t = { rows: 3, cols: 1, cells: { A1: 'a*b', A2: 'ab', A3: '*' } };
+    expect(evaluateFormula(t, '=COUNTIF(A1:A3,"*~**")')).toBe(2);
+    expect(evaluateFormula(t, '=COUNTIF(A1:A3,"~*")')).toBe(1);
   });
   test('cas réel', () => {
     testExercise(ticketsOuverts, {

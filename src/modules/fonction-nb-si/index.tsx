@@ -3,7 +3,7 @@ import NbSi from './steps/01-nb-si';
 import NbSiEns from './steps/02-nb-si-ens';
 import {
   critereCellule,
-  grosseVentes,
+  grossesVentes,
   majuscules,
   tailleDifferente,
   ticketsOuverts,
@@ -26,7 +26,7 @@ export default defineModule({
       },
     },
     { kind: 'exercise', id: 'ventes-par-ville', exercise: ventesParVille },
-    { kind: 'exercise', id: 'grosses-ventes', exercise: grosseVentes },
+    { kind: 'exercise', id: 'grosses-ventes', exercise: grossesVentes },
     { kind: 'exercise', id: 'critere-cellule', exercise: critereCellule },
     { kind: 'exercise', id: 'majuscules', exercise: majuscules },
     {

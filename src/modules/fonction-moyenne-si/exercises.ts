@@ -64,10 +64,10 @@ export const moyenneEquipe: Exercise = {
   rules: { requireFunctions: ['AVERAGEIF'], perturb: [{ set: { B2: 'Verte', D9: 20 } }] },
   hints: [
     'Comme pour {fn:SUMIF} : la plage testée (les équipes) d’abord, la plage des scores en dernier.',
-    '{fn:AVERAGEIF}(équipes ; équipe cherchée ; scores), avec des $ sur les plages.',
+    'D’abord la plage des équipes, puis l’équipe cherchée, enfin la plage des scores, avec des $ sur les plages.',
   ],
   solution: {
-    explanation: `{f:${MOY(2)}} : Bleue 14,33, Rouge 13, Verte 12,5.`,
+    explanation: `{f:${MOY(2)}} : Bleue {num:14.33}, Rouge {num:13}, Verte {num:12.5}.`,
     apply: [
       { set: Object.fromEntries([2, 3, 4].map((r) => [`G${r}`, { v: MOY(r), format: 'number' as const }])) },
     ],
@@ -80,7 +80,7 @@ export const aucuneEquipe: Exercise = {
   title: 'Une équipe sans joueur',
   question: 'Aucun joueur n’est dans l’équipe « Jaune ». Que renvoie {f:=AVERAGEIF(B2:B9,"Jaune",D2:D9)} ?',
   choices: [
-    { id: 'a', label: '{num:0}', feedback: 'C’est le cas de {fn:SUMIF} ou {fn:MAXIFS}, pas d’une moyenne.' },
+    { id: 'a', label: '{num:0}', feedback: 'C’est le cas de {fn:SUMIF}, pas d’une moyenne.' },
     { id: 'b', label: '{err:DIV0}' },
     { id: 'c', label: '{err:NA}' },
   ],
@@ -196,7 +196,7 @@ export const delaisLivraison: Exercise = {
   id: 'delais-livraison',
   title: 'Cas réel : les délais de livraison',
   context:
-    'Chaque livraison de {cell:A1:C9} a un transporteur et un délai en jours. Le transporteur « Express » n’a encore rien livré.',
+    'Chaque livraison de {cell:A1:C9} a une offre et un délai en jours. L’offre « Express » n’a encore rien livré.',
   sheet: {
     rows: 11,
     cols: 7,
@@ -219,6 +219,7 @@ export const delaisLivraison: Exercise = {
         ]),
       ),
     },
+    formats: { 'F2:F5': 'number' },
     columnWidths: { F: 110, G: 100 },
     locked: ['A1:C9', 'E1:G1', 'E2:E5'],
   },
@@ -243,7 +244,7 @@ export const delaisLivraison: Exercise = {
   ],
   hints: ['Les plages ne bougent pas quand tu recopies.'],
   solution: {
-    explanation: `{f:${DELAI_MOY(2)}} : Rapide 2 jours, Standard 4, Éco 6,67, Express « - ». Délais max : 3, 4 et 9 jours.`,
+    explanation: `{f:${DELAI_MOY(2)}} : Rapide 2 jours, Standard 4, Éco {num:6.67}, Express « - ». Délais max : 3, 4 et 9 jours.`,
     apply: [
       {
         set: {

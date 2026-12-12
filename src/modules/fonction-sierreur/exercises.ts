@@ -38,7 +38,7 @@ export const panierMoyen: Exercise = {
   },
   target: 'D2:D6',
   expected: { formula: '=IFERROR(B2/C2,"")' },
-  rules: { perturb: [{ set: { B4: 0, C4: 0 } }] },
+  rules: { perturb: [{ set: { B4: 0, C4: 0 } }, { set: { B3: 0, C3: 3 } }] },
   hints: ['Écris d’abord {f:=B2/C2}, puis entoure-la de {fn:IFERROR}.', 'Le texte vide s’écrit "".'],
   solution: {
     explanation: '{f:=IFERROR(B2/C2,"")} : Léa a un panier moyen de 350 €, Hugo et Sarah n’ont rien.',
@@ -57,7 +57,7 @@ export const prixCatalogue: Exercise = {
   id: 'prix-catalogue',
   title: 'Une référence inconnue',
   instructions:
-    'En {cell:B2}, cherche le prix de la référence de A2 dans le catalogue {cell:E2:F6} avec {fn:XLOOKUP}. Une référence absente doit afficher « Inconnue » ; seule l’absence doit être remplacée. Recopie jusqu’en {cell:B6}.',
+    'En {cell:B2}, cherche le prix de la référence de A2 dans le catalogue {cell:E2:F6} avec {fn:XLOOKUP}, puis remplace avec {fn:IFNA} une référence absente par « Inconnue » : seule l’absence doit être remplacée. Recopie jusqu’en {cell:B6}.',
   sheet: {
     rows: 8,
     cols: 6,
@@ -96,7 +96,7 @@ export const prixCatalogue: Exercise = {
   ],
   solution: {
     explanation:
-      '{f:=IFNA(XLOOKUP(A2,$E$2:$E$6,$F$2:$F$6),"Inconnue")}. Le 4e argument de {fn:XLOOKUP} fait la même chose : {f:=XLOOKUP(A2,$E$2:$E$6,$F$2:$F$6,"Inconnue")}.',
+      '{f:=IFNA(XLOOKUP(A2,$E$2:$E$6,$F$2:$F$6),"Inconnue")}. Le 4e argument de {fn:XLOOKUP}, {f:=XLOOKUP(A2,$E$2:$E$6,$F$2:$F$6,"Inconnue")}, donnerait le même résultat, mais ici on s’entraîne à {fn:IFNA}.',
     apply: [
       {
         set: Object.fromEntries(
@@ -182,7 +182,7 @@ export const tauxReussite: Exercise = {
         'En {cell:D2:D6}, calcule le taux de réussite (reçus ÷ inscrits), et affiche « - » pour un atelier sans inscrit.',
       target: 'D2:D6',
       expected: { formula: '=IFERROR(C2/B2,"-")' },
-      rules: { perturb: [{ set: { B3: 5, C3: 4 } }] },
+      rules: { perturb: [{ set: { B3: 5, C3: 4 } }, { set: { B3: 5, C3: 0 } }] },
       hints: ['{f:=IFERROR(C2/B2,"-")}'],
     },
     {

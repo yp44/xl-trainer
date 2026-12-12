@@ -63,11 +63,11 @@ export const caParRegion: Exercise = {
     },
   ],
   hints: [
-    '{fn:SUMIF}(plage des régions ; région cherchée ; plage des montants).',
+    'Dans {fn:SUMIF} : d’abord la plage des régions, puis la région cherchée, enfin la plage des montants.',
     'Les deux plages ne doivent pas bouger : {f:$A$2:$A$10} et {f:$C$2:$C$10}.',
   ],
   solution: {
-    explanation: `{f:${PAR_REGION(2)}} : Nord 4 550 €, Sud 4 000 €, Est 1 900 €.`,
+    explanation: `{f:${PAR_REGION(2)}} : Nord {num:4550} €, Sud {num:4000} €, Est {num:1900} €.`,
     apply: [
       {
         set: Object.fromEntries(
@@ -82,14 +82,15 @@ export const grosMontants: Exercise = {
   type: 'formula',
   id: 'gros-montants',
   title: 'Les grosses ventes',
-  instructions: 'En {cell:F1}, avec {fn:SUMIF}, additionne les montants supérieurs à 1 000 €.',
+  instructions: 'En {cell:F1}, avec {fn:SUMIF}, additionne les montants supérieurs à {num:1000} €.',
   sheet: ventesSheet({ E1: h('> 1 000 €') }, ['E1']),
   target: 'F1',
   expected: { formula: '=SUMIF(C2:C10,">1000")' },
   rules: { requireFunctions: ['SUMIF'], perturb: [{ set: { C3: 1000, C8: 1001 } }] },
   hints: ['Sans troisième argument, la plage testée est celle qu’on additionne.'],
   solution: {
-    explanation: '{f:=SUMIF(C2:C10,">1000")} : 1 200 + 1 500 + 2 100 + 1 050 + 1 730 = 7 580 €.',
+    explanation:
+      '{f:=SUMIF(C2:C10,">1000")} : {num:1200} + {num:1500} + {num:2100} + {num:1050} + {num:1730} = {num:7580} €.',
     apply: [{ set: { F1: { v: '=SUMIF(C2:C10,">1000")', format: 'currency' } } }],
   },
 };
@@ -133,10 +134,10 @@ export const regionMois: Exercise = {
   rules: { requireFunctions: ['SUMIFS'], perturb: [{ set: { F1: 'Sud', F2: 'Février' } }] },
   hints: [
     'La plage à additionner vient en premier : {f:C2:C10}.',
-    'Puis une paire par critère : {f:A2:A10,F1} et {f:B2:B10,F2}.',
+    'Puis une paire par critère : la plage {cell:A2:A10} avec {cell:F1}, et la plage {cell:B2:B10} avec {cell:F2}.',
   ],
   solution: {
-    explanation: `{f:${REGION_MOIS}} : 1 200 + 980 = 2 180 € pour le Nord en janvier.`,
+    explanation: `{f:${REGION_MOIS}} : {num:1200} + {num:980} = {num:2180} € pour le Nord en janvier.`,
     apply: [{ set: { F3: { v: REGION_MOIS, format: 'currency' } } }],
   },
 };
@@ -215,7 +216,8 @@ export const notesFrais: Exercise = {
   tasks: [
     {
       kind: 'formula',
-      instructions: 'En {cell:G2:G4}, additionne les montants « Validé » du salarié de la colonne F.',
+      instructions:
+        'En {cell:G2:G4}, avec {fn:SUMIFS}, additionne les montants « Validé » du salarié de la colonne F.',
       target: 'G2:G4',
       expected: { formula: '=SUMIFS($C$2:$C$9,$A$2:$A$9,F2,$D$2:$D$9,"Validé")' },
       rules: { requireFunctions: ['SUMIFS'], perturb: [{ set: { D4: 'Validé', A2: 'Léo' } }] },
@@ -231,7 +233,7 @@ export const notesFrais: Exercise = {
   hints: ['Deux critères : le salarié et l’état.'],
   solution: {
     explanation:
-      '{f:=SUMIFS($C$2:$C$9,$A$2:$A$9,F2,$D$2:$D$9,"Validé")} : Marc 59,50 €, Inès 120 €, Léo 163,90 €.',
+      '{f:=SUMIFS($C$2:$C$9,$A$2:$A$9,F2,$D$2:$D$9,"Validé")} : Marc {num:59.5} €, Inès {num:120} €, Léo {num:163.9} €.',
     apply: [
       {
         set: Object.fromEntries(

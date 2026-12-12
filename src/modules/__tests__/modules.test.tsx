@@ -111,12 +111,13 @@ describe('delivered modules', () => {
     const m = (id: string) => modules.find((x) => x.manifest.id === id)!.manifest;
     expect(LOT_6.map((id) => m(id).path)).toEqual(LOT_6.map(() => 'fonctions'));
     expect(LOT_6.map((id) => m(id).order)).toEqual([7, 8, 9, 10, 11]);
+    expect(modules.map((x) => x.folder)).toEqual(expect.arrayContaining(LOT_6));
     expect(LOT_6.map((id) => m(id).prerequisites)).toEqual([
-      ['fonction-si'],
+      ['fonction-si', 'fonctions-recherche'],
       ['fonction-si'],
       ['fonction-si'],
       ['fonction-nb-si'],
-      ['fonction-somme-si'],
+      ['fonction-somme-si', 'fonction-sierreur'],
     ]);
   });
   test('the intermediate path is in catalogue order', () => {

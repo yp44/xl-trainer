@@ -9,7 +9,7 @@ export default defineManifest({
   path: 'fonctions',
   order: 11,
   durationMinutes: 20,
-  prerequisites: ['fonction-somme-si'],
+  prerequisites: ['fonction-somme-si', 'fonction-sierreur'],
   tags: ['fiche', 'conditionnel', 'statistiques'],
   functionsCovered: ['AVERAGEIF', 'AVERAGEIFS', 'MAXIFS', 'MINIFS'],
   version: '1.0.0',

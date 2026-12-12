@@ -37,7 +37,7 @@ export const mentions: Exercise = {
       kind: 'ifFormulaEquivalentTo',
       formula: '=IFS(B2>=12,"Assez bien",B2>=14,"Bien",B2>=16,"Très bien",TRUE,"Sans mention")',
       message:
-        '{fn:IFS} s’arrête à la première condition vraie : avec 17,5, « B2>=12 » est déjà vrai. Commence par le seuil le plus haut.',
+        '{fn:IFS} s’arrête à la première condition vraie : avec {num:17.5}, « B2>=12 » est déjà vrai. Commence par le seuil le plus haut.',
     },
     {
       kind: 'ifFormulaEquivalentTo',
@@ -51,7 +51,7 @@ export const mentions: Exercise = {
     'Pour le cas « sinon », la dernière condition est simplement {bool:true}.',
   ],
   solution: {
-    explanation: `{f:${MENTION}}. 14 tout juste donne « Bien » ; 13,9 donne « Assez bien ».`,
+    explanation: `{f:${MENTION}}. {num:14} tout juste donne « Bien » ; {num:13.9} donne « Assez bien ».`,
     apply: [{ set: Object.fromEntries(R.map((r) => [`C${r}`, MENTION.replaceAll('B2', `B${r}`)])) }],
   },
 };
@@ -93,7 +93,7 @@ export const aucuneVraie: Exercise = {
   hints: ['Que fait {fn:IFS} quand aucune condition n’est vraie ?'],
   solution: {
     explanation:
-      'Aucune condition n’est vraie : {err:NA}. Ajoute {f:TRUE,"Ajourné"} à la fin pour un « sinon ».',
+      'Aucune condition n’est vraie : {err:NA}. Pour un « sinon », ajoute à la fin la condition {bool:true} suivie de "Ajourné".',
   },
 };
 
@@ -132,7 +132,10 @@ export const statutCommande: Exercise = {
       message: 'Le code 7 donne {err:NA} : ajoute "Inconnu" comme dernier argument, sans valeur devant.',
     },
   ],
-  hints: ['{f:=SWITCH(B2,1,"En attente",…)}', 'Le défaut est un dernier argument seul : "Inconnu".'],
+  hints: [
+    'Commence par {f:=SWITCH(B2,1,"En attente",2,"Expédiée",3,"Livrée")}.',
+    'Le défaut est un dernier argument seul : "Inconnu".',
+  ],
   solution: {
     explanation: `{f:${STATUT}} : le code 7 n’est pas dans la liste, il donne le défaut « Inconnu ».`,
     apply: [{ set: Object.fromEntries(R.map((r) => [`C${r}`, STATUT.replace('B2', `B${r}`)])) }],
@@ -209,7 +212,7 @@ export const fraisZone: Exercise = {
   ],
   hints: ['Les tarifs ne bougent pas quand tu recopies : pense aux $.'],
   solution: {
-    explanation: `{f:${ZONE}}. Total : 3 × 8,50 + 2 × 5 + 12 = 47,50 €.`,
+    explanation: `{f:${ZONE}}. Total : 3 × {num:8.5} + 2 × {num:5} + {num:12} = {num:47.5} €.`,
     apply: [
       {
         set: Object.fromEntries(

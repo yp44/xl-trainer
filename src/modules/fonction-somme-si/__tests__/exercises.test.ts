@@ -45,6 +45,7 @@ describe('fiche SOMME.SI, SOMME.SI.ENS', () => {
     const s = { rows: 2, cols: 2, cells: { A1: 'Nord', A2: 'Sud', B1: 5, B2: 7 } };
     expect(evaluateFormula(s, '=SUMIF(A1:A2,"Ouest",B1:B2)')).toBe(0);
     expect(evaluateFormula(s, '=SUMIFS(B1:B2,A1:A2,"Nord")')).toBe(5);
+    expect(evaluateFormula(s, '=SUMIFS(B1:B2,A1:A1,"Nord")')).toEqual({ code: 'VALUE' });
   });
   test('cas réel', () => {
     testExercise(notesFrais, {
