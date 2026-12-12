@@ -1,4 +1,4 @@
-import { Callout, DateValue, Fn, Formula, List, Step, Syntax } from '@sdk/content';
+import { Callout, DateValue, Fn, Formula, List, Num, Step, Syntax } from '@sdk/content';
 
 export default function Decaler() {
   return (
@@ -12,15 +12,17 @@ export default function Decaler() {
       <List
         items={[
           <>
-            <Formula f="=EDATE(A2,3)" /> : même jour, 3 mois plus tard. Le <DateValue iso="2026-01-31" /> + 1
+            <Formula f="=EDATE(A2,3)" /> : même jour, <Num value={3} /> mois plus tard. Le{' '}
+            <DateValue iso="2026-01-31" /> + <Num value={1} />
             mois donne le <DateValue iso="2026-02-28" /> : le jour est ramené à la fin du mois.
           </>,
           <>
-            <Formula f="=EOMONTH(A2,0)" /> : dernier jour du mois de A2 ; avec 1, celui du mois suivant.
+            <Formula f="=EOMONTH(A2,0)" /> : dernier jour du mois de A2 ; avec <Num value={1} />, celui du
+            mois suivant.
           </>,
           <>
-            <Formula f="=WORKDAY(A2,5)" /> : 5 jours ouvrés plus tard, sans compter les week-ends ni les
-            fériés donnés.
+            <Formula f="=WORKDAY(A2,5)" /> : <Num value={5} /> jours ouvrés plus tard, sans compter les
+            week-ends ni les fériés donnés.
           </>,
         ]}
       />

@@ -1,4 +1,4 @@
-import { Callout, Err, Fn, Formula, List, P, Step, Syntax } from '@sdk/content';
+import { Callout, Err, Fn, Formula, List, Num, P, Step, Syntax } from '@sdk/content';
 
 export default function Trouver() {
   return (
@@ -12,11 +12,11 @@ export default function Trouver() {
       <List
         items={[
           <>
-            <Formula f='=FIND("e","Excel")' /> donne 4 : <Fn name="FIND" /> respecte la casse.
+            <Formula f='=FIND("e","Excel")' /> donne <Num value={4} /> : <Fn name="FIND" /> respecte la casse.
           </>,
           <>
-            <Formula f='=SEARCH("e","Excel")' /> donne 1 : <Fn name="SEARCH" /> l’ignore, et accepte les
-            jokers * et ?.
+            <Formula f='=SEARCH("e","Excel")' /> donne <Num value={1} /> : <Fn name="SEARCH" /> l’ignore, et
+            accepte les jokers * et ?.
           </>,
         ]}
       />

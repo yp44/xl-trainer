@@ -25,8 +25,12 @@ describe('fiche FILTRE, TRIER, TRIERPAR, UNIQUE', () => {
       ],
     });
     testExercise(grossesVentes, {
-      accepts: ['=FILTER(A2:A11,D2:D11>=F1,"Aucune")'],
-      rejects: [{ input: '=FILTER(A2:A11,D2:D11>=F1)' }, { input: '=FILTER(A2:A11,D2:D11>=1500,"Aucune")' }],
+      accepts: ['=FILTER(A2:A11,D2:D11>=F1,"Aucun")'],
+      rejects: [
+        { input: '=FILTER(A2:A11,D2:D11>=F1)' },
+        { input: '=FILTER(A2:A11,D2:D11>=1500,"Aucun")' },
+        { input: '=FILTER(A2:A11,D2:D11>F1,"Aucun")' },
+      ],
     });
   });
   test('TRIERPAR, UNIQUE', () => {

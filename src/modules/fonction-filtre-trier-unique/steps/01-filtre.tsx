@@ -1,4 +1,4 @@
-import { Callout, Err, Fn, Formula, P, Step, Syntax } from '@sdk/content';
+import { Callout, Err, Fn, Formula, Num, P, Step, Syntax } from '@sdk/content';
 
 export default function Filtre() {
   return (
@@ -10,7 +10,8 @@ export default function Filtre() {
       </P>
       <P>
         <Formula f='=FILTER(A2:D11,(B2:B11="Nord")*(D2:D11>=1000))' /> garde les ventes du Nord d’au moins
-        1000 ; <Formula f='=FILTER(A2:D11,(B2:B11="Nord")+(B2:B11="Sud"))' /> garde le Nord et le Sud.
+        <Num value={1000} /> ; <Formula f='=FILTER(A2:D11,(B2:B11="Nord")+(B2:B11="Sud"))' /> garde le Nord et
+        le Sud.
       </P>
       <Callout type="astuce">
         Le 3e argument remplace <Err code="CALC" /> quand aucune ligne ne correspond :{' '}

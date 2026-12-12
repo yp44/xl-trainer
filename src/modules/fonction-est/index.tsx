@@ -27,7 +27,7 @@ export default defineModule({
     { kind: 'exercise', id: 'a-saisir', exercise: aSaisir },
     { kind: 'exercise', id: 'vide-ou-pas', exercise: videOuPas },
     { kind: 'exercise', id: 'verifier-type', exercise: verifierType },
-    { kind: 'exercise', id: 'nombre-texte', exercise: nombreTexte },
+    { kind: 'exercise', id: 'erreur-ou-na', exercise: nombreTexte },
     { kind: 'exercise', id: 'controle-import', exercise: controleImport },
   ],
   sandbox: { rows: 50, cols: 26, cells: {} },

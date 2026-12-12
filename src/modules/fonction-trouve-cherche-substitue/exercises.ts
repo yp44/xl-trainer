@@ -46,7 +46,7 @@ export const identifiant: Exercise = {
     'Garde les caractères qui la précèdent : {f:=LEFT(A2,FIND("@",A2)-1)}.',
   ],
   solution: {
-    explanation: `{f:${ID(2)}} : l’arobase de « lea.martin@exemple.fr » est en 11e position, on garde les 10 premiers caractères.`,
+    explanation: `{f:${ID(2)}} : l’arobase de « lea.martin@exemple.fr » est en {num:11}e position, on garde les {num:10} premiers caractères.`,
     apply: [{ set: Object.fromEntries(R.map((r) => [`B${r}`, ID(r)])) }],
   },
 };
@@ -65,7 +65,7 @@ export const casse: Exercise = {
   hints: ['{fn:FIND} distingue-t-elle E et e ?'],
   solution: {
     explanation:
-      '{fn:FIND} respecte la casse : le premier « e » minuscule est en 4e position. {fn:SEARCH} donnerait 1.',
+      '{fn:FIND} respecte la casse : le premier « e » minuscule est en 4e position. {fn:SEARCH} donnerait {num:1}.',
   },
 };
 
@@ -74,7 +74,7 @@ export const introuvable: Exercise = {
   id: 'introuvable',
   title: 'Contient-il le mot ?',
   instructions:
-    'En {cell:B2}, avec {fn:SEARCH}, affiche « Urgent » si le libellé contient le mot « urgent », quelle que soit la casse, sinon « Normal ». Recopie jusqu’en {cell:B6}.',
+    'En {cell:B2}, avec {fn:SEARCH}, affiche « Urgent » si le libellé contient « urgent », quelle que soit la casse, sinon « Normal ». Recopie jusqu’en {cell:B6}.',
   sheet: {
     rows: 8,
     cols: 2,
@@ -178,7 +178,7 @@ export const nouvelleAnnee: Exercise = {
   hints: ['Compte les caractères : le 6e est le premier chiffre du second bloc.'],
   solution: {
     explanation:
-      '{fn:REPLACE} remplace 4 caractères à partir du 6e : « 2025-2026-B ». {f:=SUBSTITUTE(A1,"2025","2026")} aurait remplacé les deux.',
+      '{fn:REPLACE} remplace {num:4} caractères à partir du {num:6}e : « 2025-2026-B ». {f:=SUBSTITUTE(A1,"2025","2026")} aurait remplacé les deux.',
   },
 };
 
@@ -193,9 +193,9 @@ const STATUTS = [
 export const statutsRemise: Exercise = {
   type: 'challenge',
   id: 'statuts-remise',
-  title: 'Cas réel : harmoniser des libellés',
+  title: 'Cas réel : remplacer un libellé',
   context:
-    'Un export mélange les libellés « en cours » et « En cours ». Le service veut remplacer « en cours » par « en attente ».',
+    'Un export mélange les libellés « en cours » et « En cours ». Le service veut remplacer seulement « en cours », en minuscules, par « en attente ».',
   sheet: {
     rows: 9,
     cols: 3,
@@ -231,13 +231,16 @@ export const statutsRemise: Exercise = {
       target: 'B8',
       expected: { formula: '=COUNTIF(A2:A6,"*cours*")' },
       rules: { perturb: [{ set: { A5: 'Paiement en cours' } }] },
-      hints: ['{fn:COUNTIF} accepte les jokers : {f:=COUNTIF(A2:A6,"*cours*")}.'],
+      hints: [
+        '{fn:COUNTIF} accepte les jokers : * remplace n’importe quelle suite de caractères.',
+        '{f:=COUNTIF(A2:A6,"*cours*")}',
+      ],
     },
   ],
   hints: ['{fn:SUBSTITUTE} respecte la casse : « En cours » n’est pas remplacé par la même formule.'],
   solution: {
     explanation:
-      '{f:=SUBSTITUTE(A2,"en cours","en attente")} ne remplace que « en cours » en minuscules : « En cours de livraison » reste tel quel. {f:=COUNTIF(A2:A6,"*cours*")} ignore la casse et donne 4.',
+      '{f:=SUBSTITUTE(A2,"en cours","en attente")} ne remplace que « en cours » en minuscules : « En cours de livraison » reste tel quel. {f:=COUNTIF(A2:A6,"*cours*")} ignore la casse et donne {num:4}.',
     apply: [
       {
         set: {

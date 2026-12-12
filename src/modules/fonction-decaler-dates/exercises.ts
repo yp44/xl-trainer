@@ -106,7 +106,7 @@ export const finDuMois: Exercise = {
   ],
   hints: ['Le 2e argument compte les mois à ajouter : 0 pour le mois de la date.'],
   solution: {
-    explanation: `{f:${FIN(2)}} : février 2026 se clôt le 28, février 2028 le 29.`,
+    explanation: `{f:${FIN(2)}} : février 2026 se clôt le {date:2026-02-28}, février 2028 le {date:2028-02-29}.`,
     apply: [{ set: Object.fromEntries(R.map((r) => [`C${r}`, { v: FIN(r), format: 'date' as const }])) }],
   },
 };
@@ -184,14 +184,14 @@ export const livraisons: Exercise = {
     {
       kind: 'answer',
       question:
-        'La commande C-302, passée le jeudi 30 avril avec 1 jour ouvré de délai, est livrée le combien de mai ?',
+        'La commande C-302, passée le {date:2026-04-30} avec {num:1} jour ouvré de délai : quel jour de mai est-elle livrée ?',
       answer: 4,
-      hints: ['Le vendredi 1er mai est férié, puis vient le week-end.'],
+      hints: ['Le {date:2026-05-01} est férié, puis vient le week-end.'],
     },
   ],
   hints: ['{fn:WORKDAY} saute les samedis, les dimanches et les fériés donnés.'],
   solution: {
-    explanation: `{f:${LIVR(2)}} : C-302 est livrée le lundi {date:2026-05-04}, car le 1er mai est férié.`,
+    explanation: `{f:${LIVR(2)}} : C-302 est livrée le lundi {date:2026-05-04}, car le {date:2026-05-01} est férié.`,
     apply: [{ set: Object.fromEntries(R.map((r) => [`D${r}`, { v: LIVR(r), format: 'date' as const }])) }],
   },
 };

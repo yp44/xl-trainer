@@ -14,7 +14,7 @@ export default defineModule({
         rows: 4,
         cols: 4,
         cells: {
-          A1: { v: '2026-01-31', format: 'date' },
+          A1: { v: '2026-01-15', format: 'date' },
           B1: { v: '=EDATE(A1,1)', format: 'date' },
           C1: { v: '=EOMONTH(A1,1)', format: 'date' },
           D1: '=EDATE(A1,1)',

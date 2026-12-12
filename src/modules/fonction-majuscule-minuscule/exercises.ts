@@ -23,7 +23,7 @@ export const codesMajuscules: Exercise = {
   target: 'B2:B6',
   expected: { formula: '=UPPER(A2)' },
   rules: { requireFunctions: ['UPPER'], perturb: [{ set: { A3: 'it' } }] },
-  hints: ['{f:=UPPER(A2)}'],
+  hints: ['{fn:UPPER} prend le texte (ou la cellule) à convertir.', '{f:=UPPER(A2)}'],
   solution: {
     explanation: '{f:=UPPER(A2)} : « fr » devient « FR ».',
     apply: [{ set: Object.fromEntries(R.map((r) => [`B${r}`, `=UPPER(A${r})`])) }],

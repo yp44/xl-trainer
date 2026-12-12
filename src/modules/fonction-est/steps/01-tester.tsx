@@ -4,6 +4,10 @@ export default function Tester() {
   return (
     <Step title="Tester le type d’une valeur">
       <Syntax fr="ESTVIDE(valeur)" en="ISBLANK(value)" />
+      <Syntax fr="ESTNUM(valeur)" en="ISNUMBER(value)" />
+      <Syntax fr="ESTTEXTE(valeur)" en="ISTEXT(value)" />
+      <Syntax fr="ESTERREUR(valeur)" en="ISERROR(value)" />
+      <Syntax fr="ESTNA(valeur)" en="ISNA(value)" />
       <P>
         Ces fonctions renvoient <Bool value={true} /> ou <Bool value={false} /> :
       </P>

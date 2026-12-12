@@ -38,7 +38,7 @@ export const aSaisir: Exercise = {
   rules: { requireFunctions: ['ISBLANK'], perturb: [{ set: { C3: 10 } }] },
   hints: ['{fn:ISBLANK} renvoie {bool:true} pour une cellule vide.', '{f:=IF(ISBLANK(C2),"À saisir","OK")}'],
   solution: {
-    explanation: `{f:${SAISIR(2)}} : NF-42 et NF-46 sont à saisir. Le montant 0 de NF-43 n’est pas vide.`,
+    explanation: `{f:${SAISIR(2)}} : NF-42 et NF-45 sont à saisir. Le montant {num:0} de NF-43 n’est pas vide.`,
     apply: [{ set: Object.fromEntries(R.map((r) => [`D${r}`, SAISIR(r)])) }],
   },
 };
@@ -104,7 +104,7 @@ export const verifierType: Exercise = {
 
 export const nombreTexte: Exercise = {
   type: 'quiz',
-  id: 'nombre-texte',
+  id: 'erreur-ou-na',
   title: 'ESTERREUR ou ESTNA ?',
   question: '{cell:A1} contient {f:=1/0}. Que renvoient {f:=ISERROR(A1)} et {f:=ISNA(A1)} ?',
   choices: [
@@ -113,7 +113,7 @@ export const nombreTexte: Exercise = {
     { id: 'c', label: '{bool:false} et {bool:false}', feedback: '{err:DIV0} est bien une erreur.' },
   ],
   correct: ['b'],
-  hints: ['1/0 donne {err:DIV0}.'],
+  hints: ['{f:=1/0} donne {err:DIV0}.'],
   solution: {
     explanation: '{err:DIV0} est une erreur ({fn:ISERROR} vrai) mais pas {err:NA} ({fn:ISNA} faux).',
   },
@@ -178,7 +178,7 @@ export const controleImport: Exercise = {
   ],
   hints: ['Les fonctions EST ne renvoient jamais d’erreur : elles servent à tester.'],
   solution: {
-    explanation: `{f:${CTRL(2)}} signale CL-07 et CL-09. {f:=SUMPRODUCT(--ISNUMBER(B2:B6))} donne 4 : le « 8 » importé est du texte. {f:=COUNT(B2:B6)} donne aussi 4.`,
+    explanation: `{f:${CTRL(2)}} signale CL-07 et CL-09. {f:=SUMPRODUCT(--ISNUMBER(B2:B6))} donne {num:4} : le « 8 » importé est du texte. {f:=COUNT(B2:B6)} donne aussi {num:4}.`,
     apply: [
       {
         set: {

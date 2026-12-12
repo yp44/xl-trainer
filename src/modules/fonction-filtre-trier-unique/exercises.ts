@@ -100,21 +100,24 @@ export const sansResultat: Exercise = {
   },
 };
 
-const GROSSES = '=FILTER(A2:A11,D2:D11>=F1,"Aucune")';
+const GROSSES = '=FILTER(A2:A11,D2:D11>=F1,"Aucun")';
 
 export const grossesVentes: Exercise = {
   type: 'formula',
   id: 'grosses-ventes',
   title: 'Un message si rien ne correspond',
   instructions:
-    'En {cell:F2}, avec {fn:FILTER}, liste les vendeurs dont le montant atteint le seuil de {cell:F1}. Si aucun ne l’atteint, la formule doit afficher « Aucune ».',
-  sheet: ventes({ E1: h('Seuil'), F1: 1500 }, ['E1']),
+    'En {cell:F2}, avec {fn:FILTER}, liste les vendeurs dont le montant atteint le seuil de {cell:F1}. Si aucun ne l’atteint, la formule doit afficher « Aucun ».',
+  sheet: ventes({ E1: h('Seuil'), F1: 1500 }, ['E1:F1']),
   target: 'F2',
   expected: { formula: GROSSES },
-  rules: { requireFunctions: ['FILTER'], perturb: [{ set: { F1: 5000 } }, { set: { F1: 900 } }] },
+  rules: {
+    requireFunctions: ['FILTER'],
+    perturb: [{ set: { F1: 5000 } }, { set: { F1: 900 } }, { set: { F1: 1480 } }],
+  },
   hints: ['Le 3e argument de {fn:FILTER} est la valeur à afficher si aucune ligne ne correspond.'],
   solution: {
-    explanation: `{f:${GROSSES}} : Inès et Léa. Avec un seuil de {num:5000}, « Aucune » au lieu de {err:CALC}.`,
+    explanation: `{f:${GROSSES}} : Inès et Léa. Avec un seuil de {num:5000}, « Aucun » au lieu de {err:CALC}.`,
     apply: [{ set: { F2: GROSSES } }],
   },
 };
@@ -219,7 +222,8 @@ export const listeTriee: Exercise = {
   tasks: [
     {
       kind: 'formula',
-      instructions: 'En {cell:F2}, liste chaque produit une seule fois, par ordre alphabétique.',
+      instructions:
+        'En {cell:F2}, avec {fn:SORT} et {fn:UNIQUE}, liste chaque produit une seule fois, par ordre alphabétique.',
       target: 'F2',
       expected: { formula: '=SORT(UNIQUE(C2:C11))' },
       rules: { requireFunctions: ['SORT', 'UNIQUE'], perturb: [{ set: { C3: 'Bureaux' } }] },
