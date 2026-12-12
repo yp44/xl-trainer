@@ -527,3 +527,22 @@ button.link {
     grid-template-columns: 1fr;
   }
 }
+.sdk-syntax {
+  display: grid;
+  gap: 4px;
+  margin: 8px 0;
+}
+.sdk-syntax div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: baseline;
+}
+.sdk-syntax dt {
+  min-width: 170px;
+  font-size: 0.9em;
+  opacity: 0.8;
+}
+.sdk-syntax dd {
+  margin: 0;
+}

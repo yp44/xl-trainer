@@ -125,3 +125,28 @@ export function DemoSheet({
   useEffect(() => store.setLanguage(lang), [store, lang]);
   return <Spreadsheet store={store} label={label} />;
 }
+
+/**
+ * A function's syntax in both languages, side by side, the current language first:
+ * <Syntax fr="SOMME(nombre1; [nombre2]; …)" en="SUM(number1, [number2], …)" />.
+ */
+export function Syntax({ fr, en }: { fr: string; en: string }) {
+  const lang = useFunctionLanguage();
+  const rows: [string, string][] = [
+    ['Fonctions en français', fr],
+    ['Fonctions en anglais', en],
+  ];
+  if (lang === 'en') rows.reverse();
+  return (
+    <dl className="sdk-syntax">
+      {rows.map(([label, text]) => (
+        <div key={label}>
+          <dt>{label}</dt>
+          <dd>
+            <code>{text}</code>
+          </dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
