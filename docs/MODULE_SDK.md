@@ -18,7 +18,7 @@ src/modules/<module-id>/
 ```
 
 - `<module-id>` : kebab-case ASCII, en français, ex. `references-relatives-absolues`, `fonction-recherchex`. Doit être égal à `manifest.id`.
-- Le gabarit `src/modules/_template/` est ignoré par la découverte.
+- Le gabarit `src/modules/_template/` est ignoré par la découverte. Pour créer un module : `npm run new-module <module-id>`, puis suivre [CREER_UN_MODULE.md](CREER_UN_MODULE.md).
 
 ## 2. Manifeste
 

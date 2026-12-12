@@ -13,7 +13,8 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "typecheck": "tsc -b",
-    "report:unverified": "node scripts/unverified.mjs"
+    "report:unverified": "node scripts/unverified.mjs",
+    "new-module": "node scripts/new-module.mjs"
   },
   "dependencies": {
     "react": "^19.3.1",
