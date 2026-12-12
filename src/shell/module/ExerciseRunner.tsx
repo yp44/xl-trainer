@@ -13,7 +13,8 @@ import {
 } from '../../sdk/exercises/validate';
 import { ModuleHostContext } from '../../sdk/host';
 import { RichText } from '../../sdk/richText';
-import { applyCells, createSheetStore, restoreWorkbook, serializeWorkbook } from '../../sdk/sheet';
+import { applySolution as applySolutionActions } from '../../sdk/exercises/solution';
+import { createSheetStore, restoreWorkbook, serializeWorkbook } from '../../sdk/sheet';
 import { Spreadsheet } from '../../simulator/Spreadsheet';
 import type { WorkbookStore } from '../../workbook/store';
 import { useShell } from '../context';
@@ -209,10 +210,7 @@ export function ExerciseRunner({ entry, exercise }: { entry: RegistryEntry; exer
 
   const applySolution = () => {
     if (!store) return;
-    for (const a of exercise.solution.apply ?? []) {
-      if ('set' in a) applyCells(store.wb, store.sheet, a.set);
-      else store.goTo(a.select);
-    }
+    applySolutionActions(store, exercise.solution.apply);
     if (exercise.type === 'quiz') setSelected(exercise.correct);
   };
 

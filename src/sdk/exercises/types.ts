@@ -7,7 +7,11 @@ import type { CellSpec, NumberFormatSpec, SheetSpec } from '../sheet';
 /** Text with light tags: {f:=SUM(A1:A3)} {fn:SUMIF} {err:VALUE} {bool:true} {kbd:F4} {cell:F2} {num:2.5}. */
 export type RichText = string;
 
-export type SolutionAction = { set: Record<string, CellSpec> } | { select: string };
+export type SolutionAction =
+  | { set: Record<string, CellSpec> }
+  | { select: string }
+  /** Filters `range` (header row included) to the rows whose `column` shows one of `show`. */
+  | { filter: { range: string; column: string; show: string[] } };
 
 export interface ExerciseBase {
   /** Unique in the module and stable: it is the progress key. */

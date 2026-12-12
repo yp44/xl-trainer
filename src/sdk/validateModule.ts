@@ -86,7 +86,19 @@ class Checker {
   apply(where: string, actions: SolutionAction[] | undefined): void {
     for (const a of actions ?? []) {
       if ('set' in a) this.cells(`${where} solution`, a.set);
-      else this.range(`${where} solution`, a.select);
+      else if ('select' in a) this.range(`${where} solution`, a.select);
+      else {
+        const f = a.filter;
+        const area = typeof f?.range === 'string' ? parseArea(f.range) : undefined;
+        if (!area) {
+          this.add(`${where} solution`, `plage de filtre invalide ${String(f?.range)}`);
+          continue;
+        }
+        const col = typeof f.column === 'string' ? parseAddress(`${f.column}1`) : undefined;
+        if (!col || col.col < area.left || col.col > area.right)
+          this.add(`${where} solution`, `colonne de filtre ${String(f.column)} hors de la plage ${f.range}`);
+        if (!Array.isArray(f.show)) this.add(`${where} solution`, 'filtre sans liste de valeurs');
+      }
     }
   }
 

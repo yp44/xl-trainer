@@ -365,7 +365,7 @@ ISBLANK est VRAI seulement pour une cellule réellement vide (FAUX pour `""`) �
 - Précision IEEE 754 double ; **affichage limité à 15 chiffres significatifs** ✅. Une saisie de plus de 15 chiffres est stockée avec les chiffres au-delà du 15e remplacés par 0 ✅ (troncature ou arrondi ? 🔎).
 - Format Standard : affiche autant de décimales que nécessaire jusqu'à 15 chiffres significatifs. Dans Excel, Standard dépend aussi de la **largeur de colonne** (arrondi d'affichage puis notation scientifique). **Choix** : le simulateur garde des colonnes assez larges pour éviter ces ajustements, ou applique la règle documentée de bascule en notation scientifique (🔎 seuils exacts) ; il n'invente pas d'arrondi.
 - Formats prédéfinis : Nombre (2 décimales, séparateur de milliers optionnel), Monétaire (FR `1 234,56 €`, EN `$1,234.56`), Pourcentage (0 décimale par défaut via le bouton `%`), Date courte, Heure, Texte (`@`).
-- Format Texte appliqué **avant** la saisie : la saisie est stockée en texte ✅. Appliqué **après** : la valeur existante reste un nombre jusqu'à nouvelle saisie ✅ (alignement affiché 🔎).
+- Format Texte appliqué **avant** la saisie : la saisie est stockée en texte, même une formule (`=A1*2` reste affiché tel quel) ✅. Appliqué **après** : la valeur existante reste un nombre jusqu'à nouvelle saisie ✅ (alignement affiché 🔎).
 - Alignement par défaut : texte à gauche, nombres et dates à droite, booléens et erreurs **centrés** ✅.
 
 ### 7.2 Références circulaires
@@ -487,6 +487,10 @@ Je n'ai pas pu confirmer ces comportements dans une source Microsoft. Le moteur 
 
 54. Le gras et les notes posés par un exercice restent attachés à leur position. Pour ne jamais les laisser au mauvais endroit, copier, couper, coller, recopier ou trier des cellules qui en portent est refusé (message explicite). Excel déplacerait la mise en forme avec la cellule : à simuler plus tard.
 55. Tri d'une plage dont l'en-tête est protégé ou en gras : autorisé, l'en-tête ne bouge pas.
+
+### 8.7 Ajouts du troisième lot de modules
+
+56. Saisie automatique des pourcentages : dans une cellule déjà au format Pourcentage, un nombre d'au moins 1 est divisé par 100 (`20` → 20 %), un nombre plus petit que 1 est gardé (`0,5` → 50 %) (documentation Microsoft, option « Activer la saisie automatique de pourcentage »). Nombre négatif (`-20` → -20 % supposé) : à vérifier.
 
 ## 9. Stratégie de tests de référence
 

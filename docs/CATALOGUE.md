@@ -283,3 +283,22 @@ Les modules **D1 à D5** (`decouvrir-interface`, `saisir-donnees`, `selectionner
 - les noms de jours et de mois suivent la langue choisie (lundi ou Monday), comme dans un Excel français ou anglais.
 
 D6 a désormais D5 pour prérequis, et D7 a D4.
+
+## 7. Troisième lot
+
+Les modules **D8, D10, D11, D12 et I6** (`formats-nombre`, `trier-filtrer`, `messages-erreur`, `projet-debutant`, `arrondir`) sont livrés ensuite. Le parcours débutant est complet, sauf D9 (insertion et suppression de lignes et de colonnes, pas encore simulées).
+
+Changements du simulateur, pour coller à Excel :
+
+- une saisie dans une cellule au format Texte reste du texte, même une formule (`=A1*2` reste affiché tel quel) ;
+- saisie automatique des pourcentages : dans une cellule déjà au format Pourcentage, taper 20 enregistre 0,2 et affiche 20 % (cas des nombres négatifs à vérifier, `FONCTIONS.md` §8 n° 56) ;
+- la boîte de dialogue Trier propose « Ajouter un niveau » pour trier sur plusieurs colonnes.
+
+Limites, signalées dans les modules :
+
+- les boutons pour ajouter ou retirer des décimales n'existent pas encore : D8 n'enseigne pas le réglage du nombre de décimales ;
+- le tri d'une plage qui contient des formules, et le tri d'un tableau filtré, ne sont pas disponibles : D10 et D12 demandent de trier avant d'écrire les formules ou de filtrer ;
+- l'affichage `####` n'est pas simulé : D11 l'explique sans exercice ;
+- `#N/A` est présenté dans D11 mais pratiqué dans I5, qui introduit les fonctions de recherche.
+
+I1 a désormais D7 et D11 pour prérequis, comme prévu au §3.
