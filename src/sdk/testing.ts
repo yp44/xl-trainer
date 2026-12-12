@@ -16,6 +16,9 @@ import {
 import { applyCells, createSheetStore, type SheetSpec } from './sheet';
 import type { WorkbookStore } from '../workbook/store';
 
+/** The sheet store an action receives (selection, typing, autosum…). */
+export type SheetStore = WorkbookStore;
+
 /** A formula exercise answer: text typed in the target (all of it, as with Ctrl+Enter). */
 export type TypedAnswer = string | { input: string; language?: Locale };
 /** A quiz answer: the ids of the selected choices. Other types: a function that acts on the sheet. */

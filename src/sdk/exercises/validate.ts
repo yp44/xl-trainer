@@ -224,11 +224,20 @@ function relativeShouldBeAbsolute(
 ): string | null {
   const first = formulaOf(student, sheet, targets[0]!);
   if (!first) return null;
-  for (let i = 0; i < first.tokens.length; i++) {
-    const t = first.tokens[i]!;
-    if (t.t !== 'ref' || t.ref.kind !== 'cell' || (t.ref.rowAbs && t.ref.colAbs)) continue;
+  const isRelCell = (t: Token | undefined) =>
+    t?.t === 'ref' && t.ref.kind === 'cell' && !(t.ref.rowAbs && t.ref.colAbs);
+  // Candidates: one cell reference, or both ends of a range (A1:B5), made absolute.
+  const candidates: number[][] = [];
+  first.tokens.forEach((t, i) => {
+    if (!isRelCell(t)) return;
+    candidates.push([i]);
+    const op = first.tokens[i + 1];
+    const end = first.tokens[i + 2];
+    if (op?.t === 'op' && op.v === ':' && end?.t === 'ref' && end.ref.kind === 'cell') candidates.push([i, i + 2]);
+  });
+  for (const set of candidates) {
     const tokens = first.tokens.map((x, j) =>
-      j === i && x.t === 'ref' && x.ref.kind === 'cell'
+      set.includes(j) && x.t === 'ref' && x.ref.kind === 'cell'
         ? { ...x, ref: { ...x.ref, rowAbs: true, colAbs: true } }
         : x,
     );
@@ -237,7 +246,13 @@ function relativeShouldBeAbsolute(
     copy.batch(() => {
       for (const target of targets) setShifted(copy, sheet, fixed, targets[0]!, target);
     });
-    if (compareTargets(copy, ref, sheet, targets, tolerance).length === 0) return addr(t.ref.row, t.ref.col);
+    if (compareTargets(copy, ref, sheet, targets, tolerance).length === 0) {
+      const a = first.tokens[set[0]!]!;
+      const b = first.tokens[set[set.length - 1]!]!;
+      if (a.t !== 'ref' || a.ref.kind !== 'cell' || b.t !== 'ref' || b.ref.kind !== 'cell') return null;
+      const from = addr(a.ref.row, a.ref.col);
+      return set.length > 1 ? `${from}:${addr(b.ref.row, b.ref.col)}` : from;
+    }
   }
   return null;
 }
