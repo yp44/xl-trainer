@@ -42,6 +42,17 @@ export interface CellData {
 export type InputResult =
   { ok: true } | { ok: false; error: { message: string; hint?: string; position: number } };
 
+export interface WorkbookState {
+  sheets: [string, [number, CellData][]][];
+  names: [string, { sheet: string; area: Area }][];
+}
+
+export type MoveResult = { ok: true } | { ok: false; message: string };
+
+const MOVE_PARTIAL =
+  "Ce déplacement couperait en deux une plage utilisée par une formule : ce cas n'est pas disponible dans le simulateur.";
+const MOVE_SPILL = "Impossible de déplacer une partie d'une plage de débordement.";
+
 interface SpillInfo {
   sheet: string;
   row: number;
@@ -123,6 +134,10 @@ export class Workbook {
     if (!area) throw new Error(`Invalid reference ${ref}`);
     this.names.set(name.toUpperCase(), { sheet, area });
     this.recalc();
+  }
+
+  getName(name: string): { sheet: string; area: Area } | undefined {
+    return this.names.get(name.toUpperCase());
   }
 
   // -------------------------------------------------------------------------------------------
@@ -213,29 +228,147 @@ export class Workbook {
     const src = this.getData(fromSheet, from);
     const p = this.addr(from);
     const q = this.addr(to);
-    if (!src) {
-      this.sheetMap(toSheet).delete(key(q.row, q.col));
-      this.recalc();
-      return;
-    }
-    let input: CellInput = src.input;
-    if (input.kind === 'formula') {
-      let tokens = shiftTokens(input.tokens, q.row - p.row, q.col - p.col);
-      let ast;
-      try {
-        ast = parseCanonicalTokens(tokens);
-      } catch {
-        // Safety net: a copy must never throw; an unparsable result degrades to #REF!
-        tokens = [
-          { t: 'op', v: '=' },
-          { t: 'err', code: 'REF' },
-        ];
-        ast = parseCanonicalTokens(tokens);
-      }
-      input = { kind: 'formula', tokens, ast };
-    }
-    this.sheetMap(toSheet).set(key(q.row, q.col), { input, format: src.format });
+    this.setCellAt(toSheet, q.row, q.col, src && shiftedData(src, q.row - p.row, q.col - p.col));
+  }
+
+  // -------------------------------------------------------------------------------------------
+  // Raw cell access, batches and snapshots (used by the simulator store)
+
+  getCellAt(sheet: string, row: number, col: number): CellData | undefined {
+    return this.sheetMap(sheet).get(key(row, col));
+  }
+
+  /** Stores raw cell data (undefined deletes the cell). */
+  setCellAt(sheet: string, row: number, col: number, data: CellData | undefined): void {
+    const map = this.sheetMap(sheet);
+    if (!data || (data.input.kind === 'empty' && data.format === 'general')) map.delete(key(row, col));
+    else map.set(key(row, col), data);
     this.recalc();
+  }
+
+  /** Runs several changes with a single recalculation at the end. */
+  batch<T>(fn: () => T): T {
+    this.batchDepth++;
+    try {
+      return fn();
+    } finally {
+      this.batchDepth--;
+      if (this.batchDepth === 0 && this.dirty) this.recalc();
+    }
+  }
+
+  private batchDepth = 0;
+  private dirty = false;
+
+  /** Copy of the cells and names. Cell data objects are never mutated, so sharing them is safe. */
+  exportState(): WorkbookState {
+    return {
+      sheets: [...this.sheets].map(([name, map]) => [name, [...map]]),
+      names: [...this.names],
+    };
+  }
+
+  importState(state: WorkbookState): void {
+    this.sheets = new Map(state.sheets.map(([name, cells]) => [name, new Map(cells)]));
+    this.names = new Map(state.names);
+    this.recalc();
+  }
+
+  /** Cells that hold something (content or format), as one area; null on an empty sheet. */
+  usedArea(sheet: string): Area | null {
+    const s = this.findSheet(sheet) ?? sheet;
+    const { rows, cols } = this.usedSize(s);
+    if (rows === 0) return null;
+    let top = Infinity;
+    let left = Infinity;
+    for (const k of this.sheets.get(s)?.keys() ?? []) {
+      top = Math.min(top, Math.floor(k / MAX_COLS));
+      left = Math.min(left, k % MAX_COLS);
+    }
+    for (const sp of this.spills.values()) {
+      if (sp.sheet !== s) continue;
+      top = Math.min(top, sp.row);
+      left = Math.min(left, sp.col);
+    }
+    return { top, left, bottom: rows - 1, right: cols - 1 };
+  }
+
+  /** Anchor of the spill covering a cell other than the anchor itself. */
+  spillGhostAnchor(sheet: string, row: number, col: number): { row: number; col: number } | null {
+    const owner = this.spillOwner.get(cellId(this.findSheet(sheet) ?? sheet, row, col));
+    if (!owner) return null;
+    const sp = this.spills.get(owner)!;
+    return { row: sp.row, col: sp.col };
+  }
+
+  /**
+   * Cut and paste: moves an area. The moved formulas keep their references, references to the
+   * moved cells follow them, and references to the overwritten cells become #REF! (docs/FONCTIONS.md
+   * §7.6). A range reference with only one corner moved or overwritten is refused: its exact
+   * behaviour is not documented.
+   */
+  moveArea(sheet: string, src: Area, top: number, left: number): MoveResult {
+    const s = this.findSheet(sheet);
+    if (s === undefined) throw new Error(`Unknown sheet ${sheet}`);
+    const dr = top - src.top;
+    const dc = left - src.left;
+    const dest: Area = { top, left, bottom: src.bottom + dr, right: src.right + dc };
+    if (dr === 0 && dc === 0) return { ok: true };
+    for (const sp of this.spills.values()) {
+      if (sp.sheet !== s) continue;
+      const area = {
+        top: sp.row,
+        left: sp.col,
+        bottom: sp.row + sp.values.length - 1,
+        right: sp.col + sp.values[0]!.length - 1,
+      };
+      if (intersects(area, src) && !inside(sp.row, sp.col, src)) return { ok: false, message: MOVE_SPILL };
+    }
+    const rewrites: [Map<number, CellData>, number, CellData][] = [];
+    for (const [fs, map] of this.sheets) {
+      for (const [k, d] of map) {
+        if (d.input.kind !== 'formula') continue;
+        const r = moveTokens(
+          d.input.tokens,
+          (name) => (name === undefined ? fs : (this.findSheet(name) ?? name)) === s,
+          src,
+          dest,
+          dr,
+          dc,
+        );
+        if (!r.ok) return r;
+        if (r.tokens !== d.input.tokens) rewrites.push([map, k, { ...d, input: formulaInput(r.tokens) }]);
+      }
+    }
+    const names = new Map(this.names);
+    for (const [name, def] of this.names) {
+      if (def.sheet !== s) continue;
+      const a = def.area;
+      const tl = inside(a.top, a.left, src);
+      const br = inside(a.bottom, a.right, src);
+      if (tl && br)
+        names.set(name, {
+          sheet: s,
+          area: { top: a.top + dr, left: a.left + dc, bottom: a.bottom + dr, right: a.right + dc },
+        });
+      else if (tl || br || intersects(a, dest)) return { ok: false, message: MOVE_PARTIAL };
+    }
+    for (const [map, k, d] of rewrites) map.set(k, d);
+    this.names = names;
+    const map = this.sheets.get(s)!;
+    const moved: [number, number, CellData | undefined][] = [];
+    for (let r = src.top; r <= src.bottom; r++) {
+      for (let c = src.left; c <= src.right; c++) {
+        moved.push([r + dr, c + dc, map.get(key(r, c))]);
+        map.delete(key(r, c));
+      }
+    }
+    for (const [r, c, d] of moved) {
+      if (d) map.set(key(r, c), d);
+      else map.delete(key(r, c));
+    }
+    this.recalc();
+    return { ok: true };
   }
 
   // -------------------------------------------------------------------------------------------
@@ -512,6 +645,11 @@ export class Workbook {
   }
 
   private recalc(): void {
+    if (this.batchDepth > 0) {
+      this.dirty = true;
+      return;
+    }
+    this.dirty = false;
     const formulas = this.formulaCells();
     const byId = new Map(formulas.map((f) => [f.id, f]));
     // Spill ranges influence dependencies, so iterate until they are stable.
@@ -585,6 +723,100 @@ export class Workbook {
     }
     return true;
   }
+}
+
+const inside = (row: number, col: number, a: Area): boolean =>
+  row >= a.top && row <= a.bottom && col >= a.left && col <= a.right;
+const intersects = (a: Area, b: Area): boolean =>
+  a.top <= b.bottom && a.bottom >= b.top && a.left <= b.right && a.right >= b.left;
+
+/** Formula input from canonical tokens; an unparsable result degrades to =#REF! (never throws). */
+function formulaInput(tokens: Token[]): CellInput {
+  try {
+    return { kind: 'formula', tokens, ast: parseCanonicalTokens(tokens) };
+  } catch {
+    const fallback: Token[] = [
+      { t: 'op', v: '=' },
+      { t: 'err', code: 'REF' },
+    ];
+    return { kind: 'formula', tokens: fallback, ast: parseCanonicalTokens(fallback) };
+  }
+}
+
+/** Cell data pasted dr rows and dc columns away: relative references move. */
+export function shiftedData(data: CellData, dr: number, dc: number): CellData {
+  if (data.input.kind !== 'formula') return data;
+  return { ...data, input: formulaInput(shiftTokens(data.input.tokens, dr, dc)) };
+}
+
+type CellRefToken = Extract<Token, { t: 'ref' }> & { ref: { kind: 'cell' } };
+const isCellRef = (t: Token | undefined): t is CellRefToken => t?.t === 'ref' && t.ref.kind === 'cell';
+
+/** References of a formula after a move (see Workbook.moveArea). Returns the same array when unchanged. */
+function moveTokens(
+  tokens: Token[],
+  onSheet: (name: string | undefined) => boolean,
+  src: Area,
+  dest: Area,
+  dr: number,
+  dc: number,
+): { ok: true; tokens: Token[] } | { ok: false; message: string } {
+  const out: Token[] = [];
+  let changed = false;
+  const shift = (t: CellRefToken): Token => ({
+    ...t,
+    ref: { ...t.ref, row: t.ref.row + dr, col: t.ref.col + dc },
+  });
+  for (let i = 0; i < tokens.length; i++) {
+    const t = tokens[i]!;
+    if (!isCellRef(t) || !onSheet(t.sheet)) {
+      out.push(t);
+      continue;
+    }
+    let colon = i + 1;
+    while (tokens[colon]?.t === 'ws') colon++;
+    let endIdx = colon + 1;
+    while (tokens[endIdx]?.t === 'ws') endIdx++;
+    const c = tokens[colon];
+    const end = tokens[endIdx];
+    if (c?.t === 'op' && c.v === ':' && isCellRef(end)) {
+      const a: Area = {
+        top: Math.min(t.ref.row, end.ref.row),
+        left: Math.min(t.ref.col, end.ref.col),
+        bottom: Math.max(t.ref.row, end.ref.row),
+        right: Math.max(t.ref.col, end.ref.col),
+      };
+      const aIn = inside(t.ref.row, t.ref.col, src);
+      const bIn = inside(end.ref.row, end.ref.col, src);
+      if (aIn && bIn) {
+        out.push(shift(t), ...tokens.slice(i + 1, endIdx), shift(end));
+        changed = true;
+      } else if (aIn || bIn) {
+        return { ok: false, message: MOVE_PARTIAL };
+      } else if (intersects(a, dest)) {
+        if (a.top < dest.top || a.left < dest.left || a.bottom > dest.bottom || a.right > dest.right)
+          return { ok: false, message: MOVE_PARTIAL };
+        out.push({ t: 'err', code: 'REF' });
+        changed = true;
+      } else {
+        out.push(...tokens.slice(i, endIdx + 1));
+      }
+      i = endIdx;
+      continue;
+    }
+    if (inside(t.ref.row, t.ref.col, src)) {
+      out.push(shift(t));
+      changed = true;
+    } else if (inside(t.ref.row, t.ref.col, dest)) {
+      out.push({ t: 'err', code: 'REF' });
+      changed = true;
+      const next = tokens[i + 1];
+      if (next?.t === 'op' && next.v === '#') i++;
+    } else {
+      out.push(t);
+    }
+  }
+  return { ok: true, tokens: changed ? out : tokens };
 }
 
 export { ExcelError, isEmpty, CONVENTIONS };

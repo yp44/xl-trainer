@@ -266,6 +266,7 @@ interface FeatureFlags {
   insertDelete?: boolean;    // défaut false (lignes/colonnes)
   sheets?: boolean;          // défaut false (onglets multiples)
   autosum?: boolean;         // défaut true
+  autocomplete?: boolean;    // défaut true (saisie semi-automatique des noms de fonctions)
 }
 ```
 

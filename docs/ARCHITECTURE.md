@@ -251,20 +251,21 @@ Toute modification passe par une **commande** (`SetCellInput`, `PasteRange`, `Fi
 
 ## 6. Simulateur (`src/simulator`)
 
-Composant `<Spreadsheet>` contrôlé par un `WorkbookStore` :
+Composant `<Spreadsheet>` branché sur un `WorkbookStore` (`src/workbook/store.ts`) :
 
 ```tsx
-<Spreadsheet
-  store={store}                 // modèle de classeur
-  features={features}           // fonctionnalités actives (tri, filtre, recopie, formats…)
-  functionLanguage="fr"         // vient des préférences
-  onEvent={handleEvent}         // sélection, saisie, commande : pour les exercices
-/>
+const store = new WorkbookStore({ rows: 20, cols: 8, language: 'fr', features, today });
+<Spreadsheet store={store} onEvent={handleEvent} />   // onEvent : sélection et actions, pour les exercices
 ```
 
-- Grille rendue en DOM (pas de canvas) : les feuilles d'exercice sont petites (≈ 30 × 15), le DOM est accessible et testable avec Testing Library. Virtualisation possible plus tard pour le bac à sable.
-- Rôles ARIA : `grid`, `row`, `columnheader`, `rowheader`, `gridcell`, `aria-selected`, `aria-activedescendant` pour la cellule active.
-- Les fonctionnalités désactivées sont **masquées ou grisées** avec une info-bulle « Désactivé pour cet exercice ».
+- **Toute la logique est dans le store**, en TypeScript pur testé sans DOM : sélection et navigation clavier (Ctrl+flèches, Origine, Page suiv.…), saisie (y compris Ctrl+Entrée), presse-papiers (copier, couper avec suivi des références, coller en mosaïque, texte venant de l'extérieur), poignée de recopie (`autofill.ts`), Ctrl+D / Ctrl+R, somme automatique, formats, tri, filtre, onglets, annuler/rétablir par instantanés, journal des actions (`usedActions()`, pour la vérification `usedAction`). Le composant React ne fait que traduire les événements clavier et souris.
+- La langue des fonctions est portée par le store (`store.setLanguage('en')`) ; les fonctionnalités par exercice aussi (`features`, voir `src/workbook/features.ts`).
+- Grille rendue en DOM (pas de canvas) : les feuilles d'exercice sont petites (≈ 30 × 15), le DOM est accessible et testable avec Testing Library.
+- Rôles ARIA : `grid`, `row`, `columnheader`, `rowheader`, `gridcell`, `aria-selected` ; cellule active seule focusable (tabindex itinérant).
+- Édition : mode Entrer (les flèches valident, ou pointent une référence après un opérateur) et mode Modifier (F2 : les flèches déplacent le curseur) ; références colorées dans la grille ; F4 ; saisie semi-automatique des fonctions ; bulle d'erreur avec « Corriger pour moi » pour une formule écrite dans l'autre langue.
+- Les fonctionnalités désactivées sont **grisées** avec une info-bulle « Désactivé pour cet exercice ».
+- **Refus explicites** plutôt qu'un comportement approximatif : série à pas irrégulier (tendance), série de dates par mois, heure seule, texte avec chiffres non finaux, tri d'une plage avec formules, collage d'une forme différente, déplacement qui coupe une plage référencée, opérations sur des lignes masquées par un filtre (sauf Suppr et copier, documentés), copie d'une partie de plage de débordement.
+- Reporté : info-bulle de syntaxe (noms d'arguments FR à vérifier, §8.1 n° 2 de FONCTIONS.md), menu contextuel (Maj+F10), insertion/suppression de lignes, couleurs des références dans la barre de formule (elles sont affichées dans la grille).
 
 ## 7. Coquille (`src/shell`)
 

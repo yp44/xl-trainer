@@ -5,11 +5,16 @@
 import { CONVENTIONS, type Locale } from '../engine/locale/locale';
 import { parseNumericText } from '../engine/textNumber';
 import type { PresetFormat } from '../engine/numberFormat';
+import { errorFromText } from '../engine/locale/errors';
+import { ExcelError, type ErrorCode } from '../engine/values';
 
 export type ParsedInput =
   | { kind: 'empty' }
   | { kind: 'formula'; text: string }
-  | { kind: 'constant'; value: number | string | boolean; format?: PresetFormat };
+  | { kind: 'constant'; value: number | string | boolean | ExcelError; format?: PresetFormat };
+
+/** Error values that can be typed in a cell (#SPILL! and #CALC! are only produced by formulas). */
+const TYPED_ERRORS: ErrorCode[] = ['DIV0', 'NA', 'NAME', 'VALUE', 'REF', 'NUM', 'NULL'];
 
 export function parseInput(raw: string, locale: Locale, today: number): ParsedInput {
   if (raw === '') return { kind: 'empty' };
@@ -20,6 +25,8 @@ export function parseInput(raw: string, locale: Locale, today: number): ParsedIn
   const upper = raw.trim().toUpperCase();
   if (upper === conv.trueName) return { kind: 'constant', value: true };
   if (upper === conv.falseName) return { kind: 'constant', value: false };
+  const code = errorFromText(raw.trim(), locale);
+  if (code && TYPED_ERRORS.includes(code)) return { kind: 'constant', value: new ExcelError(code) };
   const n = parseNumericText(raw, locale, today);
   if (n)
     return n.format
