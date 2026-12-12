@@ -321,3 +321,11 @@ Le validateur compare maintenant un résultat qui déborde sur toute sa plage, p
 
 Les fiches **F1 à F6** (`fonction-somme`, `fonction-moyenne`, `fonction-nb-nbval`, `fonction-min-max`, `fonction-si`, `fonction-et-ou`) suivent le plan du §4 : à quoi ça sert et syntaxe dans les deux langues (composant `<Syntax>` du SDK), exemples, pièges, au moins une formule, un QCM et un cas réel court. Les prérequis « D4 » renvoient à `premieres-formules`.
 
+## 10. Fiches fonctions, deuxième lot
+
+Les fiches **F7 à F11** (`fonction-sierreur`, `fonction-si-conditions`, `fonction-nb-si`, `fonction-somme-si`, `fonction-moyenne-si`) suivent le même plan que le premier lot. Choix et limites :
+
+- Quand la consigne nomme une fonction (« avec SOMME.SI »), l’exercice l’exige ; une formule équivalente avec une autre fonction est refusée avec un message qui le dit. Quand la consigne ne nomme pas de fonction, toute formule qui donne les bons résultats est acceptée.
+- Une formule qui renvoie une erreur reçoit d’abord le message sur l’erreur : le diagnostic « plages inversées » de MOYENNE.SI (qui donne `#DIV/0!`) est donc donné comme indice plutôt que comme diagnostic.
+- Les réponses en pourcentage se tapent sans le signe % (la zone de réponse lit « 75 % » comme 0,75).
+- Faits vérifiés sur le moteur : NB.SI ignore la casse ; NB.SI.ENS et SOMME.SI.ENS avec des plages de tailles différentes renvoient `#VALEUR!` ; SOMME.SI sans ligne correspondante renvoie 0, MOYENNE.SI `#DIV/0!`, MAX.SI.ENS et MIN.SI.ENS 0 ; SI.CONDITIONS sans condition vraie et SI.MULTIPLE sans défaut renvoient `#N/A`.
