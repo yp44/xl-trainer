@@ -47,7 +47,7 @@ export const telephoneValide: Exercise = {
   id: 'telephone-valide',
   title: 'Un numéro complet ?',
   instructions:
-    'Un numéro de téléphone saisi sans espace doit compter 10 caractères. En {cell:B2}, affiche « OK » s’il en compte 10, sinon « À vérifier ». Recopie jusqu’en {cell:B6}.',
+    'Un numéro de téléphone saisi sans espace doit compter 10 caractères. En {cell:B2}, avec {fn:IF} et {fn:LEN}, affiche « OK » s’il en compte 10, sinon « À vérifier ». Recopie jusqu’en {cell:B6}.',
   sheet: {
     rows: 8,
     cols: 2,
@@ -170,7 +170,10 @@ export const espacesEnTrop: Exercise = {
       target: 'B2:B6',
       expected: { formula: '=LEN(A2)-LEN(TRIM(A2))' },
       rules: { perturb: [{ set: { A6: '  Atelier  Lune  ' } }] },
-      hints: ['{f:=LEN(A2)-LEN(TRIM(A2))}'],
+      hints: [
+        'La différence de longueur avant et après {fn:TRIM} compte les espaces en trop.',
+        '{f:=LEN(A2)-LEN(TRIM(A2))}',
+      ],
     },
     {
       kind: 'formula',

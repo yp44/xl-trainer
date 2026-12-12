@@ -2,7 +2,7 @@ import { defineManifest } from '@sdk/manifest';
 
 export default defineManifest({
   id: 'fonction-dates-base',
-  title: 'Les fonctions AUJOURDHUI, DATE, ANNEE, MOIS, JOUR et JOURSEM',
+  title: 'Les fonctions AUJOURDHUI, MAINTENANT, DATE, ANNEE, MOIS, JOUR et JOURSEM',
   description:
     'Obtenir la date du jour, construire une date et en extraire l’année, le mois, le jour ou le jour de la semaine.',
   level: 'intermediaire',

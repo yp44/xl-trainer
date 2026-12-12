@@ -42,7 +42,7 @@ describe('fiche AUJOURDHUI, DATE, ANNEE, MOIS, JOUR, JOURSEM', () => {
     testExercise(echeances, {
       task: 0,
       accepts: ['=DATE(YEAR(B2),MONTH(B2)+2,0)', '=DATE(YEAR(B2),MONTH(B2)+2,1)-1'],
-      rejects: [{ input: '=DATE(YEAR(B2),MONTH(B2)+1,0)' }, { input: '=B2+30' }],
+      rejects: [{ input: '=DATE(YEAR(B2),MONTH(B2)+1,0)', message: 'mois suivant' }, { input: '=B2+30' }],
     });
     testExercise(echeances, { task: 1, accepts: ['2027'], rejects: [{ input: '2026' }] });
   });

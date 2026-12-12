@@ -5,7 +5,8 @@ export default function Construire() {
     <Step title="Aujourd’hui et DATE">
       <P>
         <Fn name="TODAY" /> renvoie la date du jour, <Fn name="NOW" /> la date et l’heure. Elles n’ont pas
-        d’argument et se recalculent à chaque ouverture du classeur.
+        d’argument et se recalculent à chaque recalcul de la feuille : à chaque modification et à l’ouverture
+        du classeur.
       </P>
       <Syntax fr="DATE(année; mois; jour)" en="DATE(year, month, day)" />
       <P>

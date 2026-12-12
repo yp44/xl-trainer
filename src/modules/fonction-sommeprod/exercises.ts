@@ -38,7 +38,10 @@ export const totalFacture: Exercise = {
   target: 'C8',
   expected: { formula: '=SUMPRODUCT(B2:B6,C2:C6)' },
   rules: { requireFunctions: ['SUMPRODUCT'], perturb: [{ set: { B3: 10, C5: 20 } }] },
-  hints: ['Une plage pour les quantités, une pour les prix : {f:=SUMPRODUCT(B2:B6,C2:C6)}.'],
+  hints: [
+    'Une plage pour les quantités, une pour les prix, séparées par une virgule.',
+    '{f:=SUMPRODUCT(B2:B6,C2:C6)}',
+  ],
   solution: {
     explanation: '{f:=SUMPRODUCT(B2:B6,C2:C6)} : 18 + 16 + 6 + {num:14.9} + 28 = {num:82.9} €.',
     apply: [{ set: { C8: { v: '=SUMPRODUCT(B2:B6,C2:C6)', format: 'currency' } } }],
@@ -163,6 +166,14 @@ export const caNord: Exercise = {
   target: 'G2',
   expected: { formula: NORD },
   rules: { requireFunctions: ['SUMPRODUCT'], perturb: [{ set: { G1: 'Sud' } }, { set: { A3: 'Nord' } }] },
+  diagnostics: [
+    {
+      kind: 'ifFormulaEquivalentTo',
+      formula: '=SUMPRODUCT((A2:A9=G1),C2:C9,D2:D9)',
+      message:
+        'Séparés par des virgules, les booléens comptent pour 0. Multiplie la condition avec * : {f:=SUMPRODUCT((A2:A9=G1)*C2:C9*D2:D9)}.',
+    },
+  ],
   hints: [
     'La condition {f:=A2:A9=G1} vaut 1 sur les lignes de la région et 0 ailleurs, une fois multipliée.',
     '{f:=SUMPRODUCT((A2:A9=G1)*C2:C9*D2:D9)}',
@@ -177,11 +188,11 @@ export const booleensSeuls: Exercise = {
   type: 'quiz',
   id: 'booleens-seuls',
   title: 'Compter avec SOMMEPROD',
-  question: 'Trois des huit lignes de A2:A9 valent « Nord ». Que renvoie {f:=SUMPRODUCT((A2:A9="Nord"))} ?',
+  question: 'Quatre des huit lignes de A2:A9 valent « Nord ». Que renvoie {f:=SUMPRODUCT((A2:A9="Nord"))} ?',
   choices: [
     {
       id: 'a',
-      label: '{num:3}',
+      label: '{num:4}',
       feedback: 'Sans calcul, {fn:SUMPRODUCT} ne convertit pas {bool:true} en 1.',
     },
     { id: 'b', label: '{num:0}' },
@@ -213,6 +224,14 @@ export const ventesCiblees: Exercise = {
       target: 'G3',
       expected: { formula: '=SUMPRODUCT((A2:A9=G1)*(B2:B9=G2)*C2:C9*D2:D9)' },
       rules: { requireFunctions: ['SUMPRODUCT'], perturb: [{ set: { G1: 'Est', G2: 'Souris' } }] },
+      diagnostics: [
+        {
+          kind: 'ifFormulaEquivalentTo',
+          formula: '=SUMPRODUCT((A2:A9=G1),(B2:B9=G2),C2:C9,D2:D9)',
+          message:
+            'Séparés par des virgules, les booléens comptent pour 0 : multiplie les conditions avec *.',
+        },
+      ],
       hints: ['Une condition de plus, multipliée : {f:=(B2:B9=G2)}.'],
     },
     {

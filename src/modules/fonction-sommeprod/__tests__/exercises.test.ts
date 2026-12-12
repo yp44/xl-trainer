@@ -27,7 +27,11 @@ describe('fiche SOMMEPROD', () => {
         '=SUMPRODUCT((A2:A9=G1)*C2:C9,D2:D9)',
         '=SUMPRODUCT(--(A2:A9=G1),C2:C9,D2:D9)',
       ],
-      rejects: [{ input: '=SUMPRODUCT((A2:A9="Nord")*C2:C9*D2:D9)' }, { input: '=SUMPRODUCT(C2:C9,D2:D9)' }],
+      rejects: [
+        { input: '=SUMPRODUCT((A2:A9="Nord")*C2:C9*D2:D9)' },
+        { input: '=SUMPRODUCT(C2:C9,D2:D9)' },
+        { input: '=SUMPRODUCT((A2:A9=G1),C2:C9,D2:D9)', message: 'virgules' },
+      ],
     });
   });
   test('QCM', () => {
@@ -48,7 +52,10 @@ describe('fiche SOMMEPROD', () => {
         '=SUMPRODUCT((A2:A9=G1)*(B2:B9=G2)*C2:C9*D2:D9)',
         '=SUMPRODUCT((A2:A9=G1)*(B2:B9=G2),C2:C9,D2:D9)',
       ],
-      rejects: [{ input: '=SUMPRODUCT((A2:A9=G1)*C2:C9*D2:D9)' }],
+      rejects: [
+        { input: '=SUMPRODUCT((A2:A9=G1)*C2:C9*D2:D9)' },
+        { input: '=SUMPRODUCT((A2:A9=G1),(B2:B9=G2),C2:C9,D2:D9)', message: 'virgules' },
+      ],
     });
     testExercise(ventesCiblees, { task: 1, accepts: ['425'], rejects: [{ input: '300' }] });
   });

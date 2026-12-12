@@ -42,11 +42,14 @@ export const anciennete: Exercise = {
   diagnostics: [
     {
       kind: 'ifFormulaEquivalentTo',
-      formula: '=DATEDIF($F$1,B2,"Y")',
-      message: 'La date de début vient en premier : {f:DATEDIF(B2,$F$1,"Y")}.',
+      formula: '=DATEDIF(B2,$F$1,"M")',
+      message: 'L’unité "M" compte tous les mois ; pour des années complètes, l’unité est "Y".',
     },
   ],
-  hints: ['L’unité des années complètes est "Y".', '{f:=DATEDIF(B2,$F$1,"Y")}'],
+  hints: [
+    'La date de début vient en premier, sinon le résultat est {err:NUM}. L’unité des années complètes est "Y".',
+    '{f:=DATEDIF(B2,$F$1,"Y")}',
+  ],
   solution: {
     explanation: `{f:${ANC(2)}} : Léa a 6 ans d’ancienneté ; Sarah, embauchée le 15 mars 2016, en a 10 tout juste.`,
     apply: [{ set: Object.fromEntries(R.map((r) => [`C${r}`, ANC(r)])) }],
@@ -65,6 +68,14 @@ export const moisRestants: Exercise = {
   target: 'C2:C6',
   expected: { formula: YM(2) },
   rules: { requireFunctions: ['DATEDIF'], perturb: [{ set: { F1: d('2026-11-30') } }] },
+  diagnostics: [
+    {
+      kind: 'ifFormulaEquivalentTo',
+      formula: '=DATEDIF(B2,$F$1,"M")',
+      message:
+        'L’unité "M" compte tous les mois depuis l’embauche ; "YM" ne garde que ceux en plus des années complètes.',
+    },
+  ],
   hints: ['L’unité "M" donne tous les mois ; l’unité "YM" seulement ceux en plus des années.'],
   solution: {
     explanation: `{f:${YM(2)}} : Léa a 6 ans et 6 mois d’ancienneté, donc 6.`,

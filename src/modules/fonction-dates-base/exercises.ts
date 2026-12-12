@@ -178,7 +178,8 @@ export const dimancheDefaut: Exercise = {
     {
       id: 'c',
       label: '{num:0}',
-      feedback: 'Le type 3 donnerait 6 ; aucun type par défaut ne donne 0 pour dimanche.',
+      feedback:
+        'Aucun type ne donne 0 pour dimanche : le type 3 commence à 0 le lundi et donne 6 pour dimanche.',
     },
   ],
   correct: ['b'],
@@ -219,6 +220,13 @@ export const echeances: Exercise = {
       target: 'C2:C6',
       expected: { formula: '=DATE(YEAR(B2),MONTH(B2)+2,0)' },
       rules: { requireFunctions: ['DATE', 'YEAR', 'MONTH'], perturb: [{ set: { B3: d('2026-02-28') } }] },
+      diagnostics: [
+        {
+          kind: 'ifFormulaEquivalentTo',
+          formula: '=DATE(YEAR(B2),MONTH(B2)+1,0)',
+          message: 'C’est la fin du mois de la facture. Il faut la fin du mois suivant : un mois de plus.',
+        },
+      ],
       hints: [
         'Le jour 0 d’un mois est le dernier jour du mois précédent.',
         'Le dernier jour du mois suivant, c’est le jour 0 du mois d’après : {f:=DATE(YEAR(B2),MONTH(B2)+2,0)}.',

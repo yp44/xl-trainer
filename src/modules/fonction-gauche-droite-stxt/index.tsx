@@ -14,7 +14,7 @@ export default defineModule({
       demo: {
         rows: 4,
         cols: 4,
-        cells: { A1: 'FAC-2026-0042', B1: '=LEFT(A1,3)', C1: '=MID(A1,5,4)', D1: '=RIGHT(A1,4)' },
+        cells: { A2: 'FAC-2026-0042', B2: '=LEFT(A2,3)', C2: '=MID(A2,5,4)', D2: '=RIGHT(A2,4)' },
       },
     },
     { kind: 'exercise', id: 'code-postal', exercise: codePostal },
@@ -28,7 +28,7 @@ export default defineModule({
       demo: {
         rows: 4,
         cols: 3,
-        cells: { A1: 'FAC-2026-0042', B1: '=MID(A1,5,4)', B2: '=VALUE(MID(A1,5,4))' },
+        cells: { A2: 'FAC-2026-0042', B2: '=MID(A2,5,4)', B3: '=VALUE(MID(A2,5,4))' },
       },
     },
     { kind: 'exercise', id: 'texte-ou-nombre', exercise: texteOuNombre },

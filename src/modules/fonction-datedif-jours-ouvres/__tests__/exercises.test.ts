@@ -8,13 +8,13 @@ describe('fiche DATEDIF, NB.JOURS.OUVRES', () => {
       accepts: ['=DATEDIF(B2,$F$1,"Y")', { input: '=DATEDIF(B2;$F$1;"Y")', language: 'fr' }],
       rejects: [
         { input: '=DATEDIF(B2,F1,"Y")' },
-        { input: '=DATEDIF(B2,$F$1,"M")' },
+        { input: '=DATEDIF(B2,$F$1,"M")', message: 'années complètes' },
         { input: '=INT(($F$1-B2)/365)' },
       ],
     });
     testExercise(moisRestants, {
       accepts: ['=DATEDIF(B2,$F$1,"YM")'],
-      rejects: [{ input: '=DATEDIF(B2,$F$1,"M")' }, { input: '=DATEDIF(B2,$F$1,"Y")' }],
+      rejects: [{ input: '=DATEDIF(B2,$F$1,"M")', message: 'YM' }, { input: '=DATEDIF(B2,$F$1,"Y")' }],
     });
   });
   test('NB.JOURS.OUVRES', () => {

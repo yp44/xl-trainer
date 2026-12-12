@@ -172,10 +172,9 @@ export const codesSites: Exercise = {
       B1: h('Site'),
       C1: h('Numéro'),
       ...Object.fromEntries(R.map((r, i) => [`A${r}`, CODES[i]!])),
-      A8: h('Total'),
     },
     columnWidths: { A: 130 },
-    locked: ['A1:C1', 'A2:A6', 'A8'],
+    locked: ['A1:C1', 'A2:A6'],
   },
   tasks: [
     {
