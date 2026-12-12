@@ -347,3 +347,12 @@ Les fiches **F17, F18, F20, F21 et F22** (`fonction-gauche-droite-stxt`, `foncti
 - AUJOURDHUI : les exercices fixent la date du jour au 15 mars 2026 pour que les résultats soient stables.
 - SOMMEPROD : le piège des booléens non convertis (`SOMMEPROD((A2:A9="Nord"))` = 0) fait l’objet d’un QCM vérifié sur le moteur.
 
+## 13. Fiches fonctions, cinquième lot
+
+Les fiches **F23 à F27** (`fonction-filtre-trier-unique`, `fonction-trouve-cherche-substitue`, `fonction-majuscule-minuscule`, `fonction-decaler-dates`, `fonction-est`). Avec ce lot, toutes les fiches du catalogue sont livrées, sauf F19 (TEXTE). Choix et limites :
+
+- FILTRE, TRIER, UNIQUE : la fiche complète le module I11 sans le répéter (conditions multipliées ou additionnées, `si_vide`, TRIERPAR, `exactement_une_fois`, imbrication). Les données évitent les doublons qui ne diffèrent que par la casse, dont le comportement d’UNIQUE reste à vérifier.
+- SERIE.JOUR.OUVRE.INTL, ESTERR et ESTLOGIQUE ne sont pas disponibles dans le simulateur : la fiche ne les cite pas.
+- NOMPROPRE : le QCM utilise l’apostrophe droite ('), celle que produit le clavier dans une formule.
+- Une cellule au format Texte garde une formule comme texte, comme dans Excel : les résultats de SUBSTITUE ne sont donc pas pré-formatés en Texte.
+

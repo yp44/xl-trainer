@@ -320,7 +320,7 @@ CONCAT accepte des plages (CONCATENATE non) ✅ ; cellules vides ignorées. TEXT
 Supprime les espaces ASCII 32 en début et fin et réduit les espaces internes multiples à un seul ✅ ; l'espace insécable (160) n'est **pas** supprimé ✅.
 
 ### UPPER, LOWER, PROPER
-PROPER met en majuscule la première lettre de chaque suite de lettres (après tout caractère non-lettre, y compris chiffre et apostrophe) et le reste en minuscules ✅ (`"l'arbre"` → `"L'Arbre"` 🔎).
+PROPER met en majuscule la première lettre de chaque suite de lettres (après tout caractère non-lettre, y compris chiffre et apostrophe) et le reste en minuscules ✅ (`"l'arbre"` → `"L'Arbre"` ✅).
 
 ### FIND, SEARCH, SUBSTITUTE, REPLACE
 FIND : sensible à la casse, sans jokers ; SEARCH : insensible, jokers ✅. Non trouvé → `#VALUE!` ✅. `texte_cherché` vide → renvoie `no_départ` ✅. SUBSTITUTE : `no_position` remplace seulement cette occurrence ✅.
