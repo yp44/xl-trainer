@@ -53,12 +53,46 @@ const LOT_2 = [
   'recopie-series',
 ];
 
+// Third batch: the end of the beginner path (D8, D10, D11, D12) and rounding (I6).
+const LOT_3 = ['formats-nombre', 'trier-filtrer', 'messages-erreur', 'projet-debutant', 'arrondir'];
+
 describe('delivered modules', () => {
   test('the five phase 4 modules are present', () => {
     expect(modules.map((m) => m.folder)).toEqual(expect.arrayContaining(PHASE_4));
   });
   test('the five modules of the second batch are present', () => {
     expect(modules.map((m) => m.folder)).toEqual(expect.arrayContaining(LOT_2));
+  });
+  test('the five modules of the third batch are present', () => {
+    expect(modules.map((m) => m.folder)).toEqual(expect.arrayContaining(LOT_3));
+  });
+  test('the beginner path runs from D1 to D12 in order', () => {
+    const order = (id: string) => modules.find((m) => m.manifest.id === id)!.manifest.order;
+    const path = [
+      ...LOT_2,
+      'references-relatives-absolues',
+      'fonctions-de-base',
+      'formats-nombre',
+      'trier-filtrer',
+      'messages-erreur',
+      'projet-debutant',
+    ];
+    expect(path.map(order)).toEqual([...path.map(order)].sort((a, b) => a - b));
+    for (const id of path) expect(modules.find((m) => m.manifest.id === id)!.manifest.path).toBe('debutant');
+  });
+  test('prerequisites of the third batch follow the catalogue', () => {
+    const prereq = (id: string) => modules.find((m) => m.manifest.id === id)!.manifest.prerequisites;
+    expect(prereq('formats-nombre')).toEqual(['saisir-donnees']);
+    expect(prereq('trier-filtrer')).toEqual(['selectionner-naviguer']);
+    expect(prereq('messages-erreur')).toEqual(['fonctions-de-base']);
+    expect(prereq('projet-debutant')).toEqual([
+      'references-relatives-absolues',
+      'fonctions-de-base',
+      'formats-nombre',
+      'trier-filtrer',
+    ]);
+    expect(prereq('arrondir')).toEqual(['formats-nombre']);
+    expect(prereq('fonctions-logiques')).toEqual(['fonctions-de-base', 'messages-erreur']);
   });
   test('the beginner path starts with D1 to D7 in order', () => {
     const order = (id: string) => modules.find((m) => m.manifest.id === id)!.manifest.order;
