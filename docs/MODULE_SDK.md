@@ -85,6 +85,7 @@ export interface SheetSpec {
   formats?: Record<string, NumberFormatSpec>; // format des cellules vides à remplir : { 'C6:C10': 'percent' }
   today?: string; // date ISO figée pour AUJOURDHUI()
   conditional?: ConditionalSpec[]; // règles de mise en forme conditionnelle de la feuille principale, la plus prioritaire d'abord
+  validation?: ValidationSpec[]; // validations de la feuille principale (démonstrations ; pas avec une vérification validation)
 }
 
 export type CellSpec =
@@ -157,13 +158,25 @@ type SolutionAction =
   | { moveSheet: string; index: number } // position finale parmi les onglets
   | { defineName: string; refersTo: string } // ex. { defineName: 'TauxTVA', refersTo: 'Prix!$B$1' } (features: { names: true })
   | { conditional: ConditionalSpec } // ajoute une règle sur range, cellule active en haut à gauche (features: { conditional: true })
-  | { moveRule: number; delta: -1 | 1 }; // monte (-1) ou descend (+1) une règle de la feuille principale
+  | { moveRule: number; delta: -1 | 1 } // monte (-1) ou descend (+1) une règle de la feuille principale
+  | { validation: ValidationSpec }; // validation sur range, cellule active en haut à gauche (features: { validation: true })
 
 interface ConditionalSpec {
   range: string; // 'B2:B9'
   kind: 'greaterThan' | 'lessThan' | 'between' | 'equal' | 'textContains' | 'formula';
   values: string[]; // canoniques, écrites pour la cellule en haut à gauche : ['10'], ['=$B$1'], ['=$C2="En retard"']
   style: 'rougeClair' | 'jaune' | 'vert' | 'remplissageRouge' | 'texteRouge';
+}
+
+interface ValidationSpec {
+  range: string; // 'B2:B9'
+  kind: 'whole' | 'decimal' | 'date' | 'list';
+  operator?: 'between' | 'notBetween' | 'equal' | 'notEqual' | 'greaterThan' | 'lessThan' | 'greaterOrEqual' | 'lessOrEqual';
+  values?: string[]; // bornes canoniques : ['0', '20'], ['=DATE(2026,9,1)', '=$B$1']
+  source?: string; // listes : 'Oui,Non' (séparateur anglais) ou '=$G$2:$G$5'
+  dropdown?: boolean; // défaut true
+  input?: { title: string; text: string }; // message de saisie
+  error?: { title: string; text: string }; // alerte d'erreur (style Arrêt)
 }
 ```
 
@@ -227,6 +240,9 @@ type SheetCheck =
   // les cellules de range ont l'aspect que leur donnerait like (une règle, ou plusieurs par priorité), maintenant et après chaque perturbation ;
   // sans style dans like, seul « mis en évidence ou non » est comparé
   | { kind: 'conditionalFormat'; range: string; like: ConditionalLike | ConditionalLike[]; perturb?: Perturbation[] }
+  // les cellules de range acceptent et refusent les mêmes saisies que like (valeurs autour des bornes, éléments des listes),
+  // maintenant et après chaque perturbation ; aucune validation hors de range ; messages exigés en option
+  | { kind: 'validation'; range: string; like: Omit<ValidationSpec, 'range'>; perturb?: Perturbation[]; requireInputMessage?: boolean; requireErrorMessage?: boolean }
   | { kind: 'usedAction'; action: 'fillHandle' | 'f4' | 'copyPaste' | 'autosum' | 'sort' | 'filter' | 'format' | 'insertDelete' | 'hide' | 'columnWidth' | 'sheet' | 'name' | 'conditional' } // via l'historique
   | { kind: 'custom'; id: string; check: (s: SheetSnapshot, h: History) => CheckResult };
 ```
@@ -321,6 +337,7 @@ interface FeatureFlags {
   sheets?: boolean; // défaut false (onglets : ajouter, renommer, déplacer)
   names?: boolean; // défaut false (créer et supprimer des noms : zone Nom, gestionnaire de noms)
   conditional?: boolean; // défaut false (mise en forme conditionnelle : règles, gestionnaire)
+  validation?: boolean; // défaut false (validation des données : boîte de dialogue, Effacer tout)
   autosum?: boolean; // défaut true
   autocomplete?: boolean; // défaut true (saisie semi-automatique des noms de fonctions)
 }

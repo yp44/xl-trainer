@@ -4,6 +4,17 @@
  * feature flags and the action log used by exercises. Pure TypeScript: the React components
  * only translate DOM events into calls to this store.
  */
+import { formatValue } from '../engine/numberFormat';
+import {
+  accepts,
+  buildValidation,
+  DV_DEFAULT_ERROR,
+  listItems,
+  ruleFields,
+  type DvInput,
+  type DvMessage,
+  type DvRule,
+} from './validation';
 import {
   buildRule,
   cellStyle,
@@ -62,7 +73,8 @@ export type ActionName =
   | 'hide'
   | 'columnWidth'
   | 'name'
-  | 'conditional';
+  | 'conditional'
+  | 'validation';
 
 export type StoreEvent =
   { type: 'selection'; range: string; active: string } | { type: 'action'; action: ActionName };
@@ -118,6 +130,11 @@ interface Clipboard {
 }
 
 /** Hidden rows and columns and column widths of a sheet (view state, undoable as in Excel). */
+export interface ValidationEntry {
+  area: Area;
+  rule: DvRule | null;
+}
+
 export interface SheetLayout {
   hiddenRows: number[];
   hiddenCols: number[];
@@ -125,6 +142,8 @@ export interface SheetLayout {
   widths: [number, number][];
   /** Conditional formatting rules, highest priority first. */
   rules?: CfRule[];
+  /** Data validation: the last entry that contains a cell gives its rule (null: none). */
+  validation?: ValidationEntry[];
 }
 
 interface Snapshot {
@@ -193,6 +212,12 @@ const MSG = {
     'Cette action n’est pas disponible sur des cellules qui ont une mise en forme conditionnelle : Excel déplacerait aussi leurs règles, ce que le simulateur ne fait pas encore.',
   structConditional:
     'Supprime d’abord les règles de mise en forme conditionnelle de la feuille : le simulateur ne sait pas encore les déplacer avec les lignes et les colonnes.',
+  validation:
+    'Cette action n’est pas disponible sur des cellules qui ont une validation des données : Excel remplacerait ou déplacerait leur validation, ce que le simulateur ne fait pas encore.',
+  structValidation:
+    'Efface d’abord la validation des données de la feuille : le simulateur ne sait pas encore la déplacer avec les lignes et les colonnes.',
+  cutValidation:
+    'Couper et coller n’est pas disponible sur une feuille qui a une validation des données : Excel déplacerait la validation avec les cellules. Utilise Copier.',
   cutConditional:
     'Couper et coller n’est pas disponible sur une feuille qui a des règles de mise en forme conditionnelle : Excel mettrait à jour les références des règles, ce que le simulateur ne fait pas encore. Utilise Copier.',
   decorated:
@@ -871,6 +896,16 @@ export class WorkbookStore {
       }
       return ok;
     });
+    if (result.ok) {
+      // Like Excel's Stop alert, an entry that breaks the cell's validation is refused
+      const issue = this.validationIssue(editArea);
+      if (issue) {
+        const entry = this.undoStack.pop()!;
+        this.restore(entry.before, true);
+        for (const l of this.contentListeners) l();
+        return fail(issue);
+      }
+    }
     if (result.ok) this.clipboard = null;
     if (result.ok && !opts.all && wasEmpty) {
       const note = this.autoExtendNote(active);
@@ -958,8 +993,10 @@ export class WorkbookStore {
     if (mode === 'cut' && this.isLocked(area)) return fail(MSG.locked);
     if (this.hasDecoration(area)) return fail(MSG.decorated);
     if (this.hasConditional(area)) return fail(MSG.conditional);
+    if (this.hasValidation(area)) return fail(MSG.validation);
     // Excel adjusts the rules that read cells being moved; the simulator does not yet
     if (mode === 'cut' && this.conditionalRules().length) return fail(MSG.cutConditional);
+    if (mode === 'cut' && this.validationEntries().length) return fail(MSG.cutValidation);
     const rows: number[] = [];
     for (let r = area.top; r <= area.bottom; r++) if (!this.isRowHidden(r)) rows.push(r);
     this.clipboard = { mode, sheet: this.sheet, area, rows };
@@ -992,6 +1029,7 @@ export class WorkbookStore {
     const c = this.clipboard;
     if (!c) return fail(MSG.noClipboard);
     if (c.mode === 'cut' && this.conditionalRules().length) return fail(MSG.cutConditional);
+    if (c.mode === 'cut' && this.validationEntries().length) return fail(MSG.cutValidation);
     const h = c.rows.length;
     const w = c.area.right - c.area.left + 1;
     const d = this.area();
@@ -1010,6 +1048,7 @@ export class WorkbookStore {
     if (this.isLocked(target)) return fail(MSG.locked);
     if (this.hasDecoration(target)) return fail(MSG.decorated);
     if (this.hasConditional(target)) return fail(MSG.conditional);
+    if (this.hasValidation(target)) return fail(MSG.validation);
 
     if (c.mode === 'cut') {
       if (c.sheet !== this.sheet) return fail(MSG.cutSheet);
@@ -1059,6 +1098,7 @@ export class WorkbookStore {
     if (this.hiddenIssue(target)) return fail(this.hiddenIssue(target)!);
     if (this.isLocked(target)) return fail(MSG.locked);
     if (this.hasDecoration(target)) return fail(MSG.decorated);
+    if (this.hasValidation(target)) return fail(MSG.validation);
     return this.mutate('copyPaste', () => {
       for (let i = 0; i < grid.length; i++) {
         for (let j = 0; j < grid[i]!.length; j++) {
@@ -1120,6 +1160,7 @@ export class WorkbookStore {
     if (this.isLocked(target)) return fail(MSG.locked);
     if (this.hasDecoration(target)) return fail(MSG.decorated);
     if (this.hasConditional(target)) return fail(MSG.conditional);
+    if (this.hasValidation(target)) return fail(MSG.validation);
 
     const vertical = dir === 'down' || dir === 'up';
     const backward = dir === 'up' || dir === 'left';
@@ -1202,6 +1243,7 @@ export class WorkbookStore {
     if (this.isLocked(s)) return fail(MSG.locked);
     if (this.hasDecoration(s)) return fail(MSG.decorated);
     if (this.hasConditional(s)) return fail(MSG.conditional);
+    if (this.hasValidation(s)) return fail(MSG.validation);
     const down = dir === 'down';
     const single = down ? s.top === s.bottom : s.left === s.right;
     const srcIndex = down ? (single ? s.top - 1 : s.top) : single ? s.left - 1 : s.left;
@@ -1321,6 +1363,7 @@ export class WorkbookStore {
     if (this.isLocked({ ...area, top })) return fail(MSG.locked);
     if (this.hasDecoration({ ...area, top })) return fail(MSG.decorated);
     if (this.hasConditional({ ...area, top })) return fail(MSG.conditional);
+    if (this.hasValidation({ ...area, top })) return fail(MSG.validation);
     for (const p of this.cellsOf({ ...area, top }, false)) {
       const d = this.wb.getCellAt(this.sheet, p.row, p.col);
       if (d?.input.kind === 'formula' || this.wb.spillGhostAnchor(this.sheet, p.row, p.col))
@@ -1625,6 +1668,108 @@ export class WorkbookStore {
   }
 
   // -------------------------------------------------------------------------------------------
+  // Data validation (docs/FONCTIONS.md §7.11)
+
+  validationEntries(sheet: string = this.sheet): ValidationEntry[] {
+    return this.layout(sheet).validation ?? [];
+  }
+
+  /** Rule of a cell, or undefined. */
+  validationAt(pos: Pos, sheet: string = this.sheet): DvRule | undefined {
+    const entries = this.validationEntries(sheet);
+    for (let i = entries.length - 1; i >= 0; i--) {
+      const a = entries[i]!.area;
+      if (pos.row >= a.top && pos.row <= a.bottom && pos.col >= a.left && pos.col <= a.right)
+        return entries[i]!.rule ?? undefined;
+    }
+    return undefined;
+  }
+
+  hasValidation(area: Area): boolean {
+    if (!this.validationEntries().length) return false;
+    return this.cellsOf(area).some((p) => this.validationAt(p) !== undefined);
+  }
+
+  private setValidationEntry(area: Area, rule: DvRule | null): void {
+    const inside = (a: Area) =>
+      a.top >= area.top && a.bottom <= area.bottom && a.left >= area.left && a.right <= area.right;
+    const next = [...this.validationEntries().filter((e) => !inside(e.area)), { area, rule }];
+    // An entry that only says "none" is kept only while an earlier entry is left for it to hide
+    const useful = next.filter(
+      (e, i) => e.rule !== null || next.slice(0, i).some((x) => cfIntersects(x.area, e.area)),
+    );
+    this.layouts.set(this.sheet, { ...this.layout(), validation: useful });
+  }
+
+  /**
+   * Data validation on the selection (Données > Validation des données). Values are typed in the
+   * student's conventions, or canonical with `canonical` (module solutions).
+   */
+  setValidation(input: DvInput, opts: { canonical?: boolean } = {}): StoreResult {
+    if (!this.features.validation) return fail(DISABLED_MESSAGE);
+    const lang = opts.canonical ? 'en' : this.language;
+    const r = buildValidation(input, this.selection.active, lang, this.wb.today);
+    if (!r.ok) return fail(r.message);
+    const area = this.area();
+    return this.mutate('validation', () => {
+      this.setValidationEntry(area, r.rule);
+      return ok;
+    });
+  }
+
+  /** « Effacer tout » in the dialog: the selection has no validation any more. */
+  clearValidation(): StoreResult {
+    if (!this.features.validation) return fail(DISABLED_MESSAGE);
+    const area = this.area();
+    return this.mutate('validation', () => {
+      this.setValidationEntry(area, null);
+      return ok;
+    });
+  }
+
+  /** The dialog's fields for the active cell's rule. */
+  validationFields(): (DvInput & { values: string[]; source: string }) | undefined {
+    const rule = this.validationAt(this.selection.active);
+    if (!rule) return undefined;
+    return {
+      kind: rule.kind,
+      operator: rule.operator,
+      dropdown: rule.dropdown,
+      ...ruleFields(rule, this.language),
+      ...(rule.input ? { input: rule.input } : {}),
+      ...(rule.error ? { error: rule.error } : {}),
+    };
+  }
+
+  /** Message shown when the cell is selected (« Message de saisie »). */
+  inputMessage(pos: Pos = this.selection.active): DvMessage | undefined {
+    return this.validationAt(pos)?.input;
+  }
+
+  /** Items of the in-cell dropdown of a list rule, as displayed. */
+  listChoices(pos: Pos = this.selection.active): string[] | undefined {
+    const rule = this.validationAt(pos);
+    if (!rule || rule.kind !== 'list' || !rule.dropdown) return undefined;
+    return listItems(this.wb, this.sheet, rule, pos).map((v) =>
+      typeof v === 'string' ? v : formatValue(v, 'general', this.language),
+    );
+  }
+
+  /** Why the values now in `area` break their validation, or null (checked after an entry). */
+  private validationIssue(area: Area): string | null {
+    if (!this.validationEntries().length) return null;
+    for (const p of this.cellsOf(area)) {
+      const rule = this.validationAt(p);
+      if (!rule) continue;
+      if (accepts(this.wb, this.sheet, rule, p, this.valueAt(p), this.language)) continue;
+      const text = rule.error?.text.trim() || DV_DEFAULT_ERROR;
+      const title = rule.error?.title.trim();
+      return title ? `${title} : ${text}` : text;
+    }
+    return null;
+  }
+
+  // -------------------------------------------------------------------------------------------
   // Rows and columns: insert, delete, hide, width
 
   private layout(sheet: string = this.sheet): SheetLayout {
@@ -1708,6 +1853,7 @@ export class WorkbookStore {
     if (!this.features.insertDelete || !this.features.edit) return fail(DISABLED_MESSAGE);
     if (this.filters.has(this.sheet)) return fail(MSG.structFilter);
     if (this.conditionalRules().length) return fail(MSG.structConditional);
+    if (this.validationEntries().length) return fail(MSG.structValidation);
     const a = this.area();
     const row = axis === 'row';
     const op: StructureOp = {

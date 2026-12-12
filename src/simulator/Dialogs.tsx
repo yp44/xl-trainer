@@ -11,6 +11,7 @@ import {
 import { colToLetters, type Area } from '../engine/address';
 import { BLANK_LABEL } from '../workbook/store';
 import { CF_KINDS, CF_STYLE_IDS, CF_STYLES, type CfKind, type CfStyleId } from '../workbook/conditional';
+import { DV_KINDS, DV_OPERATORS, type DvInput, type DvKind, type DvOperator } from '../workbook/validation';
 
 export function Dialog(props: {
   label: string;
@@ -661,5 +662,200 @@ export function ConditionalRulesDialog(props: {
         </button>
       </div>
     </Dialog>
+  );
+}
+
+/** Données > Validation des données : Options, Message de saisie, Alerte d'erreur (style Arrêt). */
+export function ValidationDialog(props: {
+  range: string;
+  initial: (DvInput & { values: string[]; source: string }) | undefined;
+  onApply: (input: DvInput) => string | null;
+  onClear: () => void;
+  onClose: () => void;
+}) {
+  const init = props.initial;
+  const [kind, setKind] = useState<DvKind | 'any'>(init?.kind ?? 'any');
+  const [operator, setOperator] = useState<DvOperator>(init?.operator ?? 'between');
+  const [v1, setV1] = useState(init?.values[0] ?? '');
+  const [v2, setV2] = useState(init?.values[1] ?? '');
+  const [source, setSource] = useState(init?.source ?? '');
+  const [dropdown, setDropdown] = useState(init?.dropdown ?? true);
+  const [inTitle, setInTitle] = useState(init?.input?.title ?? '');
+  const [inText, setInText] = useState(init?.input?.text ?? '');
+  const [errTitle, setErrTitle] = useState(init?.error?.title ?? '');
+  const [errText, setErrText] = useState(init?.error?.text ?? '');
+  const [error, setError] = useState('');
+  const uid = useId();
+  const errorId = `${uid}-error`;
+  const two = DV_OPERATORS.find((o) => o.op === operator)!.operands === 2;
+  const invalid = error ? { 'aria-invalid': true, 'aria-describedby': errorId } : {};
+  const label = (t: string) =>
+    kind === 'date'
+      ? t.replace('Minimum', 'Date de début').replace('Maximum', 'Date de fin').replace('Valeur', 'Date')
+      : t;
+  return (
+    <Dialog label={`Validation des données (${props.range})`} onClose={props.onClose}>
+      <form
+        className="xl-dv-form"
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (kind === 'any') {
+            props.onClear();
+            return;
+          }
+          const err = props.onApply({
+            kind,
+            operator,
+            values: two ? [v1, v2] : [v1],
+            source,
+            dropdown,
+            input: { title: inTitle, text: inText },
+            error: { title: errTitle, text: errText },
+          });
+          setError(err ?? '');
+        }}
+      >
+        <fieldset>
+          <legend>Options</legend>
+          <label>
+            Autoriser{' '}
+            <select value={kind} onChange={(e) => setKind(e.target.value as DvKind | 'any')}>
+              <option value="any">Tout</option>
+              {DV_KINDS.map((k) => (
+                <option key={k.kind} value={k.kind}>
+                  {k.label}
+                </option>
+              ))}
+            </select>
+          </label>
+          {kind === 'list' && (
+            <>
+              <label>
+                Source <input value={source} onChange={(e) => setSource(e.target.value)} {...invalid} />
+              </label>
+              <label>
+                <input type="checkbox" checked={dropdown} onChange={(e) => setDropdown(e.target.checked)} />{' '}
+                Liste déroulante dans la cellule
+              </label>
+            </>
+          )}
+          {kind !== 'list' && kind !== 'any' && (
+            <>
+              <label>
+                Données{' '}
+                <select value={operator} onChange={(e) => setOperator(e.target.value as DvOperator)}>
+                  {DV_OPERATORS.map((o) => (
+                    <option key={o.op} value={o.op}>
+                      {o.label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label>
+                {label(two ? 'Minimum' : 'Valeur')}{' '}
+                <input value={v1} onChange={(e) => setV1(e.target.value)} {...invalid} />
+              </label>
+              {two && (
+                <label>
+                  {label('Maximum')} <input value={v2} onChange={(e) => setV2(e.target.value)} {...invalid} />
+                </label>
+              )}
+            </>
+          )}
+        </fieldset>
+        {kind !== 'any' && (
+          <>
+            <fieldset>
+              <legend>Message de saisie (quand la cellule est sélectionnée)</legend>
+              <label>
+                Titre <input value={inTitle} onChange={(e) => setInTitle(e.target.value)} />
+              </label>
+              <label>
+                Message de saisie <textarea value={inText} onChange={(e) => setInText(e.target.value)} />
+              </label>
+            </fieldset>
+            <fieldset>
+              <legend>Alerte d’erreur (style : Arrêt)</legend>
+              <label>
+                Titre de l’alerte <input value={errTitle} onChange={(e) => setErrTitle(e.target.value)} />
+              </label>
+              <label>
+                Message d’erreur <textarea value={errText} onChange={(e) => setErrText(e.target.value)} />
+              </label>
+            </fieldset>
+          </>
+        )}
+        {error && (
+          <p id={errorId} role="alert" className="xl-dialog-error">
+            {error}
+          </p>
+        )}
+        <div className="xl-dialog-actions">
+          <button type="button" onClick={props.onClear}>
+            Effacer tout
+          </button>
+          <button type="submit">OK</button>
+          <button type="button" onClick={props.onClose}>
+            Annuler
+          </button>
+        </div>
+      </form>
+    </Dialog>
+  );
+}
+
+/** In-cell dropdown of a list validation: arrows move, Enter or a click enters, Escape closes. */
+export function ListDropdown(props: {
+  cell: string;
+  items: string[];
+  onPick: (item: string) => void;
+  onClose: () => void;
+}) {
+  const ref = useRef<HTMLUListElement>(null);
+  const [index, setIndex] = useState(0);
+  const uid = useId();
+  useEffect(() => {
+    ref.current?.focus();
+  }, []);
+  return (
+    <ul
+      ref={ref}
+      role="listbox"
+      tabIndex={-1}
+      aria-label={`Liste de validation de ${props.cell}`}
+      aria-activedescendant={`${uid}-${index}`}
+      className="xl-dv-list"
+      onKeyDown={(e) => {
+        if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+          e.preventDefault();
+          const d = e.key === 'ArrowDown' ? 1 : -1;
+          setIndex((i) => Math.max(0, Math.min(props.items.length - 1, i + d)));
+        } else if (e.key === 'Enter') {
+          e.preventDefault();
+          const item = props.items[index];
+          if (item !== undefined) props.onPick(item);
+        } else if (e.key === 'Escape' || e.key === 'Tab') {
+          e.preventDefault();
+          e.stopPropagation();
+          props.onClose();
+        }
+      }}
+      onBlur={props.onClose}
+    >
+      {props.items.map((item, i) => (
+        <li
+          key={i}
+          id={`${uid}-${i}`}
+          role="option"
+          aria-selected={i === index}
+          onMouseDown={(e) => {
+            e.preventDefault();
+            props.onPick(item);
+          }}
+        >
+          {item}
+        </li>
+      ))}
+    </ul>
   );
 }

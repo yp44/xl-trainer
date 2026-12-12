@@ -38,7 +38,7 @@ Les parcours Débutant et Intermédiaire **enseignent des compétences** dans un
 | Noms définis | ✅ | I7 | Livré : portée Classeur seulement |
 | Fonction TEXTE (codes de format, différents en FR et EN) | 🔴 | I3, F19 | Sous-ensemble documenté de codes ; le reste refusé explicitement |
 | Mise en forme conditionnelle | ✅ | I8 | Livré : règles de surbrillance et formule ; pas de barres de données ni d'icônes |
-| Validation des données (listes déroulantes) | 🟡 | I9 | Listes et nombres entiers/décimaux uniquement |
+| Validation des données (listes déroulantes) | ✅ | I9 | Livré : listes, nombres entiers et décimaux, dates ; style Arrêt seul |
 | Tableaux structurés et références structurées (`Tableau1[Montant]`) | 🔴 | I10 | Parser et recalcul spécifiques ; phase ultérieure |
 | Graphiques | 🔴 | I13 | Phase ultérieure, voir analyse §4 |
 | Tableaux croisés dynamiques | 🔴 | I14 | Phase ultérieure, voir analyse §4 |
@@ -388,3 +388,13 @@ Le module **I8** (`mise-en-forme-conditionnelle`) suit I7 dans le parcours inter
 - La vérification compare l'effet des règles de l'élève à celui de la règle attendue, sur les données de l'exercice puis sur des données modifiées choisies autour des seuils : toute règle équivalente est acceptée, une règle juste seulement sur les données de départ est refusée. Une règle qui colore des cellules hors de la plage demandée est refusée aussi.
 - Couper-coller est refusé sur une feuille qui a des règles (Excel mettrait à jour leurs références).
 - Exercices : notes sous la moyenne en rouge, QCM sur la cellule vide, « Texte qui contient », ligne entière avec `=$C2="En retard"`, QCM sur la référence dans la règle, remise en ordre de deux règles.
+
+## 17. Validation des données (I9)
+
+Le module **I9** (`validation-donnees`) suit I8 dans le parcours intermédiaire (ordre 9, prérequis D7). Choix et limites (détail dans FONCTIONS.md §7.11) :
+
+- Bouton « Validation des données… » : Autoriser (Tout, Nombre entier, Décimal, Liste, Date), condition, bornes ou source, liste déroulante dans la cellule, message de saisie, alerte d'erreur (style Arrêt seul), Effacer tout.
+- La liste déroulante s'ouvre par la flèche de la cellule ou Alt+Bas ; le message de saisie s'affiche sous la cellule active et est lu par les lecteurs d'écran.
+- La vérification compare les saisies acceptées et refusées par la règle de l'élève et par la règle attendue, sur des valeurs choisies autour des bornes et dans les listes, puis après les perturbations : toute règle équivalente est acceptée. Une source tapée à la main au lieu d'une plage est refusée grâce à une perturbation de la plage.
+- Comme pour I8, copier, coller, recopier, trier, couper-coller et insérer ou supprimer des lignes et colonnes sont refusés autour des cellules validées.
+- Exercices : liste Oui/Non, liste lue dans une plage avec `$`, notes décimales de 0 à 20 avec message d'erreur, QCM sur une valeur déjà saisie, date de rendu avec message de saisie, QCM sur le copier-coller qui remplace la validation.

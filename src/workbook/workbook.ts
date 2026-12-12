@@ -542,6 +542,11 @@ export class Workbook {
     return this.sheetMap(sheet).get(key(row, col));
   }
 
+  /** getValue by position. */
+  getCellValueAt(sheet: string, row: number, col: number): Scalar {
+    return this.valueAt(this.findSheet(sheet) ?? sheet, row, col);
+  }
+
   /** Stored or calculated value; spilled values included. EMPTY for an empty cell. */
   getValue(sheet: string, a: string): Scalar {
     const { row, col } = this.addr(a);

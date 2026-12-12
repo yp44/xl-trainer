@@ -446,6 +446,17 @@ Chaque règle est une formule de condition écrite pour la cellule active de la 
 - Excel déplace ou copie les règles avec les cellules ; le simulateur ne le fait pas encore. Copier depuis, coller dans, recopier ou trier une plage qui a des règles est donc refusé, comme insérer ou supprimer des lignes et colonnes ou couper-coller sur une feuille qui en a (Excel mettrait à jour les références des règles ; message explicite). Saisir et effacer des valeurs garde les règles, comme Excel ✅.
 - « Entre » avec une première valeur plus grande que la seconde est refusé quand ce sont deux nombres (n° 60).
 
+### 7.11 Validation des données
+Autoriser : Nombre entier, Décimal, Date et Liste ; Tout retire la règle ✅. Comme dans la boîte de dialogue d'Excel, les bornes sont écrites pour la cellule active de la sélection : un nombre ou une date tapés dans les conventions de l'élève, ou une formule commençant par `=` (références relatives décalées sur chaque cellule) ✅. Conditions : comprise entre et non comprise entre (bornes comprises), égale à, différente de, supérieure à, inférieure à, supérieure ou égale à, inférieure ou égale à ✅.
+- Seule une nouvelle saisie est contrôlée : les valeurs déjà présentes ne le sont pas quand on ajoute la règle ✅. Une cellule vidée est toujours acceptée (« Ignorer si vide » toujours coché ; décocher n'est pas proposé).
+- Une saisie refusée n'est pas enregistrée et ne laisse rien dans l'historique d'annulation ; le message est celui de l'onglet « Alerte d'erreur » ou, à défaut, le message par défaut d'Excel ✅. Seul le style Arrêt est proposé (Avertissement et Informations : non proposés).
+- Nombre entier refuse les décimaux ; Décimal et Date acceptent tout nombre dans les bornes ; le texte et VRAI/FAUX sont refusés ✅. Une formule saisie est contrôlée par son résultat ✅.
+- Liste : source tapée (valeurs séparées par `;` en français, `,` en anglais, espaces autour retirés) ou plage commençant par `=` ✅. Une saisie est acceptée si elle est égale à un élément sans tenir compte des majuscules (n° 61) ; un nombre tapé est accepté s'il est égal à un élément numérique (n° 62). La liste déroulante (flèche à droite de la cellule, Alt+Bas) propose les éléments tels qu'affichés ✅.
+- Message de saisie : titre et texte affichés quand la cellule est sélectionnée ✅.
+- Ctrl+Entrée sur une sélection contrôle chaque cellule ; une seule cellule refusée annule toute la saisie (n° 63).
+- Le collage ordinaire d'Excel colle aussi la validation de la source ✅ (dit dans le module). Le simulateur ne déplace pas encore les règles : copier depuis, coller dans, recopier ou trier une plage qui a une validation est refusé, comme couper-coller, insérer ou supprimer des lignes et colonnes sur une feuille qui en a (message explicite).
+- Non proposés : Longueur du texte, Heure, Personnalisé, « Appliquer ces modifications aux cellules de paramètres identiques », « Entourer les données non valides », nom de feuille dans une règle (refusé avec un message). Un minimum supérieur au maximum est refusé.
+
 ## 8. Cas incertains à vérifier manuellement
 
 Je n'ai pas pu confirmer ces comportements dans une source Microsoft. Le moteur implémentera le comportement indiqué « supposé », avec un test marqué `@unverified`, jusqu'à confirmation. Chaque cas indique sa formule de test, prête à être tapée dans Excel.
@@ -516,6 +527,9 @@ Je n'ai pas pu confirmer ces comportements dans une source Microsoft. Le moteur 
 58. Mise en forme conditionnelle « Supérieur à 10 » sur une cellule qui contient du texte : colorée (comparaison des formules, texte > nombre). Test : `abc` en A1, règle « Supérieur à 10 » sur A1.
 59. Règle dont une référence relative sort de la feuille quand elle est décalée (règle `=$C2="x"` écrite pour A4 sur A2:C4) : Excel revient par l'autre bout de la feuille (C1048575…) ; le simulateur donne `#REF!` et la règle ne s'applique pas. Résultat identique sauf si la condition est vraie pour une cellule vide.
 60. « Entre 12 et 10 » : refusé par le simulateur ; Excel l'accepte peut-être en prenant le min et le max.
+61. Validation par liste : `oui` accepté quand la liste contient `Oui` (comparaison sans tenir compte des majuscules, supposée d'après les observations courantes). Test : liste `Oui;Non` sur A1, taper `oui`.
+62. Validation par liste avec des éléments numériques : la source `1;2;3` accepte le nombre 2 tapé ; un élément `2` en texte dans une plage source accepte aussi le nombre 2 (supposé). Test : liste `1;2;3` puis `=$E$1:$E$3` avec `'2` en E2.
+63. Ctrl+Entrée sur une plage validée avec une valeur refusée : Excel affiche l'alerte et ne saisit rien (supposé). Test : validation 0–20 sur A1:A3, sélectionner A1:A3, taper 25, Ctrl+Entrée.
 
 ### 8.6 Ajouts de la phase 3 (coquille)
 

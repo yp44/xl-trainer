@@ -22,6 +22,11 @@ export function applySolution(store: WorkbookStore, actions: SolutionAction[] | 
       expectOk(store.goTo(a.conditional.range), `select ${a.conditional.range}`);
       const { kind, values, style } = a.conditional;
       expectOk(store.addConditionalRule({ kind, values, style }, { canonical: true }), 'conditional');
+    } else if ('validation' in a) {
+      if (store.sheet !== store.mainSheet) store.setSheet(store.mainSheet);
+      const { range, ...input } = a.validation;
+      expectOk(store.goTo(range), `select ${range}`);
+      expectOk(store.setValidation(input, { canonical: true }), 'validation');
     } else if ('moveRule' in a) {
       if (store.sheet !== store.mainSheet) store.setSheet(store.mainSheet);
       expectOk(store.moveConditionalRule(a.moveRule, a.delta), 'moveRule');

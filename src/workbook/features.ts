@@ -17,6 +17,8 @@ export interface FeatureFlags {
   names?: boolean;
   /** Conditional formatting: highlight rules and the rules manager. */
   conditional?: boolean;
+  /** Data validation: dialog, in-cell dropdowns, input messages. */
+  validation?: boolean;
   autosum?: boolean;
   /** Function name autocomplete while typing a formula. */
   autocomplete?: boolean;
@@ -36,6 +38,7 @@ export const DEFAULT_FEATURES: ResolvedFeatures = {
   sheets: false,
   names: false,
   conditional: false,
+  validation: false,
   autosum: true,
   autocomplete: true,
 };
