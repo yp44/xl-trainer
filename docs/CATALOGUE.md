@@ -302,3 +302,17 @@ Limites, signalées dans les modules :
 - `#N/A` est présenté dans D11 mais pratiqué dans I5, qui introduit les fonctions de recherche.
 
 I1 a désormais D7 et D11 pour prérequis, comme prévu au §3.
+
+## 8. Quatrième lot
+
+Les modules **I3, I4, I11 et I12** (`travailler-texte`, `dates-heures`, `tableaux-dynamiques`, `projet-final`) sont livrés ensuite. Le parcours intermédiaire est complet, sauf I7 à I10 (feuilles et noms, mise en forme conditionnelle, validation des données, tableaux structurés), qui demandent de nouvelles fonctions du simulateur.
+
+Limites, signalées dans les modules :
+
+- I3 n'enseigne pas TEXTE : la fonction n'est que partiellement simulée (fiche F19 plus tard) ;
+- Excel change parfois le format d'une cellule Standard quand une formule utilise une date (`=A1+30` s'affiche en date). Le simulateur ne reproduit pas cette règle : les cellules résultat des exercices de I4 ont un format fixé (nombre entier, date), qu'Excel ne modifie pas ;
+- le format `[h]:mm` (durées de plus de 24 heures) n'est pas disponible : I4 le mentionne sans exercice.
+
+Le validateur compare maintenant un résultat qui déborde sur toute sa plage, pas seulement sur sa cellule d'ancrage.
+- une seule formule qui déborde sur toute la cible (`=GAUCHE(A2:A6;5)` en B2 pour B2:B6) est juste dans Excel 365 mais refusée par le validateur des exercices de recopie (« B3 est vide ») : à prendre en charge plus tard ;
+- TEXTE.APRES et TEXTE.AVANT (Excel 365) ne sont pas encore dans le moteur : I3 enseigne TROUVE avec GAUCHE, DROITE et STXT.
