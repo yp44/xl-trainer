@@ -188,6 +188,12 @@ describe('delivered modules', () => {
     expect(d9.manifest.order).toBe(9);
     expect(d9.manifest.prerequisites).toEqual(['references-relatives-absolues']);
   });
+  test('I7 follows D6 and D9 on the intermediate path, with sheets and names', () => {
+    const i7 = modules.find((x) => x.manifest.id === 'feuilles-et-noms')!;
+    expect(i7.manifest.path).toBe('intermediaire');
+    expect(i7.manifest.order).toBe(7);
+    expect(i7.manifest.prerequisites).toEqual(['references-relatives-absolues', 'lignes-colonnes-feuilles']);
+  });
   test('the intermediate path is in catalogue order', () => {
     const order = (id: string) => modules.find((m) => m.manifest.id === id)!.manifest.order;
     const path = [
@@ -197,6 +203,7 @@ describe('delivered modules', () => {
       'dates-heures',
       'fonctions-recherche',
       'arrondir',
+      'feuilles-et-noms',
       'tableaux-dynamiques',
       'projet-final',
     ];
