@@ -35,8 +35,8 @@ export const fraisPort: Exercise = {
   expected: { formula: '=IF(B2>=$F$2,0,$F$1)' },
   rules: {
     requireFunctions: ['IF'],
-    forbidHardcodedNumbers: { allow: [0, 50] },
-    perturb: [{ set: { F1: 6.5 } }],
+    forbidHardcodedNumbers: { allow: [0] },
+    perturb: [{ set: { F1: 6.5, F2: 60 } }],
   },
   diagnostics: [
     {

@@ -39,7 +39,7 @@ export const totalMagasin: Exercise = {
   expected: { formula: '=SUM(B2:B7)' },
   rules: { requireFunctions: ['SUM'], forbidHardcodedNumbers: true, perturb: [{ set: { B4: 2000 } }] },
   hints: ['La plage va de B2 à B7.', 'La formule est {f:=SUM(B2:B7)}.'],
-  solution: { explanation: '{f:=SUM(B2:B7)} donne 7 575.', apply: [{ set: { B8: '=SUM(B2:B7)' } }] },
+  solution: { explanation: '{f:=SUM(B2:B7)} donne {num:7575}.', apply: [{ set: { B8: '=SUM(B2:B7)' } }] },
 };
 
 export const totalGeneral: Exercise = {
@@ -56,7 +56,7 @@ export const totalGeneral: Exercise = {
     'Deux plages séparées marchent aussi : {f:=SUM(B2:B7,C2:C7)}.',
   ],
   solution: {
-    explanation: '{f:=SUM(B2:C7)} ou {f:=SUM(B2:B7,C2:C7)} donnent 10 865.',
+    explanation: '{f:=SUM(B2:C7)} ou {f:=SUM(B2:B7,C2:C7)} donnent {num:10865}.',
     apply: [{ set: { E2: '=SUM(B2:C7)' } }],
   },
 };
@@ -129,7 +129,7 @@ export const totalFaux: Exercise = {
   hints: ['Les nombres s’alignent à droite, le texte à gauche.'],
   solution: {
     explanation:
-      'B4 contenait le texte « 64 », ignoré par {fn:SUM}. Retapé en nombre, le total passe de 247 à 311.',
+      'B4 contenait le texte « 64 », ignoré par {fn:SUM}. Retapé en nombre, le total passe de {num:247} à {num:311}.',
     apply: [{ set: { B4: 64 } }],
   },
 };

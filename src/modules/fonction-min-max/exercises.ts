@@ -43,7 +43,7 @@ export const meilleurTemps: Exercise = {
   ],
   hints: ['Le plus petit nombre d’une plage : {fn:MIN}.'],
   solution: {
-    explanation: '{f:=MIN(B2:B9)} donne 11,5 s, le temps d’Inès.',
+    explanation: '{f:=MIN(B2:B9)} donne {num:11.5} s, le temps d’Inès.',
     apply: [{ set: { E1: '=MIN(B2:B9)' } }],
   },
 };
@@ -68,7 +68,7 @@ export const deuxieme: Exercise = {
   hints: ['{fn:SMALL} prend la plage et le rang k.'],
   solution: {
     explanation:
-      '{f:=SMALL(B2:B9,2)} donne 11,8 s. Bilal et David sont à égalité : le 3e temps vaut aussi 11,8 s.',
+      '{f:=SMALL(B2:B9,2)} donne {num:11.8} s. Bilal et David sont à égalité : le 3e temps vaut aussi {num:11.8} s.',
     apply: [{ set: { E2: '=SMALL(B2:B9,2)' } }],
   },
 };
@@ -86,7 +86,8 @@ export const sansNombre: Exercise = {
   correct: ['a'],
   hints: ['Contrairement à {fn:AVERAGE}, {fn:MAX} ne divise rien.'],
   solution: {
-    explanation: 'Sans aucun nombre, {fn:MIN} et {fn:MAX} renvoient {num:0}. Méfie-toi d’un 0 inattendu.',
+    explanation:
+      'Sans aucun nombre, {fn:MIN} et {fn:MAX} renvoient {num:0}. Sans nombre à comparer, ce 0 ressemble à une vraie donnée : méfie-toi d’un 0 inattendu.',
   },
 };
 
@@ -112,13 +113,14 @@ export const podium: Exercise = {
       instructions: 'En {cell:E6}, calcule l’écart entre le temps le plus lent et le plus rapide.',
       target: 'E6',
       expected: { formula: '=MAX(B2:B9)-MIN(B2:B9)' },
+      rules: { perturb: [{ set: { B2: 15, B3: 10.9 } }] },
       hints: ['Le plus lent moins le plus rapide.'],
     },
   ],
   hints: ['Le rang k peut venir d’une cellule.'],
   solution: {
     explanation:
-      'Podium : {f:=SMALL($B$2:$B$9,D2)} donne 11,5, 11,8 et 11,8. Écart : {f:=MAX(B2:B9)-MIN(B2:B9)} = 2,7 s.',
+      'Podium : {f:=SMALL($B$2:$B$9,D2)} donne {num:11.5}, {num:11.8} et {num:11.8}. Écart : {f:=MAX(B2:B9)-MIN(B2:B9)} = {num:2.7} s.',
     apply: [
       {
         set: {

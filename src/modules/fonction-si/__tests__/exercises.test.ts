@@ -8,10 +8,14 @@ describe('fiche SI', () => {
       accepts: [
         '=IF(B2>=$F$2,0,$F$1)',
         '=IF(B2<$F$2,$F$1,0)',
-        '=IF(B2>=50,0,$F$1)',
+
         { input: '=SI(B2>=$F$2;0;$F$1)', language: 'fr' },
       ],
-      rejects: [{ input: '=IF(B2>$F$2,0,$F$1)', message: '>=' }, { input: '=IF(B2>=$F$2,0,4.9)' }],
+      rejects: [
+        { input: '=IF(B2>$F$2,0,$F$1)', message: '>=' },
+        { input: '=IF(B2>=$F$2,0,4.9)' },
+        { input: '=IF(B2>=50,0,$F$1)' },
+      ],
     });
   });
   test('QCM', () => {

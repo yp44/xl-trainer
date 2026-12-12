@@ -41,7 +41,7 @@ export const notes: Exercise = {
   hints: ['La fonction qui compte les nombres est {fn:COUNT}.'],
   solution: {
     explanation:
-      '{f:=COUNT(B2:B9)} donne 5 : le 0 d’Emma est un nombre, les « absent » et la case vide ne comptent pas.',
+      '{f:=COUNT(B2:B9)} donne {num:5} : le 0 d’Emma est un nombre, les « absent » et la case vide ne comptent pas.',
     apply: [{ set: { E1: '=COUNT(B2:B9)' } }],
   },
 };
@@ -57,7 +57,7 @@ export const inscrits: Exercise = {
   rules: { perturb: [{ set: { A9: '' } }] },
   hints: ['Les noms sont du texte : {fn:COUNT} ne les compterait pas.', 'Utilise {fn:COUNTA}.'],
   solution: {
-    explanation: '{f:=COUNTA(A2:A9)} compte les 8 noms.',
+    explanation: '{f:=COUNTA(A2:A9)} compte les {num:8} noms.',
     apply: [{ set: { E2: '=COUNTA(A2:A9)' } }],
   },
 };
@@ -73,7 +73,7 @@ export const sansNote: Exercise = {
   rules: { perturb: [{ set: { B6: '' } }] },
   hints: ['{fn:COUNTBLANK} prend une seule plage.'],
   solution: {
-    explanation: '{f:=COUNTBLANK(B2:B9)} donne 1 : seule la note de David manque.',
+    explanation: '{f:=COUNTBLANK(B2:B9)} donne {num:1} : seule la note de David manque.',
     apply: [{ set: { E3: '=COUNTBLANK(B2:B9)' } }],
   },
 };
@@ -134,6 +134,7 @@ export const sondage: Exercise = {
       instructions: 'En {cell:E1}, compte les âges donnés (des nombres).',
       target: 'E1',
       expected: { formula: '=COUNT(B2:B10)' },
+      rules: { perturb: [{ set: { B10: 40 } }] },
       hints: ['{fn:COUNT}'],
     },
     {
@@ -141,6 +142,7 @@ export const sondage: Exercise = {
       instructions: 'En {cell:E2}, compte les participants qui n’ont rien répondu.',
       target: 'E2',
       expected: { formula: '=COUNTBLANK(B2:B10)' },
+      rules: { perturb: [{ set: { B2: '', B10: 40 } }] },
       hints: ['{fn:COUNTBLANK}'],
     },
     {

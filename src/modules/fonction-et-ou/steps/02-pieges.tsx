@@ -12,8 +12,8 @@ export default function Pieges() {
         La bonne écriture : <Formula f="=AND(A1>10,A1<20)" />.
       </P>
       <Callout type="attention">
-        Il n’existe pas d’opérateur ET entre deux comparaisons : écrire « A1&gt;5 ET A1&lt;10 » donne une
-        erreur de formule.
+        Il n’existe pas d’opérateur ET entre deux comparaisons : « A1&gt;5 ET A1&lt;10 » ne fonctionne pas.
+        Utilise la fonction.
       </Callout>
     </Step>
   );

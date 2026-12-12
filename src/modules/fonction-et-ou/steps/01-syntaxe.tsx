@@ -20,7 +20,9 @@ export default function Syntaxe() {
           </>,
         ]}
       />
-      <Syntax fr="ET(logique1; [logique2]; …)" en="AND(logical1, [logical2], …)" />
+      <Syntax fr="ET(valeur_logique1; [valeur_logique2]; …)" en="AND(logical1, [logical2], …)" />
+      <Syntax fr="OU(valeur_logique1; [valeur_logique2]; …)" en="OR(logical1, [logical2], …)" />
+      <Syntax fr="NON(valeur_logique)" en="NOT(logical)" />
       <P>
         On les place souvent dans le test de <Fn name="IF" /> :{' '}
         <Formula f='=IF(AND(B2>=10,C2>=10),"Validé","À revoir")' />.

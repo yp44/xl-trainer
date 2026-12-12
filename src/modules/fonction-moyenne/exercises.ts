@@ -40,7 +40,7 @@ export const moyenneClasse: Exercise = {
   hints: ['{fn:AVERAGE} ignore le texte « absent » mais compte le 0 d’Emma.'],
   solution: {
     explanation:
-      '{f:=AVERAGE(B2:B8)} : 62,5 points pour 6 notes, soit environ {num:10.42}. Bilal, absent, ne compte pas.',
+      '{f:=AVERAGE(B2:B8)} : {num:62.5} points pour 6 notes, soit environ {num:10.42}. Bilal, absent, ne compte pas.',
     apply: [{ set: { B9: { v: '=AVERAGE(B2:B8)', format: 'number' } } }],
   },
 };
@@ -134,7 +134,8 @@ export const bulletin: Exercise = {
   ],
   hints: ['Vide : ignoré. Zéro : compté.'],
   solution: {
-    explanation: '{f:=AVERAGE(B2:D2)} recopiée. Bilal : {num:9.5} (deux notes). David : 7, car son 0 compte.',
+    explanation:
+      '{f:=AVERAGE(B2:D2)} recopiée. Bilal : {num:9.5} (deux notes). David : {num:7}, car son 0 compte.',
     apply: [
       {
         set: Object.fromEntries(

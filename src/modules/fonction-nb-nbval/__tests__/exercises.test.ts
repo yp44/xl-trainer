@@ -25,11 +25,15 @@ describe('fiche NB, NBVAL, NB.VIDE', () => {
     testExercise(texteVide, { accepts: [['b']], rejects: [{ input: ['a'], message: 'formule' }] });
   });
   test('cas réel', () => {
-    testExercise(sondage, { task: 0, accepts: ['=COUNT(B2:B10)'], rejects: [{ input: '=COUNTA(B2:B10)' }] });
+    testExercise(sondage, {
+      task: 0,
+      accepts: ['=COUNT(B2:B10)'],
+      rejects: [{ input: '=COUNTA(B2:B10)' }, { input: '=COUNT(B2:B9)' }],
+    });
     testExercise(sondage, {
       task: 1,
       accepts: ['=COUNTBLANK(B2:B10)'],
-      rejects: [{ input: '=COUNTBLANK(B2:B9)' }],
+      rejects: [{ input: '=COUNTBLANK(B2:B9)' }, { input: '=COUNTBLANK(B5:B10)' }],
     });
     testExercise(sondage, { task: 2, accepts: ['2'], rejects: [{ input: '4' }] });
   });

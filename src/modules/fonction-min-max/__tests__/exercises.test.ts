@@ -27,7 +27,7 @@ describe('fiche MIN, MAX, GRANDE.VALEUR, PETITE.VALEUR', () => {
     testExercise(podium, {
       task: 1,
       accepts: ['=MAX(B2:B9)-MIN(B2:B9)', '=LARGE(B2:B9,1)-SMALL(B2:B9,1)'],
-      rejects: [{ input: '=MAX(B2:B9)' }],
+      rejects: [{ input: '=MAX(B2:B9)' }, { input: '=B7-B8' }],
     });
   });
 });

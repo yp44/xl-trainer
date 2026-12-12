@@ -16,7 +16,7 @@ export default function Syntaxe() {
             <Formula f='=IF(B2>=10,"Admis","Refusé")' /> : un texte selon une note ;
           </>,
           <>
-            <Formula f="=IF(B2>=50,0,4.9)" /> : des frais de port offerts à partir de 50 € ;
+            <Formula f="=IF(B2>=$F$2,0,$F$1)" /> : des frais de port offerts à partir du seuil de F2 ;
           </>,
           <>
             <Formula f="=IF(C2>B2,C2-B2,0)" /> : un calcul seulement si nécessaire.
