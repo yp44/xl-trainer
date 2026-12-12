@@ -316,3 +316,8 @@ Limites, signalées dans les modules :
 Le validateur compare maintenant un résultat qui déborde sur toute sa plage, pas seulement sur sa cellule d'ancrage.
 - une seule formule qui déborde sur toute la cible (`=GAUCHE(A2:A6;5)` en B2 pour B2:B6) est juste dans Excel 365 mais refusée par le validateur des exercices de recopie (« B3 est vide ») : à prendre en charge plus tard ;
 - TEXTE.APRES et TEXTE.AVANT (Excel 365) ne sont pas encore dans le moteur : I3 enseigne TROUVE avec GAUCHE, DROITE et STXT.
+
+## 9. Fiches fonctions, premier lot
+
+Les fiches **F1 à F6** (`fonction-somme`, `fonction-moyenne`, `fonction-nb-nbval`, `fonction-min-max`, `fonction-si`, `fonction-et-ou`) suivent le plan du §4 : à quoi ça sert et syntaxe dans les deux langues (composant `<Syntax>` du SDK), exemples, pièges, au moins une formule, un QCM et un cas réel court. Les prérequis « D4 » renvoient à `premieres-formules`.
+
