@@ -272,4 +272,4 @@ Proposition, conforme à la suggestion du cahier des charges, qui couvre les 4 t
 | I2 NB.SI / SOMME.SI (Calculs conditionnels) | ✓ | — | ✓ (tableau de bord) | ✓ | Critères, perturbation, diagnostic d'arguments inversés |
 | I5 RECHERCHEX (Fonctions de recherche) | ✓ | ✓ (tri pour la recherche approximative) | ✓ (facture) | ✓ | Fonctions Microsoft 365 |
 
-**Question à valider** : la suggestion cite « La fonction SI », « NB.SI / SOMME.SI » et « RECHERCHEX » comme modules. Dans ce catalogue, ils correspondent soit aux modules de compétences I1, I2 et I5, soit aux fiches F5, F9/F10 et F13. Je propose de construire **les modules de compétences** (plus riches pédagogiquement), dans une version réduite à ces fonctions si le temps presse.
+**Choix appliqué en phase 4** : ce sont les **modules de compétences** D6, D7, I1, I2 et I5 qui sont livrés, dans une version centrée sur leurs fonctions principales. I1 ne couvre pas encore SI.NON.DISP, et I2 ne couvre pas MAX.SI.ENS et MIN.SI.ENS (fiches de fonctions à venir). Les prérequis des modules livrés ne citent que des modules livrés ; les autres seront ajoutés avec leurs modules.

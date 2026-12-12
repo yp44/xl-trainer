@@ -26,7 +26,8 @@ export function Catalogue() {
   const statuses = new Map(
     registry.modules.map((e) => [e.id, moduleStatus(progress.get(e.id), e.manifest.version)]),
   );
-  const statusOf = (id: string) => statuses.get(id)?.state ?? 'not-started';
+  // Unknown ids (prerequisites not in the catalogue) read as 'done': they cannot be taken.
+  const statusOf = (id: string) => (statuses.has(id) ? statuses.get(id)!.state : 'done');
   const byId = new Map(registry.modules.map((e) => [e.id, e]));
   const manifests = registry.modules.map((e) => e.manifest);
   const shown = filterModules(manifests, filters, statusOf);

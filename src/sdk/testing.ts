@@ -5,7 +5,9 @@
  */
 import { parseArea } from '../engine/address';
 import type { Locale } from '../engine/locale/locale';
-import type { Scalar } from '../engine/values';
+import type { ErrorCode, Scalar } from '../engine/values';
+import { boolName, errName, fnName, formatFormula, numText } from './hooks';
+import { parseRichText } from './richText';
 import type { DiagnosticCode, Exercise, ValidationResult } from './exercises/types';
 import {
   validateChallengeTask,
@@ -15,6 +17,9 @@ import {
 } from './exercises/validate';
 import { applyCells, createSheetStore, type SheetSpec } from './sheet';
 import type { WorkbookStore } from '../workbook/store';
+
+/** The sheet store an action receives (selection, typing, autosum…). */
+export type SheetStore = WorkbookStore;
 
 /** A formula exercise answer: text typed in the target (all of it, as with Ctrl+Enter). */
 export type TypedAnswer = string | { input: string; language?: Locale };
@@ -62,11 +67,51 @@ function run(ex: Exercise, answer: Answer | 'solution', task: number): Validatio
     typeof answer === 'object' && !Array.isArray(answer) && answer.language ? answer.language : 'en';
   const store = storeFor(ex, language)!;
   let text: string | undefined;
+  // Challenge tasks build on each other: earlier work comes from the official solution. The
+  // cells of the task under test and of later formula tasks are left empty. For a manipulation
+  // task, solution cells outside every formula target are left out too: they are what the
+  // manipulation itself should produce.
+  if (ex.type === 'challenge' && answer !== 'solution') {
+    const t = ex.tasks[task];
+    const areaOf = (x: (typeof ex.tasks)[number] | undefined) =>
+      x?.kind === 'formula' ? parseArea(x.target) : undefined;
+    const overlaps = (p: NonNullable<ReturnType<typeof parseArea>>, area: typeof p) =>
+      !(p.top > area.bottom || p.bottom < area.top || p.left > area.right || p.right < area.left);
+    const earlier = ex.tasks
+      .slice(0, task)
+      .map(areaOf)
+      .filter((a) => !!a);
+    const notYet = ex.tasks
+      .slice(task)
+      .map(areaOf)
+      .filter((a) => !!a);
+    for (const a of ex.solution.apply ?? []) {
+      if (!('set' in a)) continue;
+      const keep = Object.entries(a.set).filter(([addr]) => {
+        const p = parseArea(addr);
+        if (!p) return true;
+        if (notYet.some((area) => overlaps(p, area))) return false;
+        if (t?.kind === 'manipulation') return earlier.some((area) => overlaps(p, area));
+        return true;
+      });
+      applyCells(store.wb, store.sheet, Object.fromEntries(keep));
+    }
+  }
   if (answer === 'solution') {
+    // The official solution stands for the actions the checks ask for (F4, autosum…).
+    const checks =
+      ex.type === 'manipulation'
+        ? ex.checks
+        : ex.type === 'challenge'
+          ? ex.tasks.flatMap((t) => (t.kind === 'manipulation' ? t.checks : []))
+          : [];
+    for (const c of checks) if (c.kind === 'usedAction') store.recordAction(c.action);
     for (const a of ex.solution.apply ?? []) {
       if ('set' in a) applyCells(store.wb, store.sheet, a.set);
       else store.goTo(a.select);
     }
+    const t = ex.type === 'challenge' ? ex.tasks[task] : undefined;
+    if (t?.kind === 'answer') text = String(t.answer);
   } else if (typeof answer === 'function') {
     answer(store);
   } else if (Array.isArray(answer)) {
@@ -87,6 +132,28 @@ function run(ex: Exercise, answer: Answer | 'solution', task: number): Validatio
   if (ex.type === 'formula') return validateFormula(ex, store, { spec: ex.sheet });
   if (ex.type === 'manipulation') return validateManipulation(ex, store);
   return validateChallengeTask(ex, task, store, text);
+}
+
+/** Rich text as the student reads it with French functions: {err:REF} → #REF!, {fn:SUM} → SOMME… */
+export function plainText(text: string, lang: Locale = 'fr'): string {
+  return parseRichText(text)
+    .map((p) => {
+      switch (p.kind) {
+        case 'f':
+          return formatFormula(p.value, lang);
+        case 'fn':
+          return fnName(p.value, lang);
+        case 'err':
+          return errName(p.value.toUpperCase() as ErrorCode, lang);
+        case 'bool':
+          return boolName(p.value.toLowerCase() === 'true', lang);
+        case 'num':
+          return numText(Number(p.value), lang);
+        default:
+          return p.value;
+      }
+    })
+    .join('');
 }
 
 export function testExercise(ex: Exercise, cases: ExerciseTestCases = {}): void {
@@ -120,7 +187,8 @@ export function testExercise(ex: Exercise, cases: ExerciseTestCases = {}): void 
         `${label} : diagnostic ${rej.diagnostic} attendu, reçu ${r.feedback.map((f) => f.code ?? '(aucun)').join(', ')}`,
       );
     if (rej.message) {
-      const all = r.feedback.map((f) => f.message).join(' / ');
+      // Compared with the text the student reads (French functions), and with the raw text.
+      const all = r.feedback.map((f) => `${plainText(f.message)} ${f.message}`).join(' / ');
       const ok = typeof rej.message === 'string' ? all.includes(rej.message) : rej.message.test(all);
       if (!ok) problems.push(`${label} : message attendu ${String(rej.message)}, reçu « ${all} »`);
     }

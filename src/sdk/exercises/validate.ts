@@ -224,11 +224,54 @@ function relativeShouldBeAbsolute(
 ): string | null {
   const first = formulaOf(student, sheet, targets[0]!);
   if (!first) return null;
-  for (let i = 0; i < first.tokens.length; i++) {
-    const t = first.tokens[i]!;
-    if (t.t !== 'ref' || t.ref.kind !== 'cell' || (t.ref.rowAbs && t.ref.colAbs)) continue;
+  const isRelCell = (t: Token | undefined) =>
+    t?.t === 'ref' && t.ref.kind === 'cell' && !(t.ref.rowAbs && t.ref.colAbs);
+  // A real range is `cell ':' cell` at positions i, i+1, i+2.
+  const isRangeAt = (i: number) => {
+    const op = first.tokens[i + 1];
+    const end = first.tokens[i + 2];
+    return (
+      first.tokens[i]?.t === 'ref' &&
+      op?.t === 'op' &&
+      op.v === ':' &&
+      end?.t === 'ref' &&
+      end.ref.kind === 'cell'
+    );
+  };
+  const rangeEnds = new Set<number>();
+  first.tokens.forEach((_, i) => {
+    if (isRangeAt(i)) {
+      rangeEnds.add(i);
+      rangeEnds.add(i + 2);
+    }
+  });
+  // Candidates, most specific first: a whole range (A1:B5) made absolute, then a single cell
+  // reference that is not the end of a range (locking one end would give an expanding range).
+  const candidates: number[][] = [];
+  first.tokens.forEach((t, i) => {
+    if (isRangeAt(i) && (isRelCell(t) || isRelCell(first.tokens[i + 2]))) candidates.push([i, i + 2]);
+  });
+  first.tokens.forEach((t, i) => {
+    if (isRelCell(t) && !rangeEnds.has(i)) candidates.push([i]);
+  });
+  // Or every reference outside the row (vertical recopie) or column (horizontal) of the first cell.
+  const start = parseAddress(targets[0]!)!;
+  const vertical = targets.some((t) => parseAddress(t)!.row !== start.row);
+  const outside = first.tokens.flatMap((t, i) =>
+    isRelCell(t) &&
+    t.t === 'ref' &&
+    t.ref.kind === 'cell' &&
+    (vertical ? t.ref.row !== start.row : t.ref.col !== start.col)
+      ? [i]
+      : [],
+  );
+  if (outside.length > 1) candidates.push(outside);
+  // Or every range at once (lookup tables, criteria ranges).
+  const ranges = [...rangeEnds].sort((x, y) => x - y);
+  if (ranges.length > 2) candidates.push(ranges);
+  for (const set of candidates) {
     const tokens = first.tokens.map((x, j) =>
-      j === i && x.t === 'ref' && x.ref.kind === 'cell'
+      set.includes(j) && x.t === 'ref' && x.ref.kind === 'cell'
         ? { ...x, ref: { ...x.ref, rowAbs: true, colAbs: true } }
         : x,
     );
@@ -237,9 +280,34 @@ function relativeShouldBeAbsolute(
     copy.batch(() => {
       for (const target of targets) setShifted(copy, sheet, fixed, targets[0]!, target);
     });
-    if (compareTargets(copy, ref, sheet, targets, tolerance).length === 0) return addr(t.ref.row, t.ref.col);
+    if (compareTargets(copy, ref, sheet, targets, tolerance).length === 0) {
+      const parts: string[] = [];
+      for (let k = 0; k < set.length; k++) {
+        const t = first.tokens[set[k]!]!;
+        if (t.t !== 'ref' || t.ref.kind !== 'cell') return null;
+        const next = first.tokens[set[k + 1] ?? -1];
+        if (
+          set[k + 1] === set[k]! + 2 &&
+          isRangeAt(set[k]!) &&
+          next?.t === 'ref' &&
+          next.ref.kind === 'cell'
+        ) {
+          parts.push(`${addr(t.ref.row, t.ref.col)}:${addr(next.ref.row, next.ref.col)}`);
+          k++;
+        } else parts.push(addr(t.ref.row, t.ref.col));
+      }
+      return parts.join(', ');
+    }
   }
   return null;
+}
+
+function absoluteMessage(cells: string): string {
+  const list = cells.split(', ');
+  const refs = list.map((c) => `{cell:${c}}`).join(', ');
+  return list.length > 1
+    ? `La première cellule est juste, mais la recopie décale ${refs}. Bloque-les avec $ (touche {kbd:F4}).`
+    : `La première cellule est juste, mais la recopie décale ${refs}. Bloque-la avec $ (touche {kbd:F4}).`;
 }
 
 function diagnosticContext(wb: Workbook, sheet: string, target: string): DiagnosticContext {
@@ -337,6 +405,56 @@ export function validateFormula(
 
   // 4. Error values (unless the expected result is that same error)
   const ref = referenceWorkbook(wb, sheet, task, targets);
+  // Author diagnostics, checked against the targets that differ from the reference.
+  const customDiagnostic = (): string | null => {
+    const ctx = diagnosticContext(wb, sheet, task.target);
+    for (const d of task.diagnostics ?? []) {
+      let message: string | null = null;
+      if (d.kind === 'ifFormulaEquivalentTo') {
+        const alt = cloneWorkbook(wb);
+        alt.batch(() => {
+          for (const t of targets) setShifted(alt, sheet, d.formula, targets[0]!, t);
+        });
+        if (compareTargets(wb, alt, sheet, targets, tolerance).length === 0) message = d.message;
+      } else if (d.kind === 'ifValueEquals') {
+        if (sameValue(wb.getValue(sheet, targets[0]!), specScalar(d.value), tolerance)) message = d.message;
+      } else {
+        message = d.detect(ctx);
+      }
+      if (message) return message;
+    }
+    return null;
+  };
+  const notYet = (cell: string): Feedback => ({
+    kind: 'error',
+    message: `Pas encore. Le résultat attendu en {cell:${cell}} est différent.`,
+  });
+  // A recopie that drifts off a fixed cell often ends on an error: say so first
+  // (the author's own diagnostics still come before the generic one).
+  let driftCell: string | null | undefined;
+  if (
+    targets.length > 1 &&
+    sameValue(wb.getValue(sheet, targets[0]!), ref.getValue(sheet, targets[0]!), tolerance)
+  ) {
+    const drift = compareTargets(wb, ref, sheet, targets, tolerance);
+    if (drift.length) {
+      const custom = customDiagnostic();
+      if (custom)
+        return failure([{ kind: 'error', code: 'custom', message: custom }, notYet(drift[0]!)], drift);
+      driftCell = relativeShouldBeAbsolute(wb, ref, sheet, targets, tolerance);
+      if (driftCell)
+        return failure(
+          [
+            {
+              kind: 'error',
+              code: 'relative-should-be-absolute',
+              message: absoluteMessage(driftCell),
+            },
+          ],
+          drift,
+        );
+    }
+  }
   for (const t of targets) {
     const v = wb.getValue(sheet, t);
     const want = ref.getValue(sheet, t);
@@ -359,25 +477,8 @@ export function validateFormula(
 
   if (wrong.length) {
     const feedback: Feedback[] = [];
-    const ctx = diagnosticContext(wb, sheet, task.target);
-    for (const d of task.diagnostics ?? []) {
-      let message: string | null = null;
-      if (d.kind === 'ifFormulaEquivalentTo') {
-        const alt = cloneWorkbook(wb);
-        alt.batch(() => {
-          for (const t of targets) setShifted(alt, sheet, d.formula, targets[0]!, t);
-        });
-        if (compareTargets(wb, alt, sheet, targets, tolerance).length === 0) message = d.message;
-      } else if (d.kind === 'ifValueEquals') {
-        if (sameValue(wb.getValue(sheet, targets[0]!), specScalar(d.value), tolerance)) message = d.message;
-      } else {
-        message = d.detect(ctx);
-      }
-      if (message) {
-        feedback.push({ kind: 'error', code: 'custom', message });
-        break;
-      }
-    }
+    const custom = customDiagnostic();
+    if (custom) feedback.push({ kind: 'error', code: 'custom', message: custom });
     if (!feedback.length && 'formula' in task.expected && studentFirst) {
       const r = parseFormula(task.expected.formula, 'en');
       if (r.ok && wrong.includes(targets[0]!)) {
@@ -386,18 +487,16 @@ export function validateFormula(
       }
     }
     if (!feedback.length && targets.length > 1 && !wrong.includes(targets[0]!)) {
-      const cell = relativeShouldBeAbsolute(wb, ref, sheet, targets, tolerance);
+      const cell =
+        driftCell !== undefined ? driftCell : relativeShouldBeAbsolute(wb, ref, sheet, targets, tolerance);
       if (cell)
         feedback.push({
           kind: 'error',
           code: 'relative-should-be-absolute',
-          message: `La première cellule est juste, mais la recopie décale {cell:${cell}}. Bloque-la avec $ (touche {kbd:F4}).`,
+          message: absoluteMessage(cell),
         });
     }
-    feedback.push({
-      kind: 'error',
-      message: `Pas encore. Le résultat attendu en {cell:${wrong[0]}} est différent.`,
-    });
+    feedback.push(notYet(wrong[0]!));
     return failure(feedback, wrong);
   }
 
@@ -688,7 +787,18 @@ export function validateChallengeTask(
   const text = (answer ?? '').trim();
   if (!text) return failure([{ kind: 'error', message: 'Écris ta réponse avant de vérifier.' }]);
   if (typeof task.answer === 'number') {
-    const n = parseNumericText(text, store.language, store.wb.today);
+    // The answer box is part of the French interface, whatever the function language:
+    // read it as French ("4 795,50", "38,25" — so "1,234" is 1.234), or as English when it has
+    // a decimal point and no comma ("38.25", which French input would read as a date). A currency symbol around the number is ignored.
+    const bare = text
+      .replace(/^[€£$]\s*/, '')
+      .replace(/\s*[€£$]$/, '')
+      .trim();
+    const read = (locale: Locale) => {
+      const p = parseNumericText(bare, locale, store.wb.today);
+      return p && typeof p.value === 'number' ? p : undefined;
+    };
+    const n = /^[^,]*\.\d+$/.test(bare) ? (read('en') ?? read('fr')) : (read('fr') ?? read('en'));
     const value = n && typeof n.value === 'number' ? n.value : undefined;
     if (value !== undefined && sameValue(value, task.answer, task.tolerance))
       return success('Bravo, c’est la bonne réponse !');

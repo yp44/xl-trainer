@@ -147,7 +147,12 @@ function registry() {
     },
     {
       folder: 'defi',
-      manifest: manifest('defi', { order: 9, path: 'fonctions', level: 'intermediaire' }),
+      manifest: manifest('defi', {
+        order: 9,
+        path: 'fonctions',
+        level: 'intermediaire',
+        prerequisites: ['inexistant'],
+      }),
       load: () => Promise.resolve({ default: defi }),
     },
     { folder: 'invalide', manifest: { id: 'invalide' }, load: () => Promise.resolve({ default: {} }) },
@@ -221,6 +226,8 @@ describe('catalogue', () => {
   });
   test('prerequisite warning on the card', () => {
     setup();
+    // A prerequisite that is not in the catalogue is ignored (it cannot be done).
+    expect(screen.getByRole('link', { name: /^Module defi/ })).not.toHaveTextContent('Prérequis');
     expect(screen.getByRole('link', { name: /Module suivant/ })).toHaveTextContent('Prérequis non terminés');
   });
   test('state from saved progress and the resume link', () => {

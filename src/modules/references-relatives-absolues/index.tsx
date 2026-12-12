@@ -1,0 +1,126 @@
+import { defineModule } from '@sdk/module';
+import Recopie from './steps/01-recopie';
+import Piege from './steps/02-piege';
+import Dollar from './steps/03-dollar';
+import Mixtes from './steps/04-mixtes';
+import { conversionDevises, corrigerAvecF4, prixTtc, quizMixte, tableMultiplication } from './exercises';
+
+export default defineModule({
+  id: 'references-relatives-absolues',
+  steps: [
+    {
+      kind: 'explanation',
+      id: 'recopie',
+      title: 'Une recopie décale les références',
+      Component: Recopie,
+      demo: {
+        rows: 6,
+        cols: 3,
+        cells: {
+          A1: { v: 'Prix', bold: true },
+          B1: { v: 'Quantité', bold: true },
+          C1: { v: 'Total', bold: true },
+          A2: 25,
+          B2: 4,
+          C2: '=A2*B2',
+          A3: 15,
+          B3: 10,
+          C3: '=A3*B3',
+          A4: 180,
+          B4: 2,
+          C4: '=A4*B4',
+        },
+      },
+    },
+    {
+      kind: 'explanation',
+      id: 'piege',
+      title: 'Le piège du taux unique',
+      Component: Piege,
+      demo: {
+        rows: 8,
+        cols: 3,
+        cells: {
+          A1: { v: 'Taux de TVA', bold: true },
+          B1: { v: 0.2, format: 'percent' },
+          A3: { v: 'Prix HT', bold: true },
+          B3: { v: 'Prix TTC', bold: true },
+          A4: 100,
+          B4: '=A4*(1+B1)',
+          A5: 250,
+          B5: '=A5*(1+B2)',
+          A6: 80,
+          B6: '=A6*(1+B3)',
+        },
+      },
+    },
+    {
+      kind: 'explanation',
+      id: 'dollar',
+      title: 'Bloquer une référence avec $',
+      Component: Dollar,
+      demo: {
+        rows: 8,
+        cols: 3,
+        cells: {
+          A1: { v: 'Taux de TVA', bold: true },
+          B1: { v: 0.2, format: 'percent' },
+          A3: { v: 'Prix HT', bold: true },
+          B3: { v: 'Prix TTC', bold: true },
+          A4: 100,
+          B4: '=A4*(1+$B$1)',
+          A5: 250,
+          B5: '=A5*(1+$B$1)',
+          A6: 80,
+          B6: '=A6*(1+$B$1)',
+        },
+      },
+    },
+    { kind: 'exercise', id: 'prix-ttc', exercise: prixTtc },
+    { kind: 'exercise', id: 'corriger-avec-f4', exercise: corrigerAvecF4 },
+    {
+      kind: 'explanation',
+      id: 'mixtes',
+      title: 'Les références mixtes',
+      Component: Mixtes,
+      demo: {
+        rows: 5,
+        cols: 4,
+        cells: {
+          A1: { v: '×', bold: true },
+          B1: { v: 1, bold: true },
+          C1: { v: 2, bold: true },
+          D1: { v: 3, bold: true },
+          A2: { v: 1, bold: true },
+          A3: { v: 2, bold: true },
+          A4: { v: 3, bold: true },
+          B2: '=$A2*B$1',
+          C2: '=$A2*C$1',
+          D2: '=$A2*D$1',
+          B3: '=$A3*B$1',
+          C3: '=$A3*C$1',
+          D3: '=$A3*D$1',
+          B4: '=$A4*B$1',
+          C4: '=$A4*C$1',
+          D4: '=$A4*D$1',
+        },
+      },
+    },
+    { kind: 'exercise', id: 'table-multiplication', exercise: tableMultiplication },
+    { kind: 'exercise', id: 'quiz-mixte', exercise: quizMixte },
+    { kind: 'exercise', id: 'conversion-devises', exercise: conversionDevises },
+  ],
+  sandbox: {
+    rows: 50,
+    cols: 26,
+    cells: {
+      A1: { v: 'Taux', bold: true },
+      B1: { v: 0.2, format: 'percent' },
+      A3: { v: 'Prix HT', bold: true },
+      B3: { v: 'Prix TTC', bold: true },
+      A4: 100,
+      A5: 250,
+      A6: 80,
+    },
+  },
+});
