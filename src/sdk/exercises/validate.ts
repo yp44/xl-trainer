@@ -13,7 +13,14 @@ import type { Token } from '../../engine/tokens';
 import { compareSortValues, type WorkbookStore } from '../../workbook/store';
 import { shiftedData, Workbook, type CellData } from '../../workbook/workbook';
 import { explainError } from '../../simulator/errorHelp';
-import { applyCells, FORMAT_PRESETS, type CellSpec } from '../sheet';
+import {
+  applyCells,
+  createSheetStore,
+  FORMAT_PRESETS,
+  specScalar,
+  type CellSpec,
+  type SheetSpec,
+} from '../sheet';
 import type {
   ChallengeExercise,
   DiagnosticContext,
@@ -69,6 +76,12 @@ function sameValue(a: Scalar, b: Scalar, tolerance = 0): boolean {
 
 const specValue = (c: CellSpec): CellSpec => (typeof c === 'object' ? c.v : c);
 
+/** Values of a spec's main sheet, computed in a fresh workbook. */
+function startingSheet(spec: SheetSpec, store: WorkbookStore) {
+  const fresh = createSheetStore(spec, { language: store.language });
+  return { wb: fresh.wb, sheet: fresh.sheet };
+}
+
 /** Sets a canonical formula written for `origin` at `cell` (relative references shifted). */
 function setShifted(wb: Workbook, sheet: string, formula: string, origin: string, cell: string): void {
   const r = parseFormula(formula, 'en');
@@ -120,7 +133,7 @@ function referenceWorkbook(student: Workbook, sheet: string, task: FormulaTask, 
       for (const [addr, spec] of Object.entries(task.expected.values)) {
         const v = specValue(spec);
         if (typeof v === 'string' && v.startsWith('=')) setShifted(ref, sheet, v, addr, addr);
-        else applyCells(ref, sheet, { [addr]: v });
+        else applyCells(ref, sheet, { [addr]: spec });
       }
     }
   });
@@ -237,7 +250,15 @@ function diagnosticContext(wb: Workbook, sheet: string, target: string): Diagnos
   };
 }
 
-export function validateFormula(task: FormulaTask, store: WorkbookStore): ValidationResult {
+/**
+ * `spec`, when given (formula exercises), is the starting sheet: changing its data is refused,
+ * so a formula cannot be made right by editing the values it reads.
+ */
+export function validateFormula(
+  task: FormulaTask,
+  store: WorkbookStore,
+  opts: { spec?: SheetSpec } = {},
+): ValidationResult {
   const wb = store.wb;
   const sheet = store.sheet;
   const lang = store.language;
@@ -269,7 +290,8 @@ export function validateFormula(task: FormulaTask, store: WorkbookStore): Valida
         const other: Locale = lang === 'fr' ? 'en' : 'fr';
         const here = parseFormula(`=${v}`, lang);
         const there = parseFormula(`=${v}`, other);
-        if (here.ok) {
+        // A lone word ("Total") parses as a defined name: that is text, not a forgotten "=".
+        if (here.ok && here.ast.type !== 'name') {
           feedback.push({
             kind: 'error',
             code: 'missing-equals',
@@ -277,7 +299,7 @@ export function validateFormula(task: FormulaTask, store: WorkbookStore): Valida
           });
           continue;
         }
-        if (there.ok) {
+        if (there.ok && there.ast.type !== 'name') {
           feedback.push({
             kind: 'error',
             code: 'wrong-language',
@@ -295,10 +317,30 @@ export function validateFormula(task: FormulaTask, store: WorkbookStore): Valida
     if (feedback.length) return failure(feedback, wrong);
   }
 
-  // 3. Error values
+  // 3. Starting data changed
+  if (opts.spec) {
+    const start = startingSheet(opts.spec, store);
+    const changed = Object.keys(opts.spec.cells).filter(
+      (a) => !targets.includes(a) && !sameValue(wb.getValue(sheet, a), start.wb.getValue(start.sheet, a)),
+    );
+    if (changed.length)
+      return failure(
+        [
+          {
+            kind: 'error',
+            message: `Les données de départ ont changé (en {cell:${changed[0]}}). Remets-les ou clique sur « Recommencer l'exercice ».`,
+          },
+        ],
+        changed,
+      );
+  }
+
+  // 4. Error values (unless the expected result is that same error)
+  const ref = referenceWorkbook(wb, sheet, task, targets);
   for (const t of targets) {
     const v = wb.getValue(sheet, t);
-    if (v instanceof ExcelError)
+    const want = ref.getValue(sheet, t);
+    if (v instanceof ExcelError && !(want instanceof ExcelError && want.code === v.code))
       return failure(
         [
           {
@@ -311,8 +353,7 @@ export function validateFormula(task: FormulaTask, store: WorkbookStore): Valida
       );
   }
 
-  // 4. Values
-  const ref = referenceWorkbook(wb, sheet, task, targets);
+  // 5. Values
   const wrong = compareTargets(wb, ref, sheet, targets, tolerance);
   const studentFirst = formulaOf(wb, sheet, targets[0]!);
 
@@ -328,8 +369,7 @@ export function validateFormula(task: FormulaTask, store: WorkbookStore): Valida
         });
         if (compareTargets(wb, alt, sheet, targets, tolerance).length === 0) message = d.message;
       } else if (d.kind === 'ifValueEquals') {
-        const v = specValue(d.value);
-        if (sameValue(wb.getValue(sheet, targets[0]!), v as Scalar, tolerance)) message = d.message;
+        if (sameValue(wb.getValue(sheet, targets[0]!), specScalar(d.value), tolerance)) message = d.message;
       } else {
         message = d.detect(ctx);
       }
@@ -361,8 +401,21 @@ export function validateFormula(task: FormulaTask, store: WorkbookStore): Valida
     return failure(feedback, wrong);
   }
 
-  // 5. Rules on the formulas themselves
+  // 6. Rules on the formulas themselves
   const formulas = targets.map((t) => formulaOf(wb, sheet, t)).filter((f): f is NonNullable<typeof f> => !!f);
+  const expectedAst = 'formula' in task.expected ? parseFormula(task.expected.formula, 'en') : undefined;
+  if (expectedAst?.ok && hasReferences(expectedAst.ast) && formulas.some((f) => !hasReferences(f.ast)))
+    return failure(
+      [
+        {
+          kind: 'error',
+          code: 'hardcoded-value',
+          message:
+            'Le résultat est bon, mais tu as tapé le résultat. Utilise des références pour que le calcul se mette à jour.',
+        },
+      ],
+      targets,
+    );
   for (const fn of rules.requireFunctions ?? []) {
     if (!formulas.every((f) => functionsIn(f.ast).has(fn.toUpperCase())))
       return failure([
@@ -414,7 +467,7 @@ export function validateFormula(task: FormulaTask, store: WorkbookStore): Valida
       ]);
   }
 
-  // 6. Perturbations
+  // 7. Perturbations
   for (const p of rules.perturb ?? []) {
     const s = cloneWorkbook(wb);
     const r = cloneWorkbook(ref);
@@ -472,7 +525,11 @@ function shape(tokens: Token[], row: number, col: number): string {
     .join(' ');
 }
 
-function checkOne(c: SheetCheck, store: WorkbookStore): { ok: boolean; message: string; cells: string[] } {
+function checkOne(
+  c: SheetCheck,
+  store: WorkbookStore,
+  spec?: SheetSpec,
+): { ok: boolean; message: string; cells: string[] } {
   const { wb, sheet } = store;
   const fail = (message: string, cells: string[] = []) => ({
     ok: false,
@@ -502,7 +559,7 @@ function checkOne(c: SheetCheck, store: WorkbookStore): { ok: boolean; message: 
         if (typeof v === 'string' && v.startsWith('=')) {
           setShifted(ref, sheet, v, a, a);
           expected = ref.getValue(sheet, a);
-        } else expected = v as Scalar;
+        } else expected = specScalar(spec);
         if (!sameValue(wb.getValue(sheet, a), expected)) bad.push(a);
       }
       return bad.length ? fail(`La valeur de {cell:${bad[0]}} n'est pas celle attendue.`, bad) : pass;
@@ -546,6 +603,28 @@ function checkOne(c: SheetCheck, store: WorkbookStore): { ok: boolean; message: 
           if (cmp < 0) break;
         }
       }
+      // A sort keeps rows together: the rows must be the starting rows, in any order.
+      if (spec) {
+        const start = startingSheet(spec, store);
+        const rowsOf = (w: Workbook, sh: string) => {
+          const out: string[] = [];
+          for (let r = top; r <= area.bottom; r++) {
+            const row: unknown[] = [];
+            for (let col = area.left; col <= area.right; col++) {
+              const v = w.getValue(sh, addr(r, col));
+              row.push(v instanceof ExcelError ? `#${v.code}` : isEmpty(v) ? null : v);
+            }
+            out.push(JSON.stringify(row));
+          }
+          return out.sort();
+        };
+        const a = rowsOf(wb, sheet);
+        const b = rowsOf(start.wb, start.sheet);
+        if (a.some((x, i) => x !== b[i]))
+          return fail(
+            `Les lignes de {cell:${c.range}} ont été modifiées : un tri garde chaque ligne entière. Recommence et trie toute la plage.`,
+          );
+      }
       return pass;
     }
     case 'filtered': {
@@ -576,16 +655,21 @@ function checkOne(c: SheetCheck, store: WorkbookStore): { ok: boolean; message: 
   }
 }
 
-function runChecks(checks: SheetCheck[], store: WorkbookStore, successMessage: string): ValidationResult {
+function runChecks(
+  checks: SheetCheck[],
+  store: WorkbookStore,
+  successMessage: string,
+  spec?: SheetSpec,
+): ValidationResult {
   for (const c of checks) {
-    const r = checkOne(c, store);
+    const r = checkOne(c, store, spec);
     if (!r.ok) return failure([{ kind: 'error', message: r.message }], r.cells);
   }
   return success(successMessage);
 }
 
 export function validateManipulation(ex: ManipulationExercise, store: WorkbookStore): ValidationResult {
-  return runChecks(ex.checks, store, 'Bravo, c’est fait !');
+  return runChecks(ex.checks, store, 'Bravo, c’est fait !', ex.sheet);
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -600,7 +684,7 @@ export function validateChallengeTask(
   const task = ex.tasks[index];
   if (!task) throw new Error(`Tâche ${index} inexistante`);
   if (task.kind === 'formula') return validateFormula(task, store);
-  if (task.kind === 'manipulation') return runChecks(task.checks, store, 'Bravo, tâche réussie !');
+  if (task.kind === 'manipulation') return runChecks(task.checks, store, 'Bravo, tâche réussie !', ex.sheet);
   const text = (answer ?? '').trim();
   if (!text) return failure([{ kind: 'error', message: 'Écris ta réponse avant de vérifier.' }]);
   if (typeof task.answer === 'number') {

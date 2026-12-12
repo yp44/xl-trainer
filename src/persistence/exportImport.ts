@@ -1,7 +1,14 @@
 /** JSON export and import of preferences and progress (docs/ARCHITECTURE.md §9.3). */
 import { z } from 'zod';
 import { PrefsSchema, type Prefs } from './prefs';
-import { ProgressSchema, type ExerciseProgress, type ModuleProgress, type Progress } from './progress';
+import { majorVersion } from '../sdk/manifest';
+import {
+  archiveKey,
+  ProgressSchema,
+  type ExerciseProgress,
+  type ModuleProgress,
+  type Progress,
+} from './progress';
 
 export const EXPORT_FORMAT = 'xltrainer-progress';
 export const EXPORT_SCHEMA_VERSION = 1;
@@ -108,10 +115,23 @@ function mergeModule(a: ModuleProgress, b: ModuleProgress): ModuleProgress {
   return out;
 }
 
-/** Keeps the most advanced state of each module and exercise. */
+/**
+ * Keeps the most advanced state of each module and exercise. Records of different major
+ * versions are not mixed: the newer major wins and the older one is kept aside.
+ */
 export function mergeProgress(current: Progress, imported: Progress): Progress {
   const modules: Record<string, ModuleProgress> = { ...current.modules };
-  for (const [id, m] of Object.entries(imported.modules))
-    modules[id] = modules[id] ? mergeModule(modules[id], m) : m;
+  for (const [id, m] of Object.entries(imported.modules)) {
+    const here = modules[id];
+    if (!here) modules[id] = m;
+    else if (majorVersion(here.version) === majorVersion(m.version)) modules[id] = mergeModule(here, m);
+    else {
+      const [newer, older] = majorVersion(m.version) > majorVersion(here.version) ? [m, here] : [here, m];
+      modules[id] = newer;
+      const key = archiveKey(id, older.version);
+      const kept = modules[key];
+      modules[key] = kept ? mergeModule(kept, older) : older;
+    }
+  }
   return { modules };
 }

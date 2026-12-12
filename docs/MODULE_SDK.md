@@ -302,7 +302,8 @@ Pendant le module
   9. Brouillon de la feuille sauvegardé (anti-rebond de 500 ms)
 
 Fin
- 10. Toutes les étapes d'exercice réussies → module « terminé »
+ 10. « Terminer » sur la dernière étape → module « terminé » (l'élève n'est jamais bloqué ;
+     chaque exercice garde son propre état réussi / à faire)
      (une étape d'explication est validée en la passant)
 ```
 
@@ -481,6 +482,8 @@ test('total Nord', () => {
 - QCM : la liste des ids cochés, par exemple `['b']` ;
 - manipulation : une fonction `(store) => { ... }` qui agit sur la feuille ;
 - tâche « réponse » d'un défi : le texte de la réponse (option `task` pour choisir la tâche).
+
+Pour un exercice de formule, `testExercise` (comme l'application) refuse aussi une réponse obtenue en modifiant les données de départ, et une formule sans référence alors que la formule attendue en a (`=150`) donne le diagnostic `hardcoded-value`, même sans perturbation. Une valeur d'erreur Excel est acceptée si c'est le résultat attendu. Avec `expected.values`, chaque cellule de la cible doit avoir une valeur attendue.
 
 Une saisie refusée par le simulateur (syntaxe invalide) compte comme rejetée, sauf si un diagnostic ou un message est attendu.
 

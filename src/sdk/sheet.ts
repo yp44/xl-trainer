@@ -72,10 +72,19 @@ export function isoToSerial(iso: string): number {
   return serialFromYmd(Number(m[1]), Number(m[2]), Number(m[3]));
 }
 
-function timeToFraction(t: string): number {
+export function timeToFraction(t: string): number {
   const m = /^(\d{1,2}):(\d{2})(?::(\d{2}))?$/.exec(t);
   if (!m) throw new Error(`Heure invalide : ${t}`);
   return (Number(m[1]) * 3600 + Number(m[2]) * 60 + Number(m[3] ?? 0)) / 86400;
+}
+
+/** The value a cell spec stores: dates and times become serial numbers, as in applyCells. */
+export function specScalar(spec: CellSpec): string | number | boolean {
+  const obj: CellSpecObject = typeof spec === 'object' ? spec : { v: spec };
+  if (typeof obj.v === 'string' && (obj.format === 'date' || obj.format === 'longDate'))
+    return isoToSerial(obj.v);
+  if (typeof obj.v === 'string' && obj.format === 'time') return timeToFraction(obj.v);
+  return obj.v;
 }
 
 /** Writes spec cells into a sheet. Throws with the address on an invalid canonical formula. */
@@ -197,7 +206,11 @@ export function restoreWorkbook(wb: Workbook, json: unknown): boolean {
   try {
     wb.batch(() => {
       wb.importState({ sheets: before.sheets.map(([n]) => [n, []]), names: before.names });
-      for (const [sheet, cells] of Object.entries(parsed.data.sheets)) {
+      // Sheets are matched by position when the name differs: the default sheet name depends on
+      // the function language at creation time (Feuil1 / Sheet1).
+      const names = before.sheets.map(([n]) => n);
+      for (const [i, [saved, cells]] of Object.entries(parsed.data.sheets).entries()) {
+        const sheet = wb.hasSheet(saved) ? saved : (names[i] ?? saved);
         if (!wb.hasSheet(sheet)) wb.addSheet(sheet);
         for (const [addr, c] of Object.entries(cells)) {
           if (c.f !== undefined) {

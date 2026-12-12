@@ -84,7 +84,7 @@ function run(ex: Exercise, answer: Answer | 'solution', task: number): Validatio
       if (!r.ok) return `saisie refusée par le simulateur : ${r.message}`;
     }
   }
-  if (ex.type === 'formula') return validateFormula(ex, store);
+  if (ex.type === 'formula') return validateFormula(ex, store, { spec: ex.sheet });
   if (ex.type === 'manipulation') return validateManipulation(ex, store);
   return validateChallengeTask(ex, task, store, text);
 }

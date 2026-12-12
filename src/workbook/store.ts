@@ -151,6 +151,8 @@ const MSG = {
   noCol: 'Il n’y a rien à gauche à recopier.',
   emptyFilter: 'Sélectionne une cellule du tableau à filtrer.',
   locked: 'Ces cellules sont protégées pour cet exercice.',
+  decorated:
+    "Cette action n'est pas disponible sur des cellules mises en forme par l'exercice (gras, note) : le simulateur ne sait pas encore déplacer leur mise en forme.",
 };
 
 const ok: StoreResult = { ok: true };
@@ -240,6 +242,19 @@ export class WorkbookStore {
 
   decoration(pos: Pos): CellDecoration | undefined {
     return this.sheet === this.lockedSheet ? this.decorations.get(`${pos.row},${pos.col}`) : undefined;
+  }
+
+  /**
+   * Bold and notes are attached to positions, not carried by cell data. Actions that would move
+   * or overwrite them are refused rather than leaving the formatting in the wrong place.
+   */
+  hasDecoration(area: Area): boolean {
+    if (this.sheet !== this.lockedSheet) return false;
+    for (const key of this.decorations.keys()) {
+      const [r, c] = key.split(',').map(Number) as [number, number];
+      if (r >= area.top && r <= area.bottom && c >= area.left && c <= area.right) return true;
+    }
+    return false;
   }
 
   isLocked(area: Area): boolean {
@@ -733,6 +748,7 @@ export class WorkbookStore {
     if (this.spillPartIn(area)) return fail(MSG.spillPart);
     if (mode === 'cut' && this.hasHiddenRows(area)) return fail(MSG.hidden);
     if (mode === 'cut' && this.isLocked(area)) return fail(MSG.locked);
+    if (this.hasDecoration(area)) return fail(MSG.decorated);
     const rows: number[] = [];
     for (let r = area.top; r <= area.bottom; r++) if (!this.isRowHidden(r)) rows.push(r);
     this.clipboard = { mode, sheet: this.sheet, area, rows };
@@ -780,6 +796,7 @@ export class WorkbookStore {
     if (!this.insideGrid(target)) return fail(MSG.outside);
     if (this.hasHiddenRows(target)) return fail(MSG.hidden);
     if (this.isLocked(target)) return fail(MSG.locked);
+    if (this.hasDecoration(target)) return fail(MSG.decorated);
 
     if (c.mode === 'cut') {
       if (c.sheet !== this.sheet) return fail(MSG.cutSheet);
@@ -828,6 +845,7 @@ export class WorkbookStore {
     if (!this.insideGrid(target)) return fail(MSG.outside);
     if (this.hasHiddenRows(target)) return fail(MSG.hidden);
     if (this.isLocked(target)) return fail(MSG.locked);
+    if (this.hasDecoration(target)) return fail(MSG.decorated);
     return this.mutate('copyPaste', () => {
       for (let i = 0; i < grid.length; i++) {
         for (let j = 0; j < grid[i]!.length; j++) {
@@ -887,6 +905,7 @@ export class WorkbookStore {
     if (!this.insideGrid(target)) return fail(MSG.outside);
     if (this.hasHiddenRows(target)) return fail(MSG.hidden);
     if (this.isLocked(target)) return fail(MSG.locked);
+    if (this.hasDecoration(target)) return fail(MSG.decorated);
 
     const vertical = dir === 'down' || dir === 'up';
     const backward = dir === 'up' || dir === 'left';
@@ -964,6 +983,7 @@ export class WorkbookStore {
     const s = this.area();
     if (this.hasHiddenRows(s)) return fail(MSG.hidden);
     if (this.isLocked(s)) return fail(MSG.locked);
+    if (this.hasDecoration(s)) return fail(MSG.decorated);
     const down = dir === 'down';
     const single = down ? s.top === s.bottom : s.left === s.right;
     const srcIndex = down ? (single ? s.top - 1 : s.top) : single ? s.left - 1 : s.left;
@@ -1076,8 +1096,10 @@ export class WorkbookStore {
     if (!this.features.sort || !this.features.edit) return fail(DISABLED_MESSAGE);
     const area = opts.area ?? this.currentRegion(this.selection.active);
     if (this.hasHiddenRows(area)) return fail(MSG.hidden);
-    if (this.isLocked(area)) return fail(MSG.locked);
     const top = opts.header ? area.top + 1 : area.top;
+    // A locked or bold header row is not moved by the sort.
+    if (this.isLocked({ ...area, top })) return fail(MSG.locked);
+    if (this.hasDecoration({ ...area, top })) return fail(MSG.decorated);
     for (const p of this.cellsOf({ ...area, top }, false)) {
       const d = this.wb.getCellAt(this.sheet, p.row, p.col);
       if (d?.input.kind === 'formula' || this.wb.spillGhostAnchor(this.sheet, p.row, p.col))

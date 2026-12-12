@@ -19,8 +19,37 @@ import type { WorkbookStore } from '../../workbook/store';
 import { useShell } from '../context';
 import type { RegistryEntry } from '../registry/registry';
 import { withToday } from './sheets';
+import { Confirm } from '../Confirm';
 
 const DRAFT_DELAY = 500;
+
+interface Draft {
+  moduleVersion: string;
+  sheet: unknown;
+  /** Challenge tasks already done. */
+  tasks?: boolean[];
+}
+
+/** Hints of the current challenge task, revealed one by one. */
+function TaskHints({ hints }: { hints: string[] }) {
+  const [shown, setShown] = useState(0);
+  return (
+    <div className="exercise-hints">
+      {shown > 0 && (
+        <ol>
+          {hints.slice(0, shown).map((h, i) => (
+            <li key={i}>
+              <RichText text={h} />
+            </li>
+          ))}
+        </ol>
+      )}
+      <button type="button" onClick={() => setShown((n) => n + 1)} disabled={shown >= hints.length}>
+        💡 Un indice pour cette tâche
+      </button>
+    </div>
+  );
+}
 
 const READ_ONLY = {
   edit: false,
@@ -30,30 +59,6 @@ const READ_ONLY = {
   autosum: false,
   autocomplete: false,
 } as const;
-
-function Confirm({
-  question,
-  yes,
-  onYes,
-  onNo,
-}: {
-  question: string;
-  yes: string;
-  onYes: () => void;
-  onNo: () => void;
-}) {
-  return (
-    <div className="confirm" role="group" aria-label={question}>
-      <p>{question}</p>
-      <button type="button" className="primary" onClick={onYes}>
-        {yes}
-      </button>{' '}
-      <button type="button" onClick={onNo}>
-        Annuler
-      </button>
-    </div>
-  );
-}
 
 function FeedbackList({ items }: { items: Feedback[] }) {
   return (
@@ -76,15 +81,21 @@ export function ExerciseRunner({ entry, exercise }: { entry: RegistryEntry; exer
   const hasSheet = exercise.type !== 'quiz' || !!exercise.sheet;
   const editable = exercise.type !== 'quiz';
 
+  // The draft is tied to the module version: a draft of other content is dropped.
+  const [initialDraft] = useState((): Draft | undefined => {
+    if (!editable) return undefined;
+    const d = storage.get(draftKey) as Partial<Draft> | undefined;
+    if (d && d.moduleVersion === version && d.sheet !== undefined) return d as Draft;
+    if (d !== undefined) storage.remove(draftKey);
+    return undefined;
+  });
+
   const makeStore = (withDraft: boolean): WorkbookStore | null => {
     const spec = exercise.type === 'quiz' ? exercise.sheet : exercise.sheet;
     if (!spec) return null;
     const features = exercise.type === 'quiz' ? READ_ONLY : exercise.features;
     const s = createSheetStore(withToday(spec, today), { language, ...(features ? { features } : {}) });
-    if (withDraft && editable) {
-      const draft = storage.get(draftKey);
-      if (draft !== undefined && !restoreWorkbook(s.wb, draft)) storage.remove(draftKey);
-    }
+    if (withDraft && initialDraft && !restoreWorkbook(s.wb, initialDraft.sheet)) storage.remove(draftKey);
     return s;
   };
 
@@ -96,12 +107,32 @@ export function ExerciseRunner({ entry, exercise }: { entry: RegistryEntry; exer
   const [confirm, setConfirm] = useState<'solution' | 'restart' | null>(null);
   const [solution, setSolution] = useState(false);
   const [selected, setSelected] = useState<string[]>([]);
-  const [taskIndex, setTaskIndex] = useState(0);
-  const [tasksDone, setTasksDone] = useState<boolean[]>(() =>
-    exercise.type === 'challenge' ? exercise.tasks.map(() => saved?.status === 'passed') : [],
-  );
+  const [tasksDone, setTasksDone] = useState<boolean[]>(() => {
+    if (exercise.type !== 'challenge') return [];
+    const fromDraft = initialDraft?.tasks;
+    if (fromDraft && fromDraft.length === exercise.tasks.length) return fromDraft.map(Boolean);
+    return exercise.tasks.map(() => saved?.status === 'passed');
+  });
+  // Challenge tasks are done in order: the current task is the first one not done yet.
+  const firstUndone = tasksDone.findIndex((d) => !d);
+  const taskIndex = firstUndone >= 0 ? firstUndone : Math.max(tasksDone.length - 1, 0);
+  const tasksRef = useRef(tasksDone);
   const [answer, setAnswer] = useState('');
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [attempt, setAttempt] = useState(0);
+  // Focus to restore after a confirmation closes (the trigger, or the solution).
+  const refocus = useRef<'solution' | 'restart' | 'solution-shown' | null>(null);
+  const solutionTrigger = useRef<HTMLButtonElement>(null);
+  const restartTrigger = useRef<HTMLButtonElement>(null);
+  const solutionHeading = useRef<HTMLHeadingElement>(null);
+  useEffect(() => {
+    const target = refocus.current;
+    if (!target) return;
+    refocus.current = null;
+    ({ solution: solutionTrigger, restart: restartTrigger, 'solution-shown': solutionHeading })[
+      target
+    ].current?.focus();
+  });
 
   useEffect(() => store?.setLanguage(language), [store, language]);
 
@@ -110,7 +141,9 @@ export function ExerciseRunner({ entry, exercise }: { entry: RegistryEntry; exer
     if (!store || !editable) return;
     const save = () => {
       timer.current = null;
-      storage.set(draftKey, serializeWorkbook(store.wb));
+      const draft: Draft = { moduleVersion: version, sheet: serializeWorkbook(store.wb) };
+      if (tasksRef.current.length) draft.tasks = tasksRef.current;
+      storage.set(draftKey, draft);
     };
     const unsubscribe = store.wb.subscribe(() => {
       if (timer.current) clearTimeout(timer.current);
@@ -123,7 +156,15 @@ export function ExerciseRunner({ entry, exercise }: { entry: RegistryEntry; exer
         save();
       }
     };
-  }, [store, editable, storage, draftKey]);
+  }, [store, editable, storage, draftKey, version]);
+
+  // Challenge progress is saved with the draft as soon as a task is done.
+  useEffect(() => {
+    if (tasksRef.current === tasksDone) return;
+    tasksRef.current = tasksDone;
+    if (!store) return;
+    storage.set(draftKey, { moduleVersion: version, sheet: serializeWorkbook(store.wb), tasks: tasksDone });
+  }, [tasksDone, store, storage, draftKey, version]);
 
   const check = () => {
     let r: ValidationResult;
@@ -135,7 +176,7 @@ export function ExerciseRunner({ entry, exercise }: { entry: RegistryEntry; exer
     } else if (!store) {
       return;
     } else if (exercise.type === 'formula') {
-      r = validateFormula(exercise, store);
+      r = validateFormula(exercise, store, { spec: withToday(exercise.sheet, today) });
       passed = r.ok;
     } else if (exercise.type === 'manipulation') {
       r = validateManipulation(exercise, store);
@@ -146,16 +187,10 @@ export function ExerciseRunner({ entry, exercise }: { entry: RegistryEntry; exer
       const done = tasksDone.map((d, i) => d || (i === taskIndex && r.ok));
       setTasksDone(done);
       passed = done.every(Boolean);
-      if (r.ok) {
-        const next = done.findIndex((d, i) => !d && i > taskIndex);
-        const first = done.findIndex((d) => !d);
-        if (next >= 0 || first >= 0) {
-          setTaskIndex(next >= 0 ? next : first);
-          setAnswer('');
-        }
-      }
+      if (r.ok) setAnswer('');
     }
     setResult(r);
+    setAttempt((n) => n + 1);
     setAttempted(true);
     progress.recordAttempt(moduleId, version, exercise.id, passed);
   };
@@ -166,6 +201,7 @@ export function ExerciseRunner({ entry, exercise }: { entry: RegistryEntry; exer
   };
 
   const showSolution = () => {
+    refocus.current = 'solution-shown';
     setConfirm(null);
     setSolution(true);
     progress.recordSolutionViewed(moduleId, version, exercise.id);
@@ -189,10 +225,10 @@ export function ExerciseRunner({ entry, exercise }: { entry: RegistryEntry; exer
     setSelected([]);
     setAnswer('');
     setConfirm(null);
+    refocus.current = 'restart';
     setSolution(false);
     if (exercise.type === 'challenge') {
       setTasksDone(exercise.tasks.map(() => false));
-      setTaskIndex(0);
     }
   };
 
@@ -226,13 +262,14 @@ export function ExerciseRunner({ entry, exercise }: { entry: RegistryEntry; exer
               className={tasksDone[i] ? 'task-done' : ''}
             >
               <span aria-hidden="true">{tasksDone[i] ? '✔ ' : i === taskIndex ? '▶ ' : '○ '}</span>
-              <button type="button" className="link" onClick={() => setTaskIndex(i)}>
-                <RichText text={t.kind === 'answer' ? t.question : t.instructions} />
-              </button>
+              <RichText text={t.kind === 'answer' ? t.question : t.instructions} />
               {tasksDone[i] && <span className="visually-hidden"> (réussie)</span>}
             </li>
           ))}
         </ol>
+        {(task.hints?.length ?? 0) > 0 && !tasksDone[taskIndex] && (
+          <TaskHints key={taskIndex} hints={task.hints ?? []} />
+        )}
         {task.kind === 'answer' && (
           <label className="challenge-answer">
             Ta réponse{' '}
@@ -266,7 +303,12 @@ export function ExerciseRunner({ entry, exercise }: { entry: RegistryEntry; exer
             {checkLabel}
           </button>
           <div data-testid="feedback" aria-live="polite" className="exercise-feedback">
-            {result && <FeedbackList items={result.feedback} />}
+            {/* A new node per check, so a repeated message is announced again. */}
+            {result && (
+              <div key={attempt}>
+                <FeedbackList items={result.feedback} />
+              </div>
+            )}
           </div>
           {exercise.hints.length > 0 && (
             <div className="exercise-hints">
@@ -286,7 +328,7 @@ export function ExerciseRunner({ entry, exercise }: { entry: RegistryEntry; exer
             </div>
           )}
           {canSeeSolution && !solution && confirm !== 'solution' && (
-            <button type="button" onClick={() => setConfirm('solution')}>
+            <button ref={solutionTrigger} type="button" onClick={() => setConfirm('solution')}>
               Voir la solution
             </button>
           )}
@@ -295,12 +337,17 @@ export function ExerciseRunner({ entry, exercise }: { entry: RegistryEntry; exer
               question="Tu veux vraiment voir la solution ? Tu pourras refaire l'exercice ensuite."
               yes="Oui, voir la solution"
               onYes={showSolution}
-              onNo={() => setConfirm(null)}
+              onNo={() => {
+                refocus.current = 'solution';
+                setConfirm(null);
+              }}
             />
           )}
           {solution && (
             <div className="exercise-solution">
-              <h3>Solution</h3>
+              <h3 ref={solutionHeading} tabIndex={-1}>
+                Solution
+              </h3>
               <p>
                 <RichText text={exercise.solution.explanation} />
               </p>
@@ -317,10 +364,13 @@ export function ExerciseRunner({ entry, exercise }: { entry: RegistryEntry; exer
                 question="Recommencer l'exercice ? La feuille reprend son état de départ."
                 yes="Oui, recommencer"
                 onYes={restart}
-                onNo={() => setConfirm(null)}
+                onNo={() => {
+                  refocus.current = 'restart';
+                  setConfirm(null);
+                }}
               />
             ) : (
-              <button type="button" onClick={() => setConfirm('restart')}>
+              <button ref={restartTrigger} type="button" onClick={() => setConfirm('restart')}>
                 ↺ Recommencer l'exercice
               </button>
             )}

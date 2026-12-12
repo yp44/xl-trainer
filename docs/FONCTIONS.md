@@ -483,6 +483,11 @@ Je n'ai pas pu confirmer ces comportements dans une source Microsoft. Le moteur 
 52. Insertion d'une feuille : non annulable et vide l'historique d'annulation (supposé).
 53. Somme automatique avec une plage de nombres sélectionnée (Excel écrit le total à côté) : refusée en attendant.
 
+### 8.6 Ajouts de la phase 3 (coquille)
+
+54. Le gras et les notes posés par un exercice restent attachés à leur position. Pour ne jamais les laisser au mauvais endroit, copier, couper, coller, recopier ou trier des cellules qui en portent est refusé (message explicite). Excel déplacerait la mise en forme avec la cellule : à simuler plus tard.
+55. Tri d'une plage dont l'en-tête est protégé ou en gras : autorisé, l'en-tête ne bouge pas.
+
 ## 9. Stratégie de tests de référence
 
 - Un fichier de tests par famille (`engine/__tests__/math.test.ts`…), format tabulaire :

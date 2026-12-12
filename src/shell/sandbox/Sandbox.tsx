@@ -11,6 +11,7 @@ import { useModule } from '../module/useModule';
 import { withToday } from '../module/sheets';
 import type { RegistryEntry } from '../registry/registry';
 import { href } from '../router';
+import { Confirm } from '../Confirm';
 
 export const SANDBOX_ROWS = 50;
 export const SANDBOX_COLS = 26;
@@ -82,6 +83,13 @@ function SandboxView({
   const [store, setStore] = useState(() => make(true));
   const [confirm, setConfirm] = useState(false);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const refocus = useRef(false);
+  const resetTrigger = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (!refocus.current) return;
+    refocus.current = false;
+    resetTrigger.current?.focus();
+  });
 
   useEffect(() => store.setLanguage(language), [store, language]);
   useEffect(() => {
@@ -107,6 +115,7 @@ function SandboxView({
     timer.current = null;
     storage.remove(key);
     setStore(make(false));
+    refocus.current = true;
     setConfirm(false);
   };
 
@@ -119,17 +128,17 @@ function SandboxView({
         </h1>
         <div className="sandbox-actions">
           {confirm ? (
-            <div className="confirm" role="group" aria-label="Réinitialiser le bac à sable">
-              <span>Tout effacer et repartir des données de départ ?</span>{' '}
-              <button type="button" className="primary" onClick={reset}>
-                Oui, réinitialiser
-              </button>{' '}
-              <button type="button" onClick={() => setConfirm(false)}>
-                Annuler
-              </button>
-            </div>
+            <Confirm
+              question="Tout effacer et repartir des données de départ ?"
+              yes="Oui, réinitialiser"
+              onYes={reset}
+              onNo={() => {
+                refocus.current = true;
+                setConfirm(false);
+              }}
+            />
           ) : (
-            <button type="button" onClick={() => setConfirm(true)}>
+            <button ref={resetTrigger} type="button" onClick={() => setConfirm(true)}>
               ↺ Réinitialiser
             </button>
           )}

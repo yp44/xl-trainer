@@ -1,10 +1,11 @@
 /** End of a module (docs/UX.md §5.5). */
 import { useShell } from '../context';
-import { href } from '../router';
+import { KEYS } from '../../persistence/storage';
+import { href, navigate } from '../router';
 import { ModuleNotFound } from './ModulePage';
 
 export function ModuleEnd({ id }: { id: string }) {
-  const { registry, progress } = useShell();
+  const { registry, progress, storage } = useShell();
   const entry = registry.modules.find((e) => e.id === id);
   if (!entry) return <ModuleNotFound />;
   const p = progress.get(id);
@@ -30,7 +31,15 @@ export function ModuleEnd({ id }: { id: string }) {
       <p className="module-end-links">
         {next && <a href={href.module(next.id)}>{`${next.manifest.title} →`}</a>}
         <a href={href.catalogue()}>Retour au catalogue</a>
-        <a href={href.module(id, 1)}>Refaire les exercices</a>
+        <button
+          type="button"
+          onClick={() => {
+            for (const k of storage.keys(KEYS.draft(id, ''))) storage.remove(k);
+            navigate(href.module(id, 1));
+          }}
+        >
+          Refaire les exercices
+        </button>
       </p>
     </main>
   );

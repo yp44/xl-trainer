@@ -49,6 +49,11 @@ export function moduleStatus(p: ModuleProgress | undefined, version: string): Mo
   return { state: 'in-progress', step: p.currentStep + 1, total: p.totalSteps, oldVersion: false };
 }
 
+/** Older major versions are kept under `<id>@v<major>`. */
+export const ARCHIVE_SEP = '@v';
+export const archiveKey = (id: string, version: string): string =>
+  `${id}${ARCHIVE_SEP}${majorVersion(version)}`;
+
 const newExercise = (): ExerciseProgress => ({
   status: 'todo',
   attempts: 0,
@@ -72,6 +77,20 @@ export class ProgressStore {
     return this.data.modules[moduleId];
   }
 
+  /** Progress kept from the most recent older major version, if any. */
+  archived(moduleId: string): ModuleProgress | undefined {
+    const keys = Object.keys(this.data.modules).filter((k) => k.startsWith(`${moduleId}${ARCHIVE_SEP}`));
+    keys.sort((a, b) => Number(b.split(ARCHIVE_SEP)[1]) - Number(a.split(ARCHIVE_SEP)[1]));
+    return keys[0] ? this.data.modules[keys[0]] : undefined;
+  }
+
+  /** Re-reads storage (another tab may have written). */
+  reload(): void {
+    const r = ProgressSchema.safeParse(this.storage.get(KEYS.progress));
+    this.data = r.success ? r.data : emptyProgress();
+    for (const l of this.listeners) l();
+  }
+
   all(): Progress {
     return this.data;
   }
@@ -82,20 +101,28 @@ export class ProgressStore {
   }
 
   private save(): void {
-    this.data = { modules: { ...this.data.modules } };
     this.storage.set(KEYS.progress, this.data);
     for (const l of this.listeners) l();
   }
 
   /** The module record for a version; a new major version starts over. */
+  /**
+   * The module record for a version, copied so earlier snapshots stay unchanged. A new major
+   * version starts over; the old record is kept under `<id>@v<major>`.
+   */
   private module(id: string, version: string): ModuleProgress {
     const t = this.now().toISOString();
-    const old = this.data.modules[id];
-    const m: ModuleProgress =
-      old && majorVersion(old.version) === majorVersion(version)
-        ? { ...old, version, exercises: { ...old.exercises }, updatedAt: t }
-        : { version, currentStep: 0, totalSteps: 0, startedAt: t, updatedAt: t, exercises: {} };
-    this.data.modules[id] = m;
+    const modules = { ...this.data.modules };
+    const old = modules[id];
+    let m: ModuleProgress;
+    if (old && majorVersion(old.version) === majorVersion(version)) {
+      m = { ...old, version, exercises: { ...old.exercises }, updatedAt: t };
+    } else {
+      if (old) modules[archiveKey(id, old.version)] = old;
+      m = { version, currentStep: 0, totalSteps: 0, startedAt: t, updatedAt: t, exercises: {} };
+    }
+    modules[id] = m;
+    this.data = { modules };
     return m;
   }
 
@@ -140,7 +167,7 @@ export class ProgressStore {
   }
 
   replace(p: Progress): void {
-    this.data = p;
+    this.data = { modules: { ...p.modules } };
     this.save();
   }
 

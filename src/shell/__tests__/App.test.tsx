@@ -80,6 +80,35 @@ const demo = defineModule({
   sandbox: { rows: 5, cols: 3, cells: { A1: 42 } },
 });
 
+const defi = defineModule({
+  id: 'defi',
+  steps: [
+    {
+      kind: 'exercise',
+      id: 'defi',
+      exercise: {
+        type: 'challenge',
+        id: 'defi',
+        title: 'Le défi',
+        context: 'Tu prépares un petit bilan.',
+        hints: [],
+        solution: { explanation: '' },
+        sheet: { rows: 6, cols: 3, cells: { A1: 1, A2: 2 } },
+        tasks: [
+          {
+            kind: 'formula',
+            instructions: 'Total en A3.',
+            hints: ['Utilise {fn:SUM}.'],
+            target: 'A3',
+            expected: { formula: '=SUM(A1:A2)' },
+          },
+          { kind: 'answer', question: 'Combien vaut A3 ?', answer: 3 },
+        ],
+      },
+    },
+  ],
+});
+
 function Crash(): never {
   throw new Error('boom');
 }
@@ -115,6 +144,11 @@ function registry() {
       folder: 'introuvable',
       manifest: manifest('introuvable', { order: 4 }),
       load: () => Promise.reject(new Error('404')),
+    },
+    {
+      folder: 'defi',
+      manifest: manifest('defi', { order: 9, path: 'fonctions', level: 'intermediaire' }),
+      load: () => Promise.resolve({ default: defi }),
     },
     { folder: 'invalide', manifest: { id: 'invalide' }, load: () => Promise.resolve({ default: {} }) },
   ]);
@@ -440,5 +474,99 @@ describe('accessibility', () => {
     expect(
       results.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(' ')).join(', ')}`),
     ).toEqual([]);
+  });
+});
+
+describe('review fixes (PR 4)', () => {
+  test('focus moves into a confirmation and back to its trigger on cancel (finding 11)', async () => {
+    const { user } = setup('#/module/demo/etape/2');
+    await screen.findByText('Le total');
+    await user.click(screen.getByRole('button', { name: /Recommencer/ }));
+    expect(screen.getByRole('button', { name: 'Oui, recommencer' })).toHaveFocus();
+    await user.click(screen.getByRole('button', { name: 'Non, garder' }));
+    expect(screen.getByRole('button', { name: /Recommencer/ })).toHaveFocus();
+  });
+  test('the same feedback twice is announced again (finding 12)', async () => {
+    const { user } = setup('#/module/demo/etape/2');
+    await screen.findByText('Le total');
+    await user.click(screen.getByRole('button', { name: 'Vérifier' }));
+    const first = screen.getByTestId('feedback').firstElementChild;
+    await user.click(screen.getByRole('button', { name: 'Vérifier' }));
+    expect(screen.getByTestId('feedback').firstElementChild).not.toBe(first);
+  });
+  test('a draft from another module version is not restored (finding 14)', async () => {
+    const backend = memoryBackend();
+    backend.setItem(
+      KEYS.draft('demo', 'total'),
+      JSON.stringify({
+        moduleVersion: '0.9.0',
+        sheet: { version: 1, sheets: { Feuil1: { A4: { v: 99 } } } },
+      }),
+    );
+    setup('#/module/demo/etape/2', backend);
+    await screen.findByText('Le total');
+    expect(screen.getByRole('gridcell', { name: /^A4, vide/ })).toBeInTheDocument();
+  });
+  test('a draft of the current version is restored', async () => {
+    const backend = memoryBackend();
+    backend.setItem(
+      KEYS.draft('demo', 'total'),
+      JSON.stringify({
+        moduleVersion: '1.0.0',
+        sheet: { version: 1, sheets: { Feuil1: { A4: { v: 99 } } } },
+      }),
+    );
+    setup('#/module/demo/etape/2', backend);
+    await screen.findByText('Le total');
+    expect(screen.getByRole('gridcell', { name: /^A4, 99/ })).toBeInTheDocument();
+  });
+  test('"Refaire les exercices" clears the module drafts (finding 14)', async () => {
+    const backend = memoryBackend();
+    backend.setItem(KEYS.draft('demo', 'total'), JSON.stringify({ moduleVersion: '1.0.0', sheet: {} }));
+    const { user } = setup('#/module/demo/fin', backend);
+    await user.click(screen.getByRole('button', { name: 'Refaire les exercices' }));
+    expect(backend.getItem(KEYS.draft('demo', 'total'))).toBeNull();
+    expect(window.location.hash).toBe('#/module/demo/etape/1');
+  });
+  test('progress written by another tab is picked up (finding 5)', () => {
+    const { backend } = setup('#/progression');
+    expect(screen.getByText(/Débutant 0\/3/)).toBeInTheDocument();
+    const data = {
+      modules: {
+        demo: {
+          version: '1.0.0',
+          currentStep: 0,
+          totalSteps: 3,
+          startedAt: '',
+          updatedAt: '',
+          exercises: {},
+          completedAt: 'x',
+        },
+      },
+    };
+    backend.setItem(KEYS.progress, JSON.stringify(data));
+    act(() => {
+      window.dispatchEvent(new StorageEvent('storage', { key: KEYS.progress }));
+    });
+    expect(screen.getByText(/Débutant 1\/3/)).toBeInTheDocument();
+  });
+  test('challenge: tasks in order, per-task hints, progress kept after reload (finding 15)', async () => {
+    const { user, backend, unmount } = setup('#/module/defi');
+    await screen.findByText('Le défi');
+    expect(screen.getByRole('button', { name: 'Vérifier la tâche 1' })).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: /Un indice pour cette tâche/ }));
+    expect(screen.getByText('SOMME')).toBeInTheDocument();
+    await user.click(screen.getByRole('gridcell', { name: /^A3,/ }));
+    await user.keyboard('=SOMME(A1:A2){Enter}');
+    await user.click(screen.getByRole('button', { name: 'Vérifier la tâche 1' }));
+    expect(screen.getByRole('button', { name: 'Vérifier la tâche 2' })).toBeInTheDocument();
+    unmount();
+    setup('#/module/defi', backend);
+    await screen.findByText('Le défi');
+    expect(screen.getByRole('button', { name: 'Vérifier la tâche 2' })).toBeInTheDocument();
+    await user.type(screen.getByLabelText(/Ta réponse/), '3');
+    await user.click(screen.getByRole('button', { name: 'Vérifier la tâche 2' }));
+    expect(screen.getByTestId('feedback')).toHaveTextContent('Bravo');
+    expect(JSON.parse(backend.getItem(KEYS.progress)!).modules.defi.exercises.defi.status).toBe('passed');
   });
 });

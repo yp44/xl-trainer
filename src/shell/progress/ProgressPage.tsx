@@ -1,5 +1,5 @@
 /** My progress (docs/UX.md §7): summary, export, import with preview, erase. */
-import { useState, type ChangeEvent } from 'react';
+import { useEffect, useRef, useState, type ChangeEvent } from 'react';
 import type { Locale } from '../../engine/locale/locale';
 import {
   buildExport,
@@ -14,6 +14,7 @@ import { KEYS } from '../../persistence/storage';
 import { PATHS } from '../../sdk/manifest';
 import { PATH_LABELS } from '../catalogue/search';
 import { useShell } from '../context';
+import { Confirm } from '../Confirm';
 
 const plural = (n: number, word: string) => `${n} ${word}${n > 1 ? 's' : ''}`;
 
@@ -24,6 +25,13 @@ export function ProgressPage({ onLanguage }: { onLanguage: (l: Locale) => void }
   const [error, setError] = useState('');
   const [done, setDone] = useState('');
   const [confirmErase, setConfirmErase] = useState(false);
+  const refocus = useRef(false);
+  const eraseTrigger = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (!refocus.current) return;
+    refocus.current = false;
+    eraseTrigger.current?.focus();
+  });
 
   const counts = PATHS.map((path) => {
     const all = registry.modules.filter((e) => e.manifest.path === path);
@@ -39,8 +47,11 @@ export function ProgressPage({ onLanguage }: { onLanguage: (l: Locale) => void }
     const a = document.createElement('a');
     a.href = url;
     a.download = exportFileName(now);
+    // Some browsers drop the download if the link is not in the page or the URL is revoked at once.
+    document.body.appendChild(a);
     a.click();
-    URL.revokeObjectURL(url);
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 10_000);
   };
 
   const onFile = async (e: ChangeEvent<HTMLInputElement>) => {
@@ -74,6 +85,7 @@ export function ProgressPage({ onLanguage }: { onLanguage: (l: Locale) => void }
     for (const prefix of [KEYS.draft('', '').replace(/\.\.$/, '.'), KEYS.sandbox('')]) {
       for (const k of storage.keys(prefix)) storage.remove(k);
     }
+    refocus.current = true;
     setConfirmErase(false);
     setDone('Ta progression a été effacée.');
   };
@@ -140,20 +152,18 @@ export function ProgressPage({ onLanguage }: { onLanguage: (l: Locale) => void }
       <section className="danger-zone" aria-labelledby="danger">
         <h2 id="danger">Zone sensible</h2>
         {confirmErase ? (
-          <div className="confirm" role="group" aria-label="Tout effacer">
-            <p>
-              Effacer toute ta progression, tes brouillons et tes bacs à sable ? Exporte-la d'abord si tu veux
-              la garder.
-            </p>
-            <button type="button" className="danger" onClick={erase}>
-              Oui, tout effacer
-            </button>{' '}
-            <button type="button" onClick={() => setConfirmErase(false)}>
-              Annuler
-            </button>
-          </div>
+          <Confirm
+            question="Effacer toute ta progression, tes brouillons et tes bacs à sable ? Exporte-la d'abord si tu veux la garder."
+            yes="Oui, tout effacer"
+            danger
+            onYes={erase}
+            onNo={() => {
+              refocus.current = true;
+              setConfirmErase(false);
+            }}
+          />
         ) : (
-          <button type="button" onClick={() => setConfirmErase(true)}>
+          <button ref={eraseTrigger} type="button" onClick={() => setConfirmErase(true)}>
             Tout effacer…
           </button>
         )}

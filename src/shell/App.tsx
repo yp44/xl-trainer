@@ -3,7 +3,7 @@ import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 
 import type { Locale } from '../engine/locale/locale';
 import { loadPrefs, savePrefs } from '../persistence/prefs';
 import { ProgressStore } from '../persistence/progress';
-import type { AppStorage } from '../persistence/storage';
+import { KEYS, type AppStorage } from '../persistence/storage';
 import { FunctionLanguageProvider } from '../sdk/i18n';
 import { Catalogue } from './catalogue/Catalogue';
 import { ShellContext, type Shell } from './context';
@@ -36,6 +36,14 @@ export function App({ registry, storage, today }: AppProps) {
     useCallback((fn: () => void) => progress.subscribe(fn), [progress]),
     () => progress.all(),
   );
+  // Another tab changed the progress: reload it so this tab does not overwrite it.
+  useEffect(() => {
+    const onStorage = (e: StorageEvent) => {
+      if (e.key === null || e.key === KEYS.progress) progress.reload();
+    };
+    window.addEventListener('storage', onStorage);
+    return () => window.removeEventListener('storage', onStorage);
+  }, [progress]);
   const [degraded, setDegraded] = useState(!storage.persistent);
   useEffect(() => storage.onDegraded(() => setDegraded(true)), [storage]);
   const [toast, setToast] = useState('');

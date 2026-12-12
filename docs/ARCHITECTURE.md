@@ -352,7 +352,9 @@ Clés `localStorage` versionnées :
 | `xltrainer.v1.sandbox.<moduleId>`            | Contenu du bac à sable (facultatif)                                                                       |
 | `xltrainer.v1.draft.<moduleId>.<exerciseId>` | Exercice en cours (état de la feuille), pour reprendre après rechargement                                 |
 
-- Les progrès sont indexés par `moduleId` + `exerciseId` + **version majeure du module** : si un module change de version majeure, les anciens résultats sont conservés mais signalés comme « ancienne version ».
+- Les progrès sont indexés par `moduleId` + `exerciseId` + **version majeure du module** : si un module change de version majeure, les anciens résultats sont mis de côté sous la clé `<id>@v<majeure>` (conservés, non comptés) et le module repart à zéro. Une fusion à l'import ne mélange jamais deux versions majeures.
+- Un brouillon contient la version du module (`{ moduleVersion, sheet, tasks? }`) : un brouillon d'une autre version est ignoré. « Refaire les exercices » efface les brouillons du module. Les feuilles d'un brouillon sont associées par position, car le nom par défaut (`Feuil1` / `Sheet1`) dépend de la langue choisie à la création.
+- Plusieurs onglets : l'événement `storage` recharge les progrès, pour qu'un onglet n'écrase pas ce qu'un autre a enregistré.
 - `migrations.ts` : au démarrage, si une clé `v(N-1)` existe sans `vN`, on applique la migration puis on écrit `vN`.
 - Accès protégé : `localStorage` indisponible (navigation privée stricte) ou plein → l'application fonctionne en mémoire et affiche un bandeau discret « Ta progression ne pourra pas être enregistrée ».
 - **Export** : un fichier `xltrainer-progression-AAAA-MM-JJ.json` `{ format: 'xltrainer-progress', schemaVersion: 1, exportedAt, prefs, progress }`.

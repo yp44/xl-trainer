@@ -2,7 +2,7 @@
  * Checks a module definition when the module is loaded (docs/MODULE_SDK.md §7, step 5). Every
  * canonical formula of the module is parsed: one error makes the whole module invalid.
  */
-import { parseAddress, parseArea } from '../engine/address';
+import { formatAddress, parseAddress, parseArea } from '../engine/address';
 import { parseFormula } from '../engine/formula';
 import { lookupFunction } from '../engine/locale/functions';
 import type { ChallengeTask, Exercise, FormulaTask, SheetCheck, SolutionAction } from './exercises/types';
@@ -77,10 +77,24 @@ class Checker {
   }
 
   formulaTask(where: string, t: FormulaTask): void {
-    this.address(`${where} target`, t.target);
+    this.range(`${where} target`, t.target);
     if (!isObject(t.expected)) this.add(where, 'expected manquant');
     else if ('formula' in t.expected) this.formula(`${where} expected`, t.expected.formula);
-    else this.cells(`${where} expected`, t.expected.values);
+    else {
+      this.cells(`${where} expected`, t.expected.values);
+      // Every target cell needs an expected value, and only target cells may have one.
+      const a = typeof t.target === 'string' ? parseArea(t.target.replace(/\$/g, '')) : undefined;
+      if (a && isObject(t.expected.values)) {
+        const want = new Set<string>();
+        for (let r = a.top; r <= a.bottom; r++)
+          for (let c = a.left; c <= a.right; c++) want.add(formatAddress({ row: r, col: c }));
+        const keys = Object.keys(t.expected.values);
+        for (const w of want)
+          if (!keys.includes(w)) this.add(`${where} expected`, `valeur attendue manquante pour ${w}`);
+        for (const k of keys)
+          if (!want.has(k)) this.add(`${where} expected`, `${k} n'est pas dans la cible ${t.target}`);
+      }
+    }
     const r = t.rules ?? {};
     for (const f of [...(r.requireFunctions ?? []), ...(r.forbidFunctions ?? [])])
       this.functionName(`${where} rules`, f);
