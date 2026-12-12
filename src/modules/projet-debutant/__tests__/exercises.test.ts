@@ -53,7 +53,7 @@ describe('projet débutant', () => {
     testExercise(budgetTrimestre, {
       task: 4,
       accepts: [all(format('B2:E9', 'currency'), format('F2:F7', 'percent0'))],
-      rejects: [{ input: format('F2:F7', 'percent0') }],
+      rejects: [{ input: format('F2:F7', 'percent0') }, { input: format('B2:E9', 'currency') }],
     });
     testExercise(budgetTrimestre, { task: 5, accepts: ['325', '325 €'], rejects: [{ input: '4410' }] });
   });

@@ -56,6 +56,9 @@ const LOT_2 = [
 // Third batch: the end of the beginner path (D8, D10, D11, D12) and rounding (I6).
 const LOT_3 = ['formats-nombre', 'trier-filtrer', 'messages-erreur', 'projet-debutant', 'arrondir'];
 
+// Fourth batch: text, dates, dynamic arrays and the intermediate project (I3, I4, I11, I12).
+const LOT_4 = ['travailler-texte', 'dates-heures', 'tableaux-dynamiques', 'projet-final'];
+
 describe('delivered modules', () => {
   test('the five phase 4 modules are present', () => {
     expect(modules.map((m) => m.folder)).toEqual(expect.arrayContaining(PHASE_4));
@@ -65,6 +68,33 @@ describe('delivered modules', () => {
   });
   test('the five modules of the third batch are present', () => {
     expect(modules.map((m) => m.folder)).toEqual(expect.arrayContaining(LOT_3));
+  });
+  test('the four modules of the fourth batch are present, with the catalogue prerequisites', () => {
+    expect(modules.map((m) => m.folder)).toEqual(expect.arrayContaining(LOT_4));
+    const prereq = (id: string) => modules.find((m) => m.manifest.id === id)!.manifest.prerequisites;
+    expect(prereq('travailler-texte')).toEqual(['fonctions-de-base']);
+    expect(prereq('dates-heures')).toEqual(['formats-nombre']);
+    expect(prereq('tableaux-dynamiques')).toEqual(['calculs-conditionnels', 'fonctions-recherche']);
+    expect(prereq('projet-final')).toEqual([
+      'fonctions-logiques',
+      'calculs-conditionnels',
+      'fonctions-recherche',
+      'tableaux-dynamiques',
+    ]);
+  });
+  test('the intermediate path is in catalogue order', () => {
+    const order = (id: string) => modules.find((m) => m.manifest.id === id)!.manifest.order;
+    const path = [
+      'fonctions-logiques',
+      'calculs-conditionnels',
+      'travailler-texte',
+      'dates-heures',
+      'fonctions-recherche',
+      'arrondir',
+      'tableaux-dynamiques',
+      'projet-final',
+    ];
+    expect(path.map(order)).toEqual([...path.map(order)].sort((a, b) => a - b));
   });
   test('the beginner path runs from D1 to D12 in order', () => {
     const order = (id: string) => modules.find((m) => m.manifest.id === id)!.manifest.order;
