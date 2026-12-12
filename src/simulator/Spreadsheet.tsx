@@ -17,7 +17,7 @@ import {
   type KeyboardEvent,
   type MouseEvent,
 } from 'react';
-import { colToLetters, formatArea, type Area } from '../engine/address';
+import { colToLetters, formatArea, quoteSheet, type Area } from '../engine/address';
 import { formatValue } from '../engine/numberFormat';
 import { DISABLED_MESSAGE } from '../workbook/features';
 import type { ActionName, Pos, StoreEvent, StoreResult, WorkbookStore } from '../workbook/store';
@@ -25,6 +25,7 @@ import {
   CommandMenu,
   FilterDialog,
   MoveSheetDialog,
+  NameManagerDialog,
   SortDialog,
   WidthDialog,
   type MenuItem,
@@ -142,6 +143,7 @@ export function Spreadsheet({
   const [widthOpen, setWidthOpen] = useState(false);
   const [renaming, setRenaming] = useState<{ sheet: string; text: string } | null>(null);
   const [moving, setMoving] = useState<string | null>(null);
+  const [namesOpen, setNamesOpen] = useState(false);
 
   const gridRef = useRef<HTMLDivElement>(null);
   const editorRef = useRef<HTMLInputElement>(null);
@@ -178,7 +180,7 @@ export function Spreadsheet({
       const cell = gridRef.current?.querySelector<HTMLElement>('[role="gridcell"][tabindex="0"]');
       if (cell && document.activeElement !== cell) cell.focus();
     }
-  }, [edit, version, filterCol, sortArea, menu, widthOpen, moving, renaming]);
+  }, [edit, version, filterCol, sortArea, menu, widthOpen, moving, renaming, namesOpen]);
 
   // The tab being renamed gets the focus, its name selected (as in Excel).
   const renamingSheet = renaming?.sheet;
@@ -397,6 +399,12 @@ export function Spreadsheet({
     const lower = key.toLowerCase();
     if (key !== 'Tab') releaseTab.current = false;
     const handled = () => e.preventDefault();
+    if (ctrl && key === 'F3') {
+      handled();
+      if (f.names) setNamesOpen(true);
+      else setMessage(DISABLED_MESSAGE);
+      return;
+    }
     if (e.altKey && key === 'ArrowDown') {
       handled();
       const fa = store.filter?.area;
@@ -694,6 +702,15 @@ export function Spreadsheet({
   const style = { ...themeCssVariables(), '--xl-cols': store.cols } as CSSProperties;
   const gridStyle: CSSProperties = {
     gridTemplateColumns: `44px ${visibleCols.map((c) => `${widthOf(c)}px`).join(' ')}`,
+  };
+
+  /** The selection as a sheet reference with $ signs, for « Fait référence à ». */
+  const selectionRef = () => {
+    const abs = (r: number, c: number) => `$${colToLetters(c)}$${r + 1}`;
+    const tl = abs(area.top, area.left);
+    const ref =
+      area.top === area.bottom && area.left === area.right ? tl : `${tl}:${abs(area.bottom, area.right)}`;
+    return `${quoteSheet(store.sheet)}!${ref}`;
   };
 
   const closeMenu = () => {
@@ -1010,6 +1027,18 @@ export function Spreadsheet({
         >
           Lignes et colonnes ▾
         </button>
+        <button
+          type="button"
+          aria-haspopup="dialog"
+          disabled={!f.names}
+          title={f.names ? 'Gestionnaire de noms (Ctrl+F3)' : DISABLED_MESSAGE}
+          onClick={() => {
+            if (edit && !commitEdit({})) return;
+            setNamesOpen(true);
+          }}
+        >
+          Noms…
+        </button>
         {menu?.kind === 'toolbar' && (
           <CommandMenu
             label="Lignes et colonnes"
@@ -1024,11 +1053,11 @@ export function Spreadsheet({
         <input
           aria-label="Zone Nom"
           className="xl-name-box"
-          value={nameText ?? store.activeAddress()}
+          value={nameText ?? store.nameBoxText()}
           spellCheck={false}
           autoComplete="off"
           onFocus={(e) => {
-            setNameText(store.activeAddress());
+            setNameText(store.nameBoxText());
             gridFocus.current = false;
             e.currentTarget.select();
           }}
@@ -1040,7 +1069,7 @@ export function Spreadsheet({
           onKeyDown={(e) => {
             if (e.key === 'Enter') {
               e.preventDefault();
-              const r = store.goTo(nameText ?? '');
+              const r = store.nameBoxEnter(nameText ?? '');
               if (r.ok) {
                 setNameText(null);
                 setNameError('');
@@ -1374,6 +1403,24 @@ export function Spreadsheet({
           }}
           onClose={() => {
             setWidthOpen(false);
+            backToGrid();
+          }}
+        />
+      )}
+      {namesOpen && (
+        <NameManagerDialog
+          names={store.definedNames()}
+          selection={`=${selectionRef()}`}
+          onAdd={(name, refersTo) => {
+            const r = store.defineName(name, refersTo);
+            return r.ok ? null : r.message;
+          }}
+          onDelete={(name) => {
+            const r = store.deleteName(name);
+            return r.ok ? null : r.message;
+          }}
+          onClose={() => {
+            setNamesOpen(false);
             backToGrid();
           }}
         />

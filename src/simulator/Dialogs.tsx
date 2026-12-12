@@ -350,3 +350,84 @@ export function MoveSheetDialog(props: {
     </Dialog>
   );
 }
+
+/** Formules > Gestionnaire de noms (Ctrl+F3): list, add and delete workbook-level names. */
+export function NameManagerDialog(props: {
+  names: { name: string; refersTo: string }[];
+  selection: string;
+  onAdd: (name: string, refersTo: string) => string | null;
+  onDelete: (name: string) => string | null;
+  onClose: () => void;
+}) {
+  const [name, setName] = useState('');
+  const [refersTo, setRefersTo] = useState(props.selection);
+  const [error, setError] = useState('');
+  return (
+    <Dialog label="Gestionnaire de noms" onClose={props.onClose}>
+      {props.names.length === 0 ? (
+        <p>Aucun nom défini.</p>
+      ) : (
+        <table className="xl-names">
+          <thead>
+            <tr>
+              <th scope="col">Nom</th>
+              <th scope="col">Fait référence à</th>
+              <th scope="col">Portée</th>
+              <th scope="col">
+                <span className="xl-visually-hidden">Actions</span>
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            {props.names.map((n) => (
+              <tr key={n.name}>
+                <td>{n.name}</td>
+                <td>{n.refersTo}</td>
+                <td>Classeur</td>
+                <td>
+                  <button
+                    type="button"
+                    aria-label={`Supprimer le nom ${n.name}`}
+                    onClick={() => setError(props.onDelete(n.name) ?? '')}
+                  >
+                    Supprimer
+                  </button>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+      <form
+        className="xl-name-form"
+        onSubmit={(e) => {
+          e.preventDefault();
+          const err = props.onAdd(name.trim(), refersTo);
+          setError(err ?? '');
+          if (!err) setName('');
+        }}
+      >
+        <fieldset>
+          <legend>Nouveau nom</legend>
+          <label>
+            Nom <input value={name} onChange={(e) => setName(e.target.value)} />
+          </label>
+          <label>
+            Fait référence à <input value={refersTo} onChange={(e) => setRefersTo(e.target.value)} />
+          </label>
+          <button type="submit">Ajouter</button>
+        </fieldset>
+      </form>
+      {error && (
+        <p role="alert" className="xl-dialog-error">
+          {error}
+        </p>
+      )}
+      <div className="xl-dialog-actions">
+        <button type="button" onClick={props.onClose}>
+          Fermer
+        </button>
+      </div>
+    </Dialog>
+  );
+}

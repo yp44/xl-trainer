@@ -86,7 +86,7 @@ class Checker {
   apply(
     where: string,
     actions: SolutionAction[] | undefined,
-    features?: { filter?: boolean; insertDelete?: boolean; sheets?: boolean },
+    features?: { filter?: boolean; insertDelete?: boolean; sheets?: boolean; names?: boolean },
     sheetName?: string,
   ): void {
     for (const a of actions ?? []) {
@@ -98,6 +98,8 @@ class Checker {
         if ('structure' in a && !WHOLE.test(String(a.range)))
           this.add(`${where} solution`, `plage de lignes ou de colonnes invalide ${String(a.range)}`);
         if ('columnWidth' in a) this.column(`${where} solution`, a.columnWidth);
+      } else if ('defineName' in a) {
+        if (!features?.names) this.add(`${where} solution`, 'cette action demande features: { names: true }');
       } else if ('renameSheet' in a || 'moveSheet' in a) {
         if (!features?.sheets)
           this.add(`${where} solution`, 'cette action demande features: { sheets: true }');
@@ -177,7 +179,8 @@ class Checker {
         where,
         ex.solution.apply,
         'features' in ex
-          ? (ex.features as { filter?: boolean; insertDelete?: boolean; sheets?: boolean } | undefined)
+          ? (ex.features as
+              { filter?: boolean; insertDelete?: boolean; sheets?: boolean; names?: boolean } | undefined)
           : undefined,
         'sheet' in ex && isObject(ex.sheet) ? (ex.sheet as { name?: string }).name : undefined,
       );

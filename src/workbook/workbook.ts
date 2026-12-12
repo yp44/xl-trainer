@@ -139,25 +139,49 @@ export class Workbook {
     return [...this.sheets.keys()].find((s) => s.toLowerCase() === lower);
   }
 
+  /** Defines (or redefines) a workbook-level name. The name keeps the case it is given. */
   defineName(name: string, sheet: string, ref: string): void {
     const area = parseArea(ref.replace(/\$/g, ''));
     if (!area) throw new Error(`Invalid reference ${ref}`);
-    this.names.set(name.toUpperCase(), { sheet, area });
+    const s = this.findSheet(sheet) ?? sheet;
+    const old = this.nameKey(name);
+    if (old !== undefined) this.names.delete(old);
+    this.names.set(name, { sheet: s, area });
     this.recalc();
   }
 
-  getName(name: string): { sheet: string; area: Area } | undefined {
-    return this.names.get(name.toUpperCase());
+  /** Deletes a name; formulas that use it then show #NAME? (Excel). */
+  deleteName(name: string): void {
+    const k = this.nameKey(name);
+    if (k === undefined) return;
+    this.names.delete(k);
+    this.recalc();
   }
 
-  /** Defined names, keyed by upper-case name. */
+  /** Names compare without case: the stored key of `name`. */
+  private nameKey(name: string): string | undefined {
+    const upper = name.toUpperCase();
+    return [...this.names.keys()].find((k) => k.toUpperCase() === upper);
+  }
+
+  getName(name: string): { sheet: string; area: Area } | undefined {
+    const k = this.nameKey(name);
+    return k === undefined ? undefined : this.names.get(k);
+  }
+
+  /** The name as it was defined (its case), or undefined. */
+  nameLabel(name: string): string | undefined {
+    return this.nameKey(name);
+  }
+
+  /** Defined names, keyed by their name as defined. */
   exportNames(): [string, { sheet: string; area: Area }][] {
     return [...this.names];
   }
 
   /** Replaces every defined name (drafts). */
   importNames(names: [string, { sheet: string; area: Area }][]): void {
-    this.names = new Map(names.map(([n, d]) => [n.toUpperCase(), { sheet: d.sheet, area: { ...d.area } }]));
+    this.names = new Map(names.map(([n, d]) => [n, { sheet: d.sheet, area: { ...d.area } }]));
     this.recalc();
   }
 
@@ -298,7 +322,16 @@ export class Workbook {
       // Excel formats the cell as a date when TODAY or DATE is entered in a General cell
       format = AUTO_FORMATS[r.ast.name];
     }
-    this.setData(sheet, a, { kind: 'formula', tokens: r.tokens, ast: r.ast }, format);
+    // A defined name takes the case of its definition (=taux becomes =Taux), as in Excel
+    let input: CellInput = { kind: 'formula', tokens: r.tokens, ast: r.ast };
+    if (
+      r.tokens.some((t) => t.t === 'name' && this.nameLabel(t.v) !== undefined && this.nameLabel(t.v) !== t.v)
+    ) {
+      input = formulaInput(
+        r.tokens.map((t) => (t.t === 'name' && this.nameLabel(t.v) ? { ...t, v: this.nameLabel(t.v)! } : t)),
+      );
+    }
+    this.setData(sheet, a, input, format);
     this.recalc();
     return { ok: true };
   }
@@ -685,7 +718,7 @@ export class Workbook {
           spillAnchor: true,
         });
       } else if (n.type === 'name') {
-        const def = this.names.get(n.name.toUpperCase());
+        const def = this.getName(n.name);
         if (def) out.push({ sheet: def.sheet, area: def.area });
       }
     });
@@ -738,7 +771,7 @@ export class Workbook {
       getCell: (s, r, c) => this.valueAt(this.findSheet(s) ?? s, r, c),
       usedSize: (s) => this.usedSize(this.findSheet(s) ?? s),
       resolveName: (name) => {
-        const def = this.names.get(name.toUpperCase());
+        const def = this.getName(name);
         if (!def) return undefined;
         const r: RangeValue = { kind: 'range', sheet: def.sheet, ...def.area };
         return r;

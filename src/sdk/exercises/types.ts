@@ -27,7 +27,9 @@ export type SolutionAction =
     }
   | { columnWidth: string; px: number }
   | { renameSheet: string; to: string }
-  | { moveSheet: string; index: number };
+  | { moveSheet: string; index: number }
+  /** Defines a name: { defineName: 'TauxTVA', refersTo: 'Feuil1!$B$1' } (features: { names: true }). */
+  | { defineName: string; refersTo: string };
 
 export interface ExerciseBase {
   /** Unique in the module and stable: it is the progress key. */
@@ -43,11 +45,15 @@ export type ExpectedValues = { formula: string } | { values: Record<string, Cell
 
 export interface Perturbation {
   set: Record<string, CellSpec>;
+  /** Sheet where the cells are changed (default: the main sheet). */
+  sheet?: string;
   label?: string;
 }
 
 export interface FormulaRules {
   requireFunctions?: string[];
+  /** Defined names every target formula must use: ['TauxTVA']. */
+  requireNames?: string[];
   forbidFunctions?: string[];
   forbidHardcodedNumbers?: boolean | { allow: number[] };
   requireFormula?: boolean;
@@ -89,11 +95,11 @@ export interface SheetSnapshot {
   selection: string;
   /** Sheet names in tab order. */
   sheetNames: string[];
-  /** Name of the sheet shown. */
+  /** Name of the main sheet of the exercise (the values above are read there). */
   sheet: string;
-  /** Rows hidden by hand on the sheet shown, 1-based. */
+  /** Rows hidden by hand on the main sheet, 1-based. */
   hiddenRows: number[];
-  /** Columns hidden on the sheet shown, as letters. */
+  /** Columns hidden on the main sheet, as letters. */
   hiddenCols: string[];
   /** Column width in pixels (110 by default). */
   columnWidth(col: string): number;
@@ -121,6 +127,8 @@ export type SheetCheck = WithMessage<
   | { kind: 'hidden'; rows?: number[]; cols?: string[] }
   /** The sheets, in tab order. */
   | { kind: 'sheets'; names: string[] }
+  /** A defined name refers to this range of the main sheet (or of `sheet`). */
+  | { kind: 'definedName'; name: string; range: string; sheet?: string }
   | {
       kind: 'usedAction';
       action:
@@ -134,7 +142,8 @@ export type SheetCheck = WithMessage<
         | 'insertDelete'
         | 'hide'
         | 'columnWidth'
-        | 'sheet';
+        | 'sheet'
+        | 'name';
     }
   | { kind: 'custom'; id: string; check: (s: SheetSnapshot, h: History) => CheckResult }
 >;

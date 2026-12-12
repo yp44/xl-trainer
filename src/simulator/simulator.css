@@ -329,3 +329,21 @@
   font: inherit;
   width: 10em;
 }
+.xl-names {
+  border-collapse: collapse;
+}
+.xl-names th,
+.xl-names td {
+  text-align: left;
+  padding: 2px 8px;
+  border-bottom: 1px solid var(--xl-gridLine);
+}
+.xl-name-form fieldset {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+.xl-dialog-error {
+  color: var(--xl-error);
+}

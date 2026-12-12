@@ -34,8 +34,8 @@ Les parcours Débutant et Intermédiaire **enseignent des compétences** dans un
 |---|---|---|---|
 | Tri et filtre sur une plage | 🟡 | D10, cas réels | Phase 2 (simple : tri multi-colonnes, filtre par valeurs) |
 | Insertion/suppression de lignes et colonnes, masquer, redimensionner | 🟡 | D9 | Après les 5 premiers modules ; ajustement des références délicat mais bien spécifié |
-| Plusieurs feuilles et références `Feuil2!A1` | 🟡 | I7 | Après les 5 premiers modules |
-| Noms définis | 🟡 | I7 | Idem |
+| Plusieurs feuilles et références `Feuil2!A1` | ✅ | I7 | Livré (D9, I7) |
+| Noms définis | ✅ | I7 | Livré : portée Classeur seulement |
 | Fonction TEXTE (codes de format, différents en FR et EN) | 🔴 | I3, F19 | Sous-ensemble documenté de codes ; le reste refusé explicitement |
 | Mise en forme conditionnelle | 🟡 | I8 | Règles simples (valeur, formule) ; pas de barres de données ni d'icônes |
 | Validation des données (listes déroulantes) | 🟡 | I9 | Listes et nombres entiers/décimaux uniquement |
@@ -305,7 +305,7 @@ I1 a désormais D7 et D11 pour prérequis, comme prévu au §3.
 
 ## 8. Quatrième lot
 
-Les modules **I3, I4, I11 et I12** (`travailler-texte`, `dates-heures`, `tableaux-dynamiques`, `projet-final`) sont livrés ensuite. Le parcours intermédiaire est complet, sauf I7 à I10 (feuilles et noms, mise en forme conditionnelle, validation des données, tableaux structurés), qui demandent de nouvelles fonctions du simulateur.
+Les modules **I3, I4, I11 et I12** (`travailler-texte`, `dates-heures`, `tableaux-dynamiques`, `projet-final`) sont livrés ensuite. Le parcours intermédiaire est complet, sauf I7 à I10 (feuilles et noms, mise en forme conditionnelle, validation des données, tableaux structurés ; I7 est livré ensuite, voir §15), qui demandent de nouvelles fonctions du simulateur.
 
 Limites, signalées dans les modules :
 
@@ -366,3 +366,14 @@ Le module **D9** (`lignes-colonnes-feuilles`) complète le parcours débutant. L
 - La suppression d'une feuille n'est pas proposée (les formules qui lisent la feuille supprimée deviennent `#REF!` d'une façon que le modèle de formule ne représente pas encore à l'identique). Elle n'est pas dans les objectifs du module.
 - Les brouillons gardent les lignes et colonnes masquées, les largeurs, les noms définis, et le nom et l'ordre des feuilles (chaque feuille de l'exercice est retrouvée par sa position d'origine).
 - Les largeurs `columnWidths` des feuilles des modules sont maintenant appliquées (elles étaient ignorées jusqu'ici).
+
+## 15. Références entre feuilles et plages nommées (I7)
+
+Le module **I7** (`feuilles-et-noms`) entre dans le parcours intermédiaire après I6 (ordre 7). Le simulateur sait maintenant définir des noms. Choix et limites :
+
+- On crée un nom en le tapant dans la zone Nom (sélection puis Entrée) ou dans le gestionnaire de noms (bouton « Noms… », Ctrl+F3), qui liste aussi les noms et permet de les supprimer. La zone Nom affiche le nom quand la sélection lui correspond exactement, comme Excel.
+- Règles de nom d'Excel : commence par une lettre, `_` ou `\`, sans espace, 255 caractères au plus, ne ressemble ni à une référence A1 ou L1C1, ni à VRAI/FAUX ; unique sans tenir compte de la casse. Un nom refusé affiche un message.
+- Seule la portée « Classeur » existe ; la portée limitée à une feuille n'est pas proposée (la leçon le dit). Les noms ne peuvent désigner qu'une plage, pas une constante ni une formule.
+- Créer ou supprimer un nom n'est pas annulable et vide l'historique d'annulation (supposé, voir FONCTIONS.md n° 57).
+- Désigner une cellule d'une autre feuille en cliquant pendant la saisie d'une formule n'est pas simulé : l'élève tape la référence (la leçon le signale). Les références 3D (`Feuil1:Feuil3!A1`) restent exclues.
+- Exercices : défi « bilan du trimestre » (trois feuilles mensuelles), QCM sur les apostrophes, manipulation « nomme B1 TauxTVA », formule « prix TTC avec le nom », QCM sur la recopie d'un nom et sur la suppression d'un nom utilisé.

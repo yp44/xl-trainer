@@ -431,6 +431,11 @@ Ordre croissant documenté : nombres, texte (insensible à la casse), FAUX puis 
 ### 7.8 Somme automatique
 Excel propose la plage contiguë de nombres au-dessus (sinon à gauche) de la cellule active ✅ ; règles fines (arrêt sur une cellule contenant déjà une SOMME, en-têtes numériques comme des années) 🔎.
 
+### 7.9 Noms définis
+Un nom désigne une plage absolue d'une feuille, avec la portée Classeur ✅. Il est utilisable dans toute formule, en toute casse ; la formule affiche le nom avec la casse de sa définition ✅. Un nom inconnu donne `#NOM?` / `#NAME?` ✅. Règles de nom : premier caractère lettre, `_` ou `\` ; ensuite lettres, chiffres, `.`, `_`, `\` ; pas d'espace ; 255 caractères au plus ; refusés : ce qui ressemble à une référence (`B1`, `TVA2026`, `R1C1`, `R`, `C`), VRAI, FAUX, TRUE, FALSE ✅ (règles Microsoft ; le refus de VRAI/FAUX dans un Excel anglais est supposé ). `L`, `L1`, `L1C1` (forme L1C1 d'un Excel français) sont aussi refusés dans les deux langues, par prudence 🔎. Insérer ou supprimer des lignes et colonnes ajuste les noms ; supprimer toute la plage d'un nom est refusé (Excel le transformerait en `#REF!`). Renommer une feuille met à jour les noms ✅. Créer ou supprimer un nom : non annulable (supposé, voir n° 57).
+
+**Apostrophes** : un nom de feuille est mis entre apostrophes s'il contient autre chose que des lettres (accentuées comprises), chiffres, `_` et `.`, s'il commence par un chiffre ou s'il ressemble à une référence (`A1`, `R1C1`) ✅. `=Février!B5` s'écrit donc sans apostrophes ; une apostrophe tapée en trop (`='Février'!B5`) est acceptée et retirée à l'affichage 🔎.
+
 ## 8. Cas incertains à vérifier manuellement
 
 Je n'ai pas pu confirmer ces comportements dans une source Microsoft. Le moteur implémentera le comportement indiqué « supposé », avec un test marqué `@unverified`, jusqu'à confirmation. Chaque cas indique sa formule de test, prête à être tapée dans Excel.
@@ -497,6 +502,7 @@ Je n'ai pas pu confirmer ces comportements dans une source Microsoft. Le moteur 
 51. Ctrl+A depuis une cellule vide voisine de données : feuille entière (supposé) ou zone de données ?
 52. Insertion, renommage et déplacement d'une feuille : non annulables et vident l'historique d'annulation (supposé).
 53. Somme automatique avec une plage de nombres sélectionnée (Excel écrit le total à côté) : refusée en attendant.
+57. Création et suppression d'un nom défini (zone Nom, gestionnaire) : non annulables et vident l'historique d'annulation (supposé).
 
 ### 8.6 Ajouts de la phase 3 (coquille)
 
