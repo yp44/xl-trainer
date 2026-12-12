@@ -183,6 +183,11 @@ describe('delivered modules', () => {
       ['fonction-si'],
     ]);
   });
+  test('D9 completes the beginner path, after D6, with rows, columns and sheets enabled', () => {
+    const d9 = modules.find((x) => x.manifest.id === 'lignes-colonnes-feuilles')!;
+    expect(d9.manifest.order).toBe(9);
+    expect(d9.manifest.prerequisites).toEqual(['references-relatives-absolues']);
+  });
   test('the intermediate path is in catalogue order', () => {
     const order = (id: string) => modules.find((m) => m.manifest.id === id)!.manifest.order;
     const path = [
@@ -204,6 +209,7 @@ describe('delivered modules', () => {
       'references-relatives-absolues',
       'fonctions-de-base',
       'formats-nombre',
+      'lignes-colonnes-feuilles',
       'trier-filtrer',
       'messages-erreur',
       'projet-debutant',
