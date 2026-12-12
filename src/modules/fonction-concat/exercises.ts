@@ -109,7 +109,7 @@ export const prixFormat: Exercise = {
   hints: ['Le format change l’affichage de B2, pas sa valeur.'],
   solution: {
     explanation:
-      '& colle la valeur, pas l’affichage : « Prix : {num:12.5} », sans les décimales ni le symbole €. Écris l’unité toi-même, ou utilise la fonction TEXTE quand elle sera disponible.',
+      '& colle la valeur, pas l’affichage : « Prix : {num:12.5} », sans les décimales ni le symbole €. Pour garder les décimales, utilise la fonction {fn:TEXT} (fiche TEXTE).',
   },
 };
 

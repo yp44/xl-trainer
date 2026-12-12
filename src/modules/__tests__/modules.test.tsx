@@ -170,6 +170,13 @@ describe('delivered modules', () => {
       ['fonction-somme-si'],
     ]);
   });
+  test('F19 TEXT fills order 19, after D8', () => {
+    const f19 = modules.find((x) => x.manifest.id === 'fonction-texte')!.manifest;
+    expect(f19.path).toBe('fonctions');
+    expect(f19.order).toBe(19);
+    expect(f19.prerequisites).toEqual(['formats-nombre']);
+    expect(f19.functionsCovered).toEqual(['TEXT']);
+  });
   test('the function sheets of the ninth batch follow, in catalogue order', () => {
     const m = (id: string) => modules.find((x) => x.manifest.id === id)!.manifest;
     expect(modules.map((x) => x.folder)).toEqual(expect.arrayContaining(LOT_9));
