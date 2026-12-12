@@ -150,6 +150,17 @@ export class Workbook {
     return this.names.get(name.toUpperCase());
   }
 
+  /** Defined names, keyed by upper-case name. */
+  exportNames(): [string, { sheet: string; area: Area }][] {
+    return [...this.names];
+  }
+
+  /** Replaces every defined name (drafts). */
+  importNames(names: [string, { sheet: string; area: Area }][]): void {
+    this.names = new Map(names.map(([n, d]) => [n.toUpperCase(), { sheet: d.sheet, area: { ...d.area } }]));
+    this.recalc();
+  }
+
   /**
    * Renames a sheet: every reference to it, in formulas and names, takes the new name. The
    * name must already be valid (see validSheetName in the store).
@@ -230,9 +241,11 @@ export class Workbook {
       const col = op.axis === 'col' ? v : k % MAX_COLS;
       next.set(key(row, col), d);
     }
-    if (op.kind === 'insert' && op.at > 0) {
+    if (op.kind === 'insert') {
+      // Inserted at the top (left), the formats come from the row below (column on the right)
+      const from = op.at > 0 ? op.at - 1 : op.at;
       for (const [k, d] of map) {
-        if (coordOf(k) !== op.at - 1 || d.format === 'general') continue;
+        if (coordOf(k) !== from || d.format === 'general') continue;
         for (let i = 0; i < op.count; i++) {
           const row = op.axis === 'row' ? op.at + i : Math.floor(k / MAX_COLS);
           const col = op.axis === 'col' ? op.at + i : k % MAX_COLS;

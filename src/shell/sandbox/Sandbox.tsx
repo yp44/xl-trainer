@@ -98,7 +98,7 @@ function SandboxView({
       timer.current = null;
       storage.set(key, serializeStore(store));
     };
-    const unsubscribe = store.wb.subscribe(() => {
+    const unsubscribe = store.subscribeContent(() => {
       if (timer.current) clearTimeout(timer.current);
       timer.current = setTimeout(save, SAVE_DELAY);
     });

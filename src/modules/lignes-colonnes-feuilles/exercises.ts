@@ -26,7 +26,8 @@ export const nouvelArticle: Exercise = {
     },
   ],
   hints: [
-    'Fais un clic droit sur le numéro de ligne 5, puis « Insérer des lignes dans la feuille ».',
+    'Une ligne insérée à l’intérieur de la plage du total agrandit cette plage : le total en tiendra compte.',
+    'Fais un clic droit sur le numéro de ligne 5, puis « Insérer ».',
     'La ligne 5 est maintenant vide : saisis l’article en {cell:A5} et la quantité en {cell:B5}.',
   ],
   solution: {
@@ -78,8 +79,8 @@ export const colonneMasquee: Exercise = {
     },
   ],
   hints: [
-    'Fais un clic droit sur la lettre C, en haut de la colonne.',
-    'Choisis « Masquer les colonnes » : « Supprimer » casserait les formules.',
+    'Masquer cache la colonne sans toucher aux cellules ; la supprimer casserait les formules.',
+    'Fais un clic droit sur la lettre C, en haut de la colonne, puis « Masquer ».',
   ],
   solution: {
     explanation:
@@ -121,9 +122,9 @@ export const elargir: Exercise = {
     cells: {
       A1: { v: 'Poste de dépense', bold: true },
       B1: { v: 'Montant', bold: true },
-      A2: 'Fournitures de bureau diverses',
+      A2: 'Fournitures diverses',
       B2: 240,
-      A3: 'Abonnements et logiciels en ligne',
+      A3: 'Logiciels en ligne',
       B3: 515,
     },
     locked: ['A1:B3'],
@@ -141,6 +142,7 @@ export const elargir: Exercise = {
     { kind: 'usedAction', action: 'columnWidth' },
   ],
   hints: [
+    'La largeur se règle depuis l’en-tête de la colonne, la lettre A.',
     'Fais glisser vers la droite le bord droit de la lettre A.',
     'Ou : clic droit sur la lettre A, « Largeur de colonne… », puis tape {num:220}.',
   ],
@@ -165,8 +167,9 @@ export const ranger: Exercise = {
     },
   ],
   hints: [
+    'Les onglets, en bas de la feuille, se renomment et se déplacent directement.',
     'Double-clique sur l’onglet Feuil1, tape le nouveau nom, puis valide avec {kbd:Entrée}.',
-    'Fais glisser l’onglet Bilan à gauche de Janvier, ou clic droit, « Déplacer… ».',
+    'Fais glisser l’onglet Bilan sur l’onglet Janvier, ou clic droit sur Bilan, « Déplacer… ».',
   ],
   solution: {
     explanation:

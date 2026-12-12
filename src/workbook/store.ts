@@ -177,7 +177,12 @@ const MSG = {
   hideAll: 'Impossible de masquer toutes les lignes ou toutes les colonnes de la feuille.',
   sheetEmpty: 'Le nom de la feuille ne peut pas être vide.',
   sheetLong: 'Le nom de la feuille ne peut pas dépasser 31 caractères.',
-  sheetChars: 'Le nom de la feuille ne peut pas contenir les caractères : \\ / ? * [ ]',
+  sheetChars: 'Le nom de la feuille ne peut contenir ni deux-points ni les caractères \\ / ? * [ ]',
+  unknownSheet: 'Cette feuille n’existe pas.',
+  hideFiltered:
+    'Un filtre est actif sur ces lignes : retire-le avant de masquer ou d’afficher des lignes à la main.',
+  filterHidden:
+    'Des lignes masquées à la main sont dans ce tableau : affiche-les avant de filtrer (le simulateur ne sait pas combiner les deux).',
   sheetQuote: 'Le nom de la feuille ne peut ni commencer ni finir par une apostrophe.',
   sheetTaken: 'Ce nom est déjà pris par une autre feuille (les majuscules ne comptent pas).',
   sheetReserved: '« Historique » est un nom réservé par Excel.',
@@ -228,6 +233,8 @@ export class WorkbookStore {
   private decorations: Map<string, CellDecoration>;
   private lockedSheet: string;
   private layouts = new Map<string, SheetLayout>();
+  /** Position of each sheet of the exercise at creation, by current name (drafts match on it). */
+  private origins = new Map<string, number>();
 
   constructor(opts: StoreOptions = {}) {
     this.language = opts.language ?? 'fr';
@@ -242,6 +249,7 @@ export class WorkbookStore {
         sheets: opts.sheets ?? [this.language === 'fr' ? 'Feuil1' : 'Sheet1'],
       });
     this.sheet = this.wb.sheetNames()[0]!;
+    this.wb.sheetNames().forEach((n, i) => this.origins.set(n, i));
     this.lockedSheet = this.sheet;
     this.locked = opts.locked ?? [];
     this.decorations = opts.decorations ?? new Map();
@@ -259,6 +267,21 @@ export class WorkbookStore {
   getVersion(): number {
     return this.version;
   }
+
+  /**
+   * Called when what a draft saves changes: cells (workbook) or layout (hidden rows and columns,
+   * widths). Selection changes are not included.
+   */
+  subscribeContent(fn: () => void): () => void {
+    const off = this.wb.subscribe(fn);
+    this.contentListeners.add(fn);
+    return () => {
+      off();
+      this.contentListeners.delete(fn);
+    };
+  }
+
+  private contentListeners = new Set<() => void>();
 
   onEvent(fn: (e: StoreEvent) => void): () => void {
     this.eventListeners.add(fn);
@@ -676,6 +699,7 @@ export class WorkbookStore {
     this.undoStack.push({ action, before, after: this.snapshot() });
     this.redoStack = [];
     this.recordAction(action);
+    for (const l of this.contentListeners) l();
     this.bump();
     return result;
   }
@@ -1288,6 +1312,8 @@ export class WorkbookStore {
     const sel = this.area();
     const single = sel.top === sel.bottom && sel.left === sel.right;
     const area = single ? this.currentRegion(this.selection.active) : sel;
+    if (this.layout().hiddenRows.some((r) => r >= area.top && r <= area.bottom))
+      return fail(MSG.filterHidden);
     if (
       single &&
       area.top === area.bottom &&
@@ -1390,6 +1416,11 @@ export class WorkbookStore {
     return new Map(this.layout(sheet).widths).get(col) ?? DEFAULT_COLUMN_WIDTH;
   }
 
+  /** Position at creation of a sheet of the exercise; undefined for a sheet the student added. */
+  originOf(sheet: string): number | undefined {
+    return this.origins.get(sheet);
+  }
+
   /** Layout of every sheet, for drafts. */
   exportLayouts(): {
     layouts: [string, SheetLayout][];
@@ -1486,6 +1517,9 @@ export class WorkbookStore {
   private setHidden(axis: 'row' | 'col', hide: boolean): StoreResult {
     if (!this.features.insertDelete) return fail(DISABLED_MESSAGE);
     const a = this.area();
+    const f = this.filters.get(this.sheet);
+    if (axis === 'row' && f && a.top <= f.area.bottom && a.bottom >= f.area.top)
+      return fail(MSG.hideFiltered);
     const [lo, hi, size] = axis === 'row' ? [a.top, a.bottom, this.rows] : [a.left, a.right, this.cols];
     const l = this.layout();
     const cur = new Set(axis === 'row' ? l.hiddenRows : l.hiddenCols);
@@ -1577,7 +1611,7 @@ export class WorkbookStore {
   /** Renames a sheet (double-click on its tab). Formulas that name it follow. */
   renameSheet(old: string, next: string): StoreResult {
     if (!this.features.sheets) return fail(DISABLED_MESSAGE);
-    if (!this.wb.hasSheet(old)) return fail(MSG.outsideGrid);
+    if (!this.wb.hasSheet(old)) return fail(MSG.unknownSheet);
     const error = this.sheetNameError(next, old);
     if (error) return fail(error);
     if (next === old) return ok;
@@ -1590,7 +1624,7 @@ export class WorkbookStore {
   /** Moves a sheet so that it ends at position `index` among the tabs. */
   moveSheet(name: string, index: number): StoreResult {
     if (!this.features.sheets) return fail(DISABLED_MESSAGE);
-    if (!this.wb.hasSheet(name)) return fail(MSG.outsideGrid);
+    if (!this.wb.hasSheet(name)) return fail(MSG.unknownSheet);
     if (this.wb.sheetNames().indexOf(name) === index) return ok;
     this.wb.moveSheet(name, index);
     this.afterSheetChange();
@@ -1617,6 +1651,7 @@ export class WorkbookStore {
     move(this.filters);
     move(this.layouts);
     move(this.selections);
+    move(this.origins);
     if (this.lockedSheet === old) this.lockedSheet = next;
     if (this.sheet === old) this.sheet = next;
     this.bump();
@@ -1641,7 +1676,7 @@ function shiftLayout(l: SheetLayout, op: StructureOp): SheetLayout {
     if (n !== null && Number.isFinite(n)) widths.set(n, w);
   }
   // An inserted column takes the width of the column on its left
-  const left = op.kind === 'insert' && op.at > 0 ? new Map(l.widths).get(op.at - 1) : undefined;
+  const left = op.kind === 'insert' ? new Map(l.widths).get(op.at > 0 ? op.at - 1 : op.at) : undefined;
   if (left !== undefined) for (let i = 0; i < op.count; i++) widths.set(op.at + i, left);
   return { ...l, hiddenCols: move(l.hiddenCols), widths: [...widths] };
 }
@@ -1675,10 +1710,11 @@ function shiftDecorations(decos: Map<string, CellDecoration>, op: StructureOp): 
     if (n === null || !Number.isFinite(n)) continue;
     out.set(op.axis === 'row' ? `${n},${c}` : `${r},${n}`, d);
   }
-  if (op.kind === 'insert' && op.at > 0) {
+  if (op.kind === 'insert') {
+    const from = op.at > 0 ? op.at - 1 : op.at;
     for (const [k, d] of decos) {
       const [r, c] = k.split(',').map(Number) as [number, number];
-      if ((op.axis === 'row' ? r : c) !== op.at - 1 || !d.bold) continue;
+      if ((op.axis === 'row' ? r : c) !== from || !d.bold) continue;
       for (let i = 0; i < op.count; i++)
         out.set(op.axis === 'row' ? `${op.at + i},${c}` : `${r},${op.at + i}`, { bold: true });
     }

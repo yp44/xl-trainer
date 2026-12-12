@@ -9,7 +9,7 @@ export function applySolution(store: WorkbookStore, actions: SolutionAction[] | 
     if ('set' in a) applyCells(store.wb, store.sheet, a.set);
     else if ('select' in a) store.goTo(a.select);
     else if ('structure' in a) {
-      store.goTo(a.range);
+      expectOk(store.goTo(a.range), `select ${a.range}`);
       expectOk(store[a.structure](), a.structure);
     } else if ('columnWidth' in a) {
       expectOk(store.setColumnWidth(parseAddress(`${a.columnWidth}1`)!.col, a.px), 'columnWidth');

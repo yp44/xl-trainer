@@ -133,3 +133,124 @@ describe('drafts keep the layout and the sheet names', () => {
     expect(a.wb.sheetNames()).toEqual(['Feuil1', 'Feuil2']);
   });
 });
+
+describe('drafts: sheets matched by their origin', () => {
+  const two: SheetSpec = {
+    name: 'Feuil1',
+    rows: 6,
+    cols: 4,
+    cells: { A1: { v: 'Titre', bold: true }, B1: 5 },
+    extraSheets: [{ name: 'Feuil2', rows: 6, cols: 4, cells: { A1: '=Feuil1!B1' } }],
+    locked: ['A1:B1'],
+    names: { Taux: 'Feuil1!$B$1' },
+  };
+  const fresh = (language: 'fr' | 'en' = 'fr', spec = two) => createSheetStore(spec, { language, features });
+
+  test('swapped renames and a moved sheet keep protection, bold and names on the right sheet', () => {
+    const a = fresh();
+    a.renameSheet('Feuil1', 'Alpha');
+    a.renameSheet('Feuil2', 'Beta');
+    a.moveSheet('Beta', 0);
+    const b = fresh();
+    expect(restoreStore(b, JSON.parse(JSON.stringify(serializeStore(a))))).toBe(true);
+    expect(b.wb.sheetNames()).toEqual(['Beta', 'Alpha']);
+    expect(b.wb.getName('Taux')!.sheet).toBe('Alpha');
+    expect(b.wb.getFormula('Beta', 'A1', 'en')).toBe('=Alpha!B1');
+    b.setSheet('Alpha');
+    expect(b.decoration({ row: 0, col: 0 })).toEqual({ bold: true });
+    b.goTo('B1');
+    expect(b.commit('7').ok).toBe(false);
+    b.setSheet('Beta');
+    b.goTo('B1');
+    expect(b.commit('7').ok).toBe(true);
+  });
+
+  test('names moved by an insertion are kept', () => {
+    const a = fresh();
+    a.goTo('1:1');
+    a.insertRows();
+    expect(a.wb.getName('Taux')!.area.top).toBe(1);
+    const b = fresh();
+    restoreStore(b, JSON.parse(JSON.stringify(serializeStore(a))));
+    expect(b.wb.getName('Taux')!.area.top).toBe(1);
+  });
+
+  test('numeric sheet names keep their tab order', () => {
+    const a = fresh();
+    a.renameSheet('Feuil1', '2024');
+    a.renameSheet('Feuil2', '2023');
+    const b = fresh();
+    restoreStore(b, JSON.parse(JSON.stringify(serializeStore(a))));
+    expect(b.wb.sheetNames()).toEqual(['2024', '2023']);
+  });
+
+  test('a French draft restored with English functions keeps its layout', () => {
+    const spec = { ...two, name: undefined, extraSheets: [] } as SheetSpec;
+    const a = createSheetStore(spec, { language: 'fr', features });
+    a.goTo('C:C');
+    a.hideCols();
+    const b = createSheetStore(spec, { language: 'en', features });
+    restoreStore(b, JSON.parse(JSON.stringify(serializeStore(a))));
+    expect(b.wb.sheetNames()).toEqual(['Sheet1']);
+    expect(b.hiddenCols()).toEqual([2]);
+  });
+
+  test('a sheet the student added and moved first is restored by name', () => {
+    const a = fresh();
+    a.addSheet();
+    a.moveSheet('Feuil3', 0);
+    a.renameSheet('Feuil1', 'Janvier');
+    const b = fresh();
+    restoreStore(b, JSON.parse(JSON.stringify(serializeStore(a))));
+    expect(b.wb.sheetNames()).toEqual(['Feuil3', 'Janvier', 'Feuil2']);
+  });
+
+  test('hiding and widths notify the draft listeners', () => {
+    const a = fresh();
+    let n = 0;
+    a.subscribeContent(() => n++);
+    a.goTo('C:C');
+    a.hideCols();
+    a.setColumnWidth(0, 150);
+    expect(n).toBeGreaterThanOrEqual(2);
+  });
+});
+
+describe('solution actions', () => {
+  test('an invalid range in a structure action is an error, not a silent command', () => {
+    const store = createSheetStore(SHEET, { language: 'fr', features });
+    expect(() => applySolution(store, [{ structure: 'insertRows', range: '99:99' }])).toThrow();
+  });
+});
+
+describe('module validation of the new actions and checks', () => {
+  const errorsOf = (ex: ManipulationExercise) =>
+    validateModuleDefinition({ steps: [{ kind: 'exercise', id: ex.id, exercise: ex }] }, 'x').join('\n');
+
+  test('ranges, letters and the sheet name are checked', () => {
+    expect(
+      errorsOf({ ...hideC, solution: { explanation: '.', apply: [{ structure: 'hideCols', range: 'C3' }] } }),
+    ).toMatch(/plage de lignes ou de colonnes invalide/);
+    expect(errorsOf({ ...hideC, checks: [{ kind: 'hidden', cols: ['c'] }] })).toMatch(/colonne invalide/);
+    expect(errorsOf({ ...rename, sheet: { ...SHEET, name: undefined } as SheetSpec })).toMatch(/sheet\.name/);
+    expect(errorsOf(hideC)).not.toMatch(/invalide|sheet\.name|features/);
+    expect(errorsOf(rename)).not.toMatch(/invalide|sheet\.name|features/);
+  });
+});
+
+describe('columnWidths of the spec', () => {
+  test('give the starting widths, on every sheet', () => {
+    const s = createSheetStore(
+      {
+        ...SHEET,
+        columnWidths: { A: 180 },
+        extraSheets: [{ name: 'Feuil2', rows: 4, cols: 4, cells: {}, columnWidths: { B: 90 } }],
+      },
+      { language: 'fr' },
+    );
+    expect(s.columnWidth(0)).toBe(180);
+    expect(s.columnWidth(1)).toBe(110);
+    expect(s.columnWidth(1, 'Feuil2')).toBe(90);
+    expect(s.canUndo()).toBe(false);
+  });
+});

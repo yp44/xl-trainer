@@ -1,5 +1,5 @@
 /** Filter dropdown and sort dialog of the simulator. */
-import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from 'react';
 import { colToLetters, type Area } from '../engine/address';
 import { BLANK_LABEL } from '../workbook/store';
 
@@ -220,16 +220,21 @@ export function CommandMenu(props: {
   items: MenuItem[];
   onClose: () => void;
   position?: { x: number; y: number };
+  /** The button that opened the menu: a click on it toggles the menu, it does not reopen it. */
+  anchor?: RefObject<HTMLElement | null>;
 }) {
   const ref = useRef<HTMLDivElement>(null);
   const onCloseRef = useRef(props.onClose);
+  const anchorRef = useRef(props.anchor);
   useEffect(() => {
     onCloseRef.current = props.onClose;
-  }, [props.onClose]);
+    anchorRef.current = props.anchor;
+  }, [props.onClose, props.anchor]);
   useEffect(() => {
     ref.current?.querySelector<HTMLElement>('[role="menuitem"]')?.focus();
     const away = (e: globalThis.MouseEvent) => {
-      if (!ref.current?.contains(e.target as Node)) onCloseRef.current();
+      const t = e.target as Node;
+      if (!ref.current?.contains(t) && !anchorRef.current?.current?.contains(t)) onCloseRef.current();
     };
     window.addEventListener('mousedown', away);
     return () => window.removeEventListener('mousedown', away);
@@ -241,6 +246,9 @@ export function CommandMenu(props: {
       e.preventDefault();
       const d = e.key === 'ArrowDown' ? 1 : -1;
       items[(i + d + items.length) % items.length]?.focus();
+    } else if (e.key === 'Home' || e.key === 'End') {
+      e.preventDefault();
+      items[e.key === 'Home' ? 0 : items.length - 1]?.focus();
     } else if (e.key === 'Escape' || e.key === 'Tab') {
       e.preventDefault();
       e.stopPropagation();

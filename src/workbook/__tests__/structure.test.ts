@@ -228,3 +228,50 @@ describe('cut and paste with a range on another sheet', () => {
     expect(f(wb, 'D1')).toBe('=SUM(Sheet2!A1:B2)');
   });
 });
+
+describe('review additions', () => {
+  test('a deleted cell of another sheet keeps its sheet name: =Sheet2!#REF!', () => {
+    const wb = products();
+    wb.setFormula(S, 'D1', '=Sheet2!B2+1', 'en');
+    wb.setFormula(S, 'D2', '=SUM(Sheet2!B2:B3)', 'en');
+    wb.changeStructure('Sheet2', delRows(1, 2));
+    expect(f(wb, 'D1')).toBe('=Sheet2!#REF!+1');
+    expect(f(wb, 'D2')).toBe('=SUM(Sheet2!#REF!)');
+    expect(wb.getValue(S, 'D1')).toEqual(new ExcelError('REF'));
+    // The text is typed back as is
+    expect(wb.setFormula(S, 'D3', '=Sheet2!#REF!+1', 'en').ok).toBe(true);
+  });
+
+  test('renaming the sheet renames it in Sheet2!#REF! too', () => {
+    const wb = products();
+    wb.setFormula(S, 'D1', '=Sheet2!B2', 'en');
+    wb.changeStructure('Sheet2', delRows(1));
+    wb.renameSheet('Sheet2', 'Bilan');
+    expect(f(wb, 'D1')).toBe('=Bilan!#REF!');
+  });
+
+  test('a row inserted above row 1 takes the formats of the row below', () => {
+    const wb = products();
+    wb.setFormat(S, 'B1', 'percent0');
+    wb.changeStructure(S, insRows(0));
+    expect(wb.getFormat(S, 'B1')).toBe('percent0');
+  });
+
+  test('references that would leave the sheet: refused with a simulator message', () => {
+    const wb = products();
+    wb.setFormula(S, 'D1', `=COUNT(B1:B${MAX_ROWS})`, 'en');
+    const r = wb.changeStructure(S, insRows(0));
+    expect(r).toEqual({ ok: false, message: expect.stringContaining('simulateur') });
+  });
+
+  test('a reversed range keeps its order; a spill reference moves with its anchor', () => {
+    const wb = products();
+    wb.setFormula(S, 'D1', '=SUM(B5:B3)', 'en');
+    wb.setFormula(S, 'E5', '=SEQUENCE(2)', 'en');
+    wb.setFormula(S, 'F1', '=SUM(E5#)', 'en');
+    wb.changeStructure(S, insRows(3));
+    expect(f(wb, 'D1')).toBe('=SUM(B6:B3)');
+    expect(f(wb, 'F1')).toBe('=SUM(E6#)');
+    expect(wb.getValue(S, 'F1')).toBe(3);
+  });
+});

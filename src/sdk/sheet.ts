@@ -10,7 +10,7 @@ import { parseFormula, printFormula } from '../engine/formula';
 import type { Locale } from '../engine/locale/locale';
 import { ExcelError, MAX_COLS, type ErrorCode } from '../engine/values';
 import type { FeatureFlags } from '../workbook/features';
-import { WorkbookStore, type CellDecoration } from '../workbook/store';
+import { WorkbookStore, type CellDecoration, type SheetLayout } from '../workbook/store';
 import { Workbook } from '../workbook/workbook';
 
 export type NumberFormatSpec =
@@ -179,7 +179,7 @@ export function createSheetStore(
     if (!a) throw new Error(`Plage protégée invalide : ${r}`);
     return a;
   });
-  return new WorkbookStore({
+  const store = new WorkbookStore({
     workbook: wb,
     rows: spec.rows,
     cols: spec.cols,
@@ -188,6 +188,21 @@ export function createSheetStore(
     locked,
     decorations,
   });
+  // Column widths of the spec (pixels), for the main sheet and the extra sheets
+  const widthsOf = (w: Record<string, number> | undefined): [number, number][] =>
+    Object.entries(w ?? {}).map(([letters, px]) => {
+      const p = parseAddress(`${letters}1`);
+      if (!p) throw new Error(`Colonne invalide dans columnWidths : ${letters}`);
+      return [p.col, px];
+    });
+  const layouts = [
+    [main, widthsOf(spec.columnWidths)] as const,
+    ...extra.map((x, i) => [x.name ?? `${main}${i + 2}`, widthsOf(x.columnWidths)] as const),
+  ]
+    .filter(([, w]) => w.length > 0)
+    .map(([name, widths]) => [name, { hiddenRows: [], hiddenCols: [], widths }] as [string, SheetLayout]);
+  if (layouts.length) store.importLayouts({ ...store.exportLayouts(), layouts });
+  return store;
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -201,6 +216,8 @@ const CellJson = z.object({
 });
 const AreaJson = z.object({ top: z.number(), left: z.number(), bottom: z.number(), right: z.number() });
 const LayoutJson = z.object({
+  /** Sheets in tab order; origin: position of the sheet when the exercise was created. */
+  sheets: z.array(z.object({ name: z.string(), origin: z.number().optional() })).optional(),
   layouts: z.array(
     z.tuple([
       z.string(),
@@ -215,11 +232,12 @@ const LayoutJson = z.object({
   decorations: z.array(
     z.tuple([z.string(), z.object({ bold: z.boolean().optional(), note: z.string().optional() })]),
   ),
+  names: z.array(z.tuple([z.string(), z.object({ sheet: z.string(), area: AreaJson })])).optional(),
 });
 const WorkbookJson = z.object({
   version: z.literal(1),
   sheets: z.record(z.string(), z.record(z.string(), CellJson)),
-  /** Hidden rows and columns, widths, and the protected cells and bold text moved by insertions. */
+  /** Sheets and their layout, protected cells and bold moved by insertions, defined names. */
   layout: LayoutJson.optional(),
 });
 export type WorkbookJson = z.infer<typeof WorkbookJson>;
@@ -283,12 +301,18 @@ export function restoreWorkbook(wb: Workbook, json: unknown): boolean {
 /** Cells and layout of a simulator sheet, for drafts. */
 export function serializeStore(store: WorkbookStore): WorkbookJson {
   const l = store.exportLayouts();
+  const sheets = store.wb.sheetNames().map((name) => {
+    const origin = store.originOf(name);
+    return origin === undefined ? { name } : { name, origin };
+  });
   return {
     ...serializeWorkbook(store.wb),
     layout: {
+      sheets,
       layouts: l.layouts.map(([n, x]) => [n, { ...x }]),
       locked: l.locked,
       decorations: l.decorations.map(([k, d]) => [k, { ...d }]),
+      names: store.wb.exportNames(),
     },
   };
 }
@@ -296,52 +320,67 @@ export function serializeStore(store: WorkbookStore): WorkbookJson {
 const DEFAULT_NAME = /^(Feuil|Sheet)\d+$/;
 
 /**
- * Restores a draft written by serializeStore (or serializeWorkbook). Renamed and moved sheets
- * get their saved name and place back. Returns false (and changes nothing) on invalid data.
+ * Restores a draft written by serializeStore (or serializeWorkbook). The sheets of the exercise
+ * are matched by their position at creation: renamed and moved sheets get their saved name and
+ * place back. Returns false (and changes nothing) on invalid data.
  */
 export function restoreStore(store: WorkbookStore, json: unknown): boolean {
   const parsed = WorkbookJson.safeParse(json);
   if (!parsed.success) return false;
-  const before = store.wb.exportState();
-  const names = store.wb.sheetNames();
-  const saved = Object.keys(parsed.data.sheets);
+  const data = parsed.data;
   const wb = store.wb;
-  // Sheets matched by position get their saved name back, except default names (Feuil1/Sheet1
-  // depend on the function language).
-  // Saved sheets missing from the workbook take the names of the sheets missing from the draft,
-  // in order (renamed sheets). Default names are left alone: Feuil1/Sheet1 depend on the
-  // function language.
-  const renamed: [string, string][] = [];
-  const lowerSaved = new Set(saved.map((n) => n.toLowerCase()));
-  const freeCurrent = names.filter((n) => !lowerSaved.has(n.toLowerCase()));
-  const newSaved = saved.filter((n) => !wb.hasSheet(n));
-  newSaved.forEach((name, i) => {
-    const cur = freeCurrent[i];
-    if (cur === undefined || (DEFAULT_NAME.test(name) && DEFAULT_NAME.test(cur))) return;
-    if (store.sheetNameError(name, cur) !== null) return;
-    wb.renameSheet(cur, name);
-    renamed.push([cur, name]);
-  });
-  if (!restoreWorkbook(wb, json)) {
+  const before = wb.exportState();
+  const layout = data.layout;
+  if (!layout?.sheets) return restoreWorkbook(wb, json);
+
+  // Saved name → name to use here. A default name (Feuil1/Sheet1) that was not renamed takes the
+  // default name of this language.
+  const current = wb.sheetNames();
+  const target = new Map<string, string>();
+  const renames: [string, string][] = [];
+  for (const s of layout.sheets) {
+    const cur = s.origin !== undefined ? current[s.origin] : undefined;
+    if (cur === undefined) {
+      target.set(s.name, s.name);
+      continue;
+    }
+    const keep =
+      DEFAULT_NAME.test(s.name) && DEFAULT_NAME.test(cur) && s.name.toLowerCase() !== cur.toLowerCase();
+    const name = keep ? cur : s.name;
+    target.set(s.name, name);
+    if (name !== cur) renames.push([cur, name]);
+  }
+  const map = (n: string) => target.get(n) ?? n;
+  const translated = {
+    ...data,
+    sheets: Object.fromEntries(Object.entries(data.sheets).map(([n, c]) => [map(n), c])),
+  };
+  try {
+    // Two passes, through temporary names, so that swapped names do not collide.
+    renames.forEach(([cur], i) => wb.renameSheet(cur, `\u0000${i}`));
+    renames.forEach(([, name], i) => wb.renameSheet(`\u0000${i}`, name));
+    // Sheets the student added: created first, so that cells are matched by name
+    for (const sh of layout.sheets) if (!wb.hasSheet(map(sh.name))) wb.addSheet(map(sh.name));
+    if (!restoreWorkbook(wb, translated)) throw new Error('cells');
+    layout.sheets.forEach((s, i) => {
+      if (wb.hasSheet(map(s.name))) wb.moveSheet(map(s.name), i);
+    });
+    if (layout.names) wb.importNames(layout.names.map(([n, d]) => [n, { ...d, sheet: map(d.sheet) }]));
+  } catch {
     wb.importState(before);
     return false;
   }
-  for (const [old, next] of renamed) store.followRename(old, next);
-  saved.forEach((name, i) => {
-    if (wb.hasSheet(name)) wb.moveSheet(name, i);
+  renames.forEach(([cur], i) => store.followRename(cur, `\u0000${i}`));
+  renames.forEach(([, name], i) => store.followRename(`\u0000${i}`, name));
+  store.importLayouts({
+    layouts: layout.layouts.map(([n, x]) => [map(n), { ...x }]),
+    locked: layout.locked,
+    decorations: layout.decorations.map(([k, d]) => {
+      const out: CellDecoration = {};
+      if (d.bold) out.bold = true;
+      if (d.note !== undefined) out.note = d.note;
+      return [k, out];
+    }),
   });
-  if (parsed.data.layout) {
-    const l = parsed.data.layout;
-    store.importLayouts({
-      layouts: l.layouts.map(([n, x]) => [n, { ...x }]),
-      locked: l.locked,
-      decorations: l.decorations.map(([k, d]) => {
-        const out: CellDecoration = {};
-        if (d.bold) out.bold = true;
-        if (d.note !== undefined) out.note = d.note;
-        return [k, out];
-      }),
-    });
-  }
   return true;
 }

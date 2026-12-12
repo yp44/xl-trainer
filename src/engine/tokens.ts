@@ -14,7 +14,7 @@ export type Token =
   | { t: 'num'; v: number }
   | { t: 'str'; v: string; fmt?: boolean } // fmt: format code argument of TEXT (translated FR/EN)
   | { t: 'bool'; v: boolean }
-  | { t: 'err'; code: ErrorCode }
+  | { t: 'err'; code: ErrorCode; sheet?: string } // sheet: Feuil2!#REF! after a deletion
   | { t: 'func'; name: string } // canonical English name (or the typed name when unknown)
   | { t: 'ref'; sheet?: string; ref: RefPart }
   | { t: 'name'; v: string }

@@ -43,7 +43,12 @@ describe('rows and columns menu', () => {
     fireEvent.contextMenu(rowHeader(2), { clientX: 30, clientY: 80 });
     const menu = screen.getByRole('menu', { name: 'Lignes' });
     expect(store.rangeText()).toBe('A2:E2');
-    await user.click(within(menu).getByRole('menuitem', { name: 'Insérer des lignes dans la feuille' }));
+    expect(
+      within(menu)
+        .getAllByRole('menuitem')
+        .map((m) => m.textContent),
+    ).toEqual(['Insérer', 'Supprimer', 'Masquer', 'Afficher']);
+    await user.click(within(menu).getByRole('menuitem', { name: 'Insérer' }));
     expect(screen.queryByRole('menu')).toBeNull();
     expect(store.wb.getValue(store.sheet, 'A3')).toBe('Cahier');
   });
@@ -70,6 +75,23 @@ describe('rows and columns menu', () => {
     expect(items[items.length - 1]).toHaveFocus();
     await user.keyboard('{Escape}');
     expect(screen.queryByRole('menu')).toBeNull();
+    expect(screen.getByRole('button', { name: /Lignes et colonnes/ })).toHaveFocus();
+  });
+
+  test('the toolbar button closes its own menu', async () => {
+    const { user } = setup();
+    const b = screen.getByRole('button', { name: /Lignes et colonnes/ });
+    await user.click(b);
+    expect(screen.getByRole('menu')).toBeInTheDocument();
+    await user.click(b);
+    expect(screen.queryByRole('menu')).toBeNull();
+  });
+
+  test('Escape in a header menu gives the focus back to the grid', async () => {
+    const { user } = setup();
+    fireEvent.contextMenu(rowHeader(2), { clientX: 30, clientY: 80 });
+    await user.keyboard('{Escape}');
+    expect(document.activeElement?.getAttribute('role')).toBe('gridcell');
   });
 
   test('no axe violations with the menu open', async () => {
@@ -83,7 +105,7 @@ describe('rows and columns menu', () => {
 describe('column width', () => {
   test('dragging the border of a header resizes the column', () => {
     const { store, container } = setup();
-    const sep = screen.getByRole('separator', { name: 'Largeur de la colonne A' });
+    const sep = container.querySelector<HTMLElement>('[data-resize="A"]')!;
     fireEvent.mouseDown(sep, { button: 0, clientX: 100 });
     fireEvent.mouseMove(window, { clientX: 160 });
     fireEvent.mouseUp(window, { clientX: 160 });
@@ -109,7 +131,7 @@ describe('column width', () => {
 
   test('no resize handle when the exercise does not enable it', () => {
     setup({});
-    expect(screen.queryByRole('separator')).toBeNull();
+    expect(document.querySelector('[data-resize]')).toBeNull();
   });
 });
 
@@ -135,6 +157,21 @@ describe('sheet tabs', () => {
     expect(screen.getByRole('textbox', { name: /Nouveau nom/ })).toBeInTheDocument();
     await user.keyboard('{Escape}');
     expect(screen.getByRole('tab', { name: 'Feuil1' })).toBeInTheDocument();
+  });
+
+  test('Escape cancels the rename and the focus goes back to the grid', async () => {
+    const { user } = setup();
+    await user.dblClick(screen.getByRole('tab', { name: 'Feuil1' }));
+    await user.keyboard('Autre{Escape}');
+    expect(screen.getByRole('tab', { name: 'Feuil1' })).toBeInTheDocument();
+    expect(document.activeElement?.getAttribute('role')).toBe('gridcell');
+  });
+
+  test('Maj+F10 on a tab opens its menu', async () => {
+    const { user } = setup();
+    screen.getByRole('tab', { name: 'Feuil1' }).focus();
+    await user.keyboard('{Shift>}{F10}{/Shift}');
+    expect(screen.getByRole('menu', { name: 'Feuille Feuil1' })).toBeInTheDocument();
   });
 
   test('right-click on a tab, « Déplacer… », moves the sheet', async () => {

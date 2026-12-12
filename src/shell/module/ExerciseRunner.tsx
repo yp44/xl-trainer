@@ -146,7 +146,7 @@ export function ExerciseRunner({ entry, exercise }: { entry: RegistryEntry; exer
       if (tasksRef.current.length) draft.tasks = tasksRef.current;
       storage.set(draftKey, draft);
     };
-    const unsubscribe = store.wb.subscribe(() => {
+    const unsubscribe = store.subscribeContent(() => {
       if (timer.current) clearTimeout(timer.current);
       timer.current = setTimeout(save, DRAFT_DELAY);
     });
@@ -210,7 +210,19 @@ export function ExerciseRunner({ entry, exercise }: { entry: RegistryEntry; exer
 
   const applySolution = () => {
     if (!store) return;
-    applySolutionActions(store, exercise.solution.apply);
+    const actions = exercise.solution.apply ?? [];
+    // Inserting rows or renaming sheets cannot be replayed over the student's own changes: the
+    // solution then starts from the exercise's sheet.
+    const structural = actions.some((a) => !('set' in a) && !('select' in a) && !('filter' in a));
+    const target = structural ? makeStore(false) : store;
+    if (!target) return;
+    try {
+      applySolutionActions(target, actions);
+    } catch (e) {
+      console.error('Solution', e);
+      return;
+    }
+    if (target !== store) setStore(target);
     if (exercise.type === 'quiz') setSelected(exercise.correct);
   };
 

@@ -87,6 +87,7 @@ class Checker {
     where: string,
     actions: SolutionAction[] | undefined,
     features?: { filter?: boolean; insertDelete?: boolean; sheets?: boolean },
+    sheetName?: string,
   ): void {
     for (const a of actions ?? []) {
       if ('set' in a) this.cells(`${where} solution`, a.set);
@@ -94,9 +95,17 @@ class Checker {
       else if ('structure' in a || 'columnWidth' in a) {
         if (!features?.insertDelete)
           this.add(`${where} solution`, 'cette action demande features: { insertDelete: true }');
+        if ('structure' in a && !WHOLE.test(String(a.range)))
+          this.add(`${where} solution`, `plage de lignes ou de colonnes invalide ${String(a.range)}`);
+        if ('columnWidth' in a) this.column(`${where} solution`, a.columnWidth);
       } else if ('renameSheet' in a || 'moveSheet' in a) {
         if (!features?.sheets)
           this.add(`${where} solution`, 'cette action demande features: { sheets: true }');
+        if (sheetName === undefined)
+          this.add(
+            `${where} solution`,
+            'une solution qui renomme ou déplace des feuilles demande sheet.name (sinon le nom dépend de la langue)',
+          );
       } else {
         const f = a.filter;
         const area = typeof f?.range === 'string' ? parseArea(f.range) : undefined;
@@ -150,7 +159,13 @@ class Checker {
       if ('range' in c) this.range(`${where} check ${c.kind}`, c.range);
       if (c.kind === 'values') this.cells(`${where} check`, c.cells);
       if (c.kind === 'formulaShape') this.formula(`${where} check`, c.like);
+      if (c.kind === 'hidden') for (const l of c.cols ?? []) this.column(`${where} check`, l);
     }
+  }
+
+  column(where: string, letters: unknown): void {
+    if (typeof letters !== 'string' || !/^[A-Z]{1,3}$/.test(letters) || !parseAddress(`${letters}1`))
+      this.add(where, `colonne invalide ${String(letters)}`);
   }
 
   exercise(where: string, ex: Exercise): void {
@@ -164,6 +179,7 @@ class Checker {
         'features' in ex
           ? (ex.features as { filter?: boolean; insertDelete?: boolean; sheets?: boolean } | undefined)
           : undefined,
+        'sheet' in ex && isObject(ex.sheet) ? (ex.sheet as { name?: string }).name : undefined,
       );
     switch (ex.type) {
       case 'formula':
@@ -204,6 +220,8 @@ class Checker {
 }
 
 /** Returns the problems of a sheet spec (empty when it is valid). */
+const WHOLE = /^(\$?\d+:\$?\d+|\$?[A-Z]{1,3}:\$?[A-Z]{1,3})$/;
+
 export function validateSheetSpec(spec: unknown): string[] {
   const c = new Checker();
   c.sheet('feuille', spec);

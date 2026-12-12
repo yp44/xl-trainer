@@ -38,7 +38,7 @@ export function tokenText(t: Token, locale: Locale): string {
     case 'bool':
       return t.v ? conv.trueName : conv.falseName;
     case 'err':
-      return errorToText(t.code, locale);
+      return (t.sheet !== undefined ? `${quoteSheet(t.sheet)}!` : '') + errorToText(t.code, locale);
     case 'func':
       return localizeFunction(t.name, locale);
     case 'ref':

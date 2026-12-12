@@ -161,6 +161,12 @@ export function tokenize(text: string, locale: Locale): Token[] {
         fail('Il y a un problème avec cette formule.');
       }
       const after = text.slice(j);
+      // Feuil2!#REF!: what Excel writes when the cells of another sheet were deleted
+      if (sheet !== undefined && after.toUpperCase().startsWith('#REF!')) {
+        tokens.push({ t: 'err', code: 'REF', sheet });
+        i = j + 5;
+        continue;
+      }
 
       const cols = /^(\$?)([A-Za-z]{1,3}):(\$?)([A-Za-z]{1,3})(?![A-Za-z0-9_.(])/.exec(after);
       if (cols) {

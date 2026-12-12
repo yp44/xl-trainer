@@ -1,5 +1,5 @@
 /**
- * Reference adjustment when rows or columns are inserted or deleted (docs/FONCTIONS.md §7.7).
+ * Reference adjustment when rows or columns are inserted or deleted (docs/FONCTIONS.md §7.6).
  *
  * Unlike a copy, the $ signs play no part: every reference to a cell that moves follows it.
  * - Insertion before position `at`: a coordinate >= at moves by `count`. A range whose first
@@ -20,7 +20,9 @@ export interface StructureOp {
 
 export type StructureResult = { ok: true; tokens: Token[] } | { ok: false; message: string };
 
-export const STRUCT_OFF_SHEET = 'Impossible : des cellules ou des références sortiraient de la feuille.';
+export const STRUCT_OFF_SHEET = 'Impossible : des cellules non vides sortiraient de la feuille.';
+export const STRUCT_REF_OFF_SHEET =
+  "Des références sortiraient de la feuille : ce cas n'est pas disponible dans le simulateur.";
 
 const max = (op: StructureOp): number => (op.axis === 'row' ? MAX_ROWS : MAX_COLS);
 
@@ -59,6 +61,10 @@ export function adjustArea(a: Area, op: StructureOp): Area | null | undefined {
   if (!Number.isFinite(s[0]) || !Number.isFinite(s[1])) return undefined;
   return op.axis === 'row' ? { ...a, top: s[0], bottom: s[1] } : { ...a, left: s[0], right: s[1] };
 }
+
+/** #REF! keeps the sheet name of the reference it replaces: =Feuil2!#REF! (Excel). */
+const refError = (sheet: string | undefined): Token =>
+  sheet === undefined ? { t: 'err', code: 'REF' } : { t: 'err', code: 'REF', sheet };
 
 const isOp = (t: Token | undefined, v: string): boolean => t?.t === 'op' && t.v === v;
 type RefToken = Extract<Token, { t: 'ref' }>;
@@ -112,10 +118,11 @@ export function adjustTokens(
       const b = coordOf(end.ref, op);
       const s = adjustSpan(Math.min(a, b), Math.max(a, b), op);
       if (!s) {
-        out.push({ t: 'err', code: 'REF' });
+        out.push(refError(t.sheet));
         changed = true;
       } else {
-        if (!Number.isFinite(s[0]) || !Number.isFinite(s[1])) return { ok: false, message: STRUCT_OFF_SHEET };
+        if (!Number.isFinite(s[0]) || !Number.isFinite(s[1]))
+          return { ok: false, message: STRUCT_REF_OFF_SHEET };
         const [na, nb] = a <= b ? s : [s[1], s[0]];
         if (na !== a || nb !== b) changed = true;
         out.push(withCoord(t, na, op), ...tokens.slice(i + 1, endIdx), withCoord(end, nb, op));
@@ -127,13 +134,13 @@ export function adjustTokens(
     if (r.kind === 'cell') {
       const v = adjustCoord(coordOf(r, op), op);
       if (v === null) {
-        out.push({ t: 'err', code: 'REF' });
+        out.push(refError(t.sheet));
         changed = true;
         // A1# whose anchor is deleted: the spill operator goes with it
         if (isOp(tokens[i + 1], '#')) i++;
         continue;
       }
-      if (!Number.isFinite(v)) return { ok: false, message: STRUCT_OFF_SHEET };
+      if (!Number.isFinite(v)) return { ok: false, message: STRUCT_REF_OFF_SHEET };
       if (v !== coordOf(r, op)) changed = true;
       out.push(withCoord(t as CellRef, v, op));
       continue;
@@ -146,11 +153,11 @@ export function adjustTokens(
     const [lo, hi] = r.kind === 'cols' ? [r.c1, r.c2] : [r.r1, r.r2];
     const s = adjustSpan(lo, hi, op);
     if (!s) {
-      out.push({ t: 'err', code: 'REF' });
+      out.push(refError(t.sheet));
       changed = true;
       continue;
     }
-    if (!Number.isFinite(s[0]) || !Number.isFinite(s[1])) return { ok: false, message: STRUCT_OFF_SHEET };
+    if (!Number.isFinite(s[0]) || !Number.isFinite(s[1])) return { ok: false, message: STRUCT_REF_OFF_SHEET };
     if (s[0] !== lo || s[1] !== hi) changed = true;
     out.push({
       ...t,
@@ -164,7 +171,7 @@ export function adjustTokens(
 export function renameSheetTokens(tokens: Token[], isOld: (name: string) => boolean, next: string): Token[] {
   let changed = false;
   const out = tokens.map((t) => {
-    if (t.t === 'ref' && t.sheet !== undefined && isOld(t.sheet)) {
+    if ((t.t === 'ref' || t.t === 'err') && t.sheet !== undefined && isOld(t.sheet)) {
       changed = true;
       return { ...t, sheet: next };
     }

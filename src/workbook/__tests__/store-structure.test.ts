@@ -113,13 +113,14 @@ describe('insert and delete rows and columns', () => {
     expect(s.deleteRows().ok).toBe(false);
   });
 
-  test('bold text follows its cell and is copied to a row inserted below it', () => {
-    const decorations = new Map([['0,0', { bold: true }]]);
+  test('bold text follows its cell and is copied to an inserted row', () => {
+    const decorations = new Map([['0,0', { bold: true, note: 'en-tête' }]]);
     const s = make({ decorations });
     s.goTo('1:1');
     s.insertRows();
-    expect(s.decoration(p('A2'))).toEqual({ bold: true });
-    expect(s.decoration(p('A1'))).toBeUndefined();
+    expect(s.decoration(p('A2'))).toEqual({ bold: true, note: 'en-tête' });
+    // Inserted above row 1: the formats come from the row below (the note does not)
+    expect(s.decoration(p('A1'))).toEqual({ bold: true });
     s.goTo('3:3');
     s.insertRows();
     expect(s.decoration(p('A3'))).toEqual({ bold: true });
@@ -309,5 +310,29 @@ describe('automatic extension of ranges (not simulated)', () => {
     expect(s.commit('5')).toEqual({ ok: true });
     s.selectCell(p('C5'));
     expect(s.commit('5')).toEqual({ ok: true });
+  });
+});
+
+describe('filters and rows hidden by hand', () => {
+  test('hiding rows of a filtered table is refused', () => {
+    const s = make();
+    s.selectCell(p('A1'));
+    s.toggleFilter();
+    s.goTo('3:3');
+    expect(s.hideRows().ok).toBe(false);
+    expect(s.unhideRows().ok).toBe(false);
+  });
+
+  test('filtering a table with rows hidden by hand is refused', () => {
+    const s = make();
+    s.goTo('3:3');
+    s.hideRows();
+    s.selectCell(p('A1'));
+    expect(s.toggleFilter().ok).toBe(false);
+  });
+
+  test('renaming an unknown sheet says so', () => {
+    const s = make();
+    expect(s.renameSheet('Nope', 'X')).toEqual({ ok: false, message: 'Cette feuille n’existe pas.' });
   });
 });

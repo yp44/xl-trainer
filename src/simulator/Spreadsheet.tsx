@@ -147,6 +147,7 @@ export function Spreadsheet({
   const editorRef = useRef<HTMLInputElement>(null);
   const barRef = useRef<HTMLInputElement>(null);
   const renameRef = useRef<HTMLInputElement>(null);
+  const menuButtonRef = useRef<HTMLButtonElement>(null);
   const gridFocus = useRef(false);
   const releaseTab = useRef(false);
   const pendingCaret = useRef<number | null>(null);
@@ -177,7 +178,7 @@ export function Spreadsheet({
       const cell = gridRef.current?.querySelector<HTMLElement>('[role="gridcell"][tabindex="0"]');
       if (cell && document.activeElement !== cell) cell.focus();
     }
-  }, [edit, version, filterCol, sortArea]);
+  }, [edit, version, filterCol, sortArea, menu, widthOpen, moving, renaming]);
 
   // The tab being renamed gets the focus, its name selected (as in Excel).
   const renamingSheet = renaming?.sheet;
@@ -696,32 +697,47 @@ export function Spreadsheet({
   };
 
   const closeMenu = () => {
+    const fromToolbar = menu?.kind === 'toolbar';
     setMenu(null);
-    backToGrid();
+    if (fromToolbar) {
+      gridFocus.current = false;
+      menuButtonRef.current?.focus();
+    } else backToGrid();
   };
   const pick = (fn: () => StoreResult) => {
     setMenu(null);
     run(fn);
   };
-  const rowItems: MenuItem[] = [
+  const openWidth = () => {
+    if (edit && !commitEdit({})) return;
+    setMenu(null);
+    setWidthOpen(true);
+  };
+  // Ribbon labels (Accueil > Insérer, Supprimer, Format) in the toolbar menu…
+  const ribbonItems: MenuItem[] = [
     { label: 'Insérer des lignes dans la feuille', onSelect: () => pick(() => store.insertRows()) },
-    { label: 'Supprimer des lignes de la feuille', onSelect: () => pick(() => store.deleteRows()) },
+    { label: 'Insérer des colonnes dans la feuille', onSelect: () => pick(() => store.insertCols()) },
+    { label: 'Supprimer des lignes dans la feuille', onSelect: () => pick(() => store.deleteRows()) },
+    { label: 'Supprimer des colonnes dans la feuille', onSelect: () => pick(() => store.deleteCols()) },
     { label: 'Masquer les lignes', onSelect: () => pick(() => store.hideRows()) },
+    { label: 'Masquer les colonnes', onSelect: () => pick(() => store.hideCols()) },
     { label: 'Afficher les lignes', onSelect: () => pick(() => store.unhideRows()) },
+    { label: 'Afficher les colonnes', onSelect: () => pick(() => store.unhideCols()) },
+    { label: 'Largeur de colonne…', onSelect: openWidth },
+  ];
+  // …and the short labels of Excel's right-click menu on the headers
+  const rowItems: MenuItem[] = [
+    { label: 'Insérer', onSelect: () => pick(() => store.insertRows()) },
+    { label: 'Supprimer', onSelect: () => pick(() => store.deleteRows()) },
+    { label: 'Masquer', onSelect: () => pick(() => store.hideRows()) },
+    { label: 'Afficher', onSelect: () => pick(() => store.unhideRows()) },
   ];
   const colItems: MenuItem[] = [
-    { label: 'Insérer des colonnes dans la feuille', onSelect: () => pick(() => store.insertCols()) },
-    { label: 'Supprimer des colonnes de la feuille', onSelect: () => pick(() => store.deleteCols()) },
-    { label: 'Masquer les colonnes', onSelect: () => pick(() => store.hideCols()) },
-    { label: 'Afficher les colonnes', onSelect: () => pick(() => store.unhideCols()) },
-    {
-      label: 'Largeur de colonne…',
-      onSelect: () => {
-        if (edit && !commitEdit({})) return;
-        setMenu(null);
-        setWidthOpen(true);
-      },
-    },
+    { label: 'Insérer', onSelect: () => pick(() => store.insertCols()) },
+    { label: 'Supprimer', onSelect: () => pick(() => store.deleteCols()) },
+    { label: 'Masquer', onSelect: () => pick(() => store.hideCols()) },
+    { label: 'Afficher', onSelect: () => pick(() => store.unhideCols()) },
+    { label: 'Largeur de colonne…', onSelect: openWidth },
   ];
   const commitRename = (keepOnError: boolean) => {
     if (!renaming) return;
@@ -981,6 +997,7 @@ export function Spreadsheet({
           Filtrer
         </button>
         <button
+          ref={menuButtonRef}
           type="button"
           aria-haspopup="menu"
           aria-expanded={menu?.kind === 'toolbar'}
@@ -994,7 +1011,12 @@ export function Spreadsheet({
           Lignes et colonnes ▾
         </button>
         {menu?.kind === 'toolbar' && (
-          <CommandMenu label="Lignes et colonnes" items={[...rowItems, ...colItems]} onClose={closeMenu} />
+          <CommandMenu
+            label="Lignes et colonnes"
+            items={ribbonItems}
+            onClose={closeMenu}
+            anchor={menuButtonRef}
+          />
         )}
       </div>
 
@@ -1161,13 +1183,11 @@ export function Spreadsheet({
             >
               {colToLetters(c)}
               {f.insertDelete && (
-                // Mouse only: the keyboard alternative is « Largeur de colonne… » in the menus
-                // eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions
+                // Mouse only, hidden from assistive technologies: the keyboard alternative is
+                // « Largeur de colonne… » in the menus
                 <span
-                  role="separator"
-                  aria-orientation="vertical"
-                  aria-label={`Largeur de la colonne ${colToLetters(c)}`}
-                  aria-valuenow={widthOf(c)}
+                  aria-hidden="true"
+                  data-resize={colToLetters(c)}
                   className="xl-col-resize"
                   onMouseDown={(e) => {
                     if (e.button !== 0) return;
@@ -1240,6 +1260,14 @@ export function Spreadsheet({
                     e.preventDefault();
                     setMenu({ kind: 'tab', sheet: name, x: e.clientX, y: e.clientY });
                   }}
+                  onKeyDown={(e) => {
+                    // Maj+F10 or the menu key: the tab's menu, below the tab
+                    if (e.key === 'ContextMenu' || (e.shiftKey && e.key === 'F10')) {
+                      e.preventDefault();
+                      const r = e.currentTarget.getBoundingClientRect();
+                      setMenu({ kind: 'tab', sheet: name, x: r.left, y: r.bottom });
+                    }
+                  }}
                   onDragStart={(e) => e.dataTransfer.setData('text/x-xl-sheet', name)}
                   onDragOver={(e) => e.preventDefault()}
                   onDrop={(e) => {
@@ -1255,7 +1283,18 @@ export function Spreadsheet({
               ),
             )}
           </div>
-          <button type="button" aria-label="Nouvelle feuille" onClick={() => run(() => store.addSheet())}>
+          <button
+            type="button"
+            aria-label="Nouvelle feuille"
+            onClick={() => run(() => store.addSheet())}
+            // A tab dropped on « + » goes last
+            onDragOver={(e) => e.preventDefault()}
+            onDrop={(e) => {
+              e.preventDefault();
+              const moved = e.dataTransfer.getData('text/x-xl-sheet');
+              if (moved) run(() => store.moveSheet(moved, store.wb.sheetNames().length - 1));
+            }}
+          >
             +
           </button>
         </div>
