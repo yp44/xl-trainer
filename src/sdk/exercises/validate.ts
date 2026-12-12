@@ -1,0 +1,719 @@
+/**
+ * Exercise validation (docs/MODULE_SDK.md §6). Formula exercises compare calculated values,
+ * never the text of the formula, so any equivalent formula is accepted. Perturbations re-check
+ * the formula on a copy of the workbook with changed data; the student's sheet is never modified.
+ */
+import { walk, type Ast } from '../../engine/ast';
+import { formatAddress, parseAddress, parseArea, type Area } from '../../engine/address';
+import { parseFormula, printFormula } from '../../engine/formula';
+import { CONVENTIONS, type Locale } from '../../engine/locale/locale';
+import { parseNumericText } from '../../engine/textNumber';
+import { ExcelError, isEmpty, type Scalar } from '../../engine/values';
+import type { Token } from '../../engine/tokens';
+import { compareSortValues, type WorkbookStore } from '../../workbook/store';
+import { shiftedData, Workbook, type CellData } from '../../workbook/workbook';
+import { explainError } from '../../simulator/errorHelp';
+import {
+  applyCells,
+  createSheetStore,
+  FORMAT_PRESETS,
+  specScalar,
+  type CellSpec,
+  type SheetSpec,
+} from '../sheet';
+import type {
+  ChallengeExercise,
+  DiagnosticContext,
+  Feedback,
+  FormulaTask,
+  ManipulationExercise,
+  QuizExercise,
+  SheetCheck,
+  SheetSnapshot,
+  ValidationResult,
+} from './types';
+
+const success = (message: string): ValidationResult => ({
+  ok: true,
+  feedback: [{ kind: 'success', message }],
+  wrongCells: [],
+});
+const failure = (feedback: Feedback[], wrongCells: string[] = []): ValidationResult => ({
+  ok: false,
+  feedback,
+  wrongCells,
+});
+
+function cellsOf(a: Area): string[] {
+  const out: string[] = [];
+  for (let r = a.top; r <= a.bottom; r++)
+    for (let c = a.left; c <= a.right; c++) out.push(formatAddress({ row: r, col: c }));
+  return out;
+}
+
+export function cloneWorkbook(wb: Workbook): Workbook {
+  const copy = new Workbook({
+    locale: wb.locale,
+    today: wb.today,
+    timeOfDay: wb.timeOfDay,
+    sheets: wb.sheetNames(),
+  });
+  copy.importState(wb.exportState());
+  return copy;
+}
+
+/** Values are equal on 15 significant digits (or within the tolerance); types must match. */
+function sameValue(a: Scalar, b: Scalar, tolerance = 0): boolean {
+  if (typeof a === 'number' && typeof b === 'number') {
+    if (tolerance > 0) return Math.abs(a - b) <= tolerance;
+    return Number(a.toPrecision(15)) === Number(b.toPrecision(15));
+  }
+  if (typeof a === 'string' && typeof b === 'string') return a === b;
+  if (a instanceof ExcelError && b instanceof ExcelError) return a.code === b.code;
+  if (isEmpty(a) && isEmpty(b)) return true;
+  return a === b;
+}
+
+const specValue = (c: CellSpec): CellSpec => (typeof c === 'object' ? c.v : c);
+
+/** Values of a spec's main sheet, computed in a fresh workbook. */
+function startingSheet(spec: SheetSpec, store: WorkbookStore) {
+  const fresh = createSheetStore(spec, { language: store.language });
+  return { wb: fresh.wb, sheet: fresh.sheet };
+}
+
+/** Sets a canonical formula written for `origin` at `cell` (relative references shifted). */
+function setShifted(wb: Workbook, sheet: string, formula: string, origin: string, cell: string): void {
+  const r = parseFormula(formula, 'en');
+  if (!r.ok) throw new Error(`Formule canonique invalide : ${formula}`);
+  const o = parseAddress(origin)!;
+  const c = parseAddress(cell)!;
+  const data: CellData = { input: { kind: 'formula', tokens: r.tokens, ast: r.ast }, format: 'general' };
+  const shifted = shiftedData(data, c.row - o.row, c.col - o.col);
+  if (shifted.input.kind === 'formula')
+    wb.setFormula(sheet, cell, printFormula(shifted.input.tokens, 'en'), 'en');
+}
+
+function formulaOf(wb: Workbook, sheet: string, cell: string): { ast: Ast; tokens: Token[] } | undefined {
+  const d = wb.getData(sheet, cell);
+  return d?.input.kind === 'formula' ? { ast: d.input.ast, tokens: d.input.tokens } : undefined;
+}
+
+function functionsIn(ast: Ast): Set<string> {
+  const s = new Set<string>();
+  walk(ast, (n) => {
+    if (n.type === 'call') s.add(n.name.toUpperCase());
+  });
+  return s;
+}
+
+function numbersIn(ast: Ast): number[] {
+  const out: number[] = [];
+  walk(ast, (n) => {
+    if (n.type === 'num') out.push(n.value);
+  });
+  return out;
+}
+
+function hasReferences(ast: Ast): boolean {
+  let found = false;
+  walk(ast, (n) => {
+    if (n.type === 'cell' || n.type === 'area' || n.type === 'spill' || n.type === 'name') found = true;
+  });
+  return found;
+}
+
+/** Workbook where each target cell holds the expected formula or value. */
+function referenceWorkbook(student: Workbook, sheet: string, task: FormulaTask, targets: string[]): Workbook {
+  const ref = cloneWorkbook(student);
+  ref.batch(() => {
+    if ('formula' in task.expected) {
+      for (const t of targets) setShifted(ref, sheet, task.expected.formula, targets[0]!, t);
+    } else {
+      for (const [addr, spec] of Object.entries(task.expected.values)) {
+        const v = specValue(spec);
+        if (typeof v === 'string' && v.startsWith('=')) setShifted(ref, sheet, v, addr, addr);
+        else applyCells(ref, sheet, { [addr]: spec });
+      }
+    }
+  });
+  return ref;
+}
+
+function compareTargets(
+  a: Workbook,
+  b: Workbook,
+  sheet: string,
+  targets: string[],
+  tolerance?: number,
+): string[] {
+  return targets.filter((t) => !sameValue(a.getValue(sheet, t), b.getValue(sheet, t), tolerance));
+}
+
+/** Areas of two formulas with the same structure, paired; null when the structure differs. */
+function pairAreas(a: Ast, b: Ast, out: [Area, Area][] = []): [Area, Area][] | null {
+  if (a.type !== b.type) return null;
+  switch (a.type) {
+    case 'area': {
+      const bb = b as typeof a;
+      out.push([a, bb]);
+      return out;
+    }
+    case 'unary':
+    case 'percent':
+      return pairAreas(a.arg, (b as typeof a).arg, out);
+    case 'binary': {
+      const bb = b as typeof a;
+      if (a.op !== bb.op) return null;
+      return pairAreas(a.left, bb.left, out) && pairAreas(a.right, bb.right, out);
+    }
+    case 'call': {
+      const bb = b as typeof a;
+      if (a.name !== bb.name || a.args.length !== bb.args.length) return null;
+      for (let i = 0; i < a.args.length; i++) {
+        const x = a.args[i];
+        const y = bb.args[i];
+        if (!x || !y) {
+          if (x !== y) return null;
+          continue;
+        }
+        if (!pairAreas(x, y, out)) return null;
+      }
+      return out;
+    }
+    default:
+      return JSON.stringify(a) === JSON.stringify(b) ? out : null;
+  }
+}
+
+const addr = (row: number, col: number) => formatAddress({ row, col });
+
+function shiftedRangeMessage(student: Ast, reference: Ast): string | null {
+  const pairs = pairAreas(student, reference);
+  if (!pairs) return null;
+  const diff = pairs.filter(
+    ([s, r]) => s.top !== r.top || s.bottom !== r.bottom || s.left !== r.left || s.right !== r.right,
+  );
+  if (diff.length !== 1) return null;
+  const [s, r] = diff[0]!;
+  const sameCols = s.left === r.left && s.right === r.right;
+  const sameRows = s.top === r.top && s.bottom === r.bottom;
+  if (sameCols && s.bottom === r.bottom && s.top > r.top)
+    return `Ta plage commence en {cell:${addr(s.top, s.left)}} : la première valeur ({cell:${addr(r.top, r.left)}}) est oubliée.`;
+  if (sameCols && s.top === r.top && s.bottom < r.bottom)
+    return `Ta plage s'arrête en {cell:${addr(s.bottom, s.left)}} : la dernière valeur ({cell:${addr(r.bottom, r.left)}}) est oubliée.`;
+  if (sameRows && s.right === r.right && s.left > r.left)
+    return `Ta plage commence en {cell:${addr(s.top, s.left)}} : la première valeur ({cell:${addr(r.top, r.left)}}) est oubliée.`;
+  if (sameRows && s.left === r.left && s.right < r.right)
+    return `Ta plage s'arrête en {cell:${addr(s.top, s.right)}} : la dernière valeur ({cell:${addr(r.top, r.right)}}) est oubliée.`;
+  if (
+    (sameCols && (s.top < r.top || s.bottom > r.bottom)) ||
+    (sameRows && (s.left < r.left || s.right > r.right))
+  )
+    return `Ta plage {cell:${addr(s.top, s.left)}:${addr(s.bottom, s.right)}} contient des cellules en trop : il faut {cell:${addr(r.top, r.left)}:${addr(r.bottom, r.right)}}.`;
+  return null;
+}
+
+/** First relative reference that, made absolute, fixes every target after the fill. */
+function relativeShouldBeAbsolute(
+  student: Workbook,
+  ref: Workbook,
+  sheet: string,
+  targets: string[],
+  tolerance?: number,
+): string | null {
+  const first = formulaOf(student, sheet, targets[0]!);
+  if (!first) return null;
+  for (let i = 0; i < first.tokens.length; i++) {
+    const t = first.tokens[i]!;
+    if (t.t !== 'ref' || t.ref.kind !== 'cell' || (t.ref.rowAbs && t.ref.colAbs)) continue;
+    const tokens = first.tokens.map((x, j) =>
+      j === i && x.t === 'ref' && x.ref.kind === 'cell'
+        ? { ...x, ref: { ...x.ref, rowAbs: true, colAbs: true } }
+        : x,
+    );
+    const fixed = printFormula(tokens, 'en');
+    const copy = cloneWorkbook(student);
+    copy.batch(() => {
+      for (const target of targets) setShifted(copy, sheet, fixed, targets[0]!, target);
+    });
+    if (compareTargets(copy, ref, sheet, targets, tolerance).length === 0) return addr(t.ref.row, t.ref.col);
+  }
+  return null;
+}
+
+function diagnosticContext(wb: Workbook, sheet: string, target: string): DiagnosticContext {
+  return {
+    target,
+    formula: (a) => wb.getFormula(sheet, a, 'en'),
+    value: (a) => wb.getValue(sheet, a),
+  };
+}
+
+/**
+ * `spec`, when given (formula exercises), is the starting sheet: changing its data is refused,
+ * so a formula cannot be made right by editing the values it reads.
+ */
+export function validateFormula(
+  task: FormulaTask,
+  store: WorkbookStore,
+  opts: { spec?: SheetSpec } = {},
+): ValidationResult {
+  const wb = store.wb;
+  const sheet = store.sheet;
+  const lang = store.language;
+  const area = parseArea(task.target);
+  if (!area) throw new Error(`Cible invalide : ${task.target}`);
+  const targets = cellsOf(area);
+  const rules = task.rules ?? {};
+  const tolerance = rules.tolerance;
+
+  // 1. Empty cells
+  const empty = targets.filter((t) => !wb.getData(sheet, t) || wb.getData(sheet, t)!.input.kind === 'empty');
+  if (empty.length)
+    return failure(
+      [{ kind: 'error', message: `La cellule {cell:${empty[0]}} est vide. Écris ta formule dedans.` }],
+      empty,
+    );
+
+  // 2. Constants instead of formulas
+  if (rules.requireFormula !== false) {
+    const feedback: Feedback[] = [];
+    const wrong: string[] = [];
+    for (const t of targets) {
+      const d = wb.getData(sheet, t)!;
+      if (d.input.kind !== 'constant') continue;
+      wrong.push(t);
+      const v = d.input.value;
+      if (feedback.length) continue;
+      if (typeof v === 'string') {
+        const other: Locale = lang === 'fr' ? 'en' : 'fr';
+        const here = parseFormula(`=${v}`, lang);
+        const there = parseFormula(`=${v}`, other);
+        // A lone word ("Total") parses as a defined name: that is text, not a forgotten "=".
+        if (here.ok && here.ast.type !== 'name') {
+          feedback.push({
+            kind: 'error',
+            code: 'missing-equals',
+            message: 'Une formule commence toujours par =. Sans lui, Excel prend ta saisie pour du texte.',
+          });
+          continue;
+        }
+        if (there.ok && there.ast.type !== 'name') {
+          feedback.push({
+            kind: 'error',
+            code: 'wrong-language',
+            message: `Une formule commence par =, et avec les fonctions en ${lang === 'fr' ? 'français' : 'anglais'} elle s'écrit {f:${printFormula(there.tokens, 'en')}} (séparateur ${CONVENTIONS[lang].argSeparator}).`,
+          });
+          continue;
+        }
+      }
+      feedback.push({
+        kind: 'error',
+        code: 'constant-not-formula',
+        message: 'Tu as saisi une valeur. Écris une formule qui la calcule.',
+      });
+    }
+    if (feedback.length) return failure(feedback, wrong);
+  }
+
+  // 3. Starting data changed
+  if (opts.spec) {
+    const start = startingSheet(opts.spec, store);
+    const changed = Object.keys(opts.spec.cells).filter(
+      (a) => !targets.includes(a) && !sameValue(wb.getValue(sheet, a), start.wb.getValue(start.sheet, a)),
+    );
+    if (changed.length)
+      return failure(
+        [
+          {
+            kind: 'error',
+            message: `Les données de départ ont changé (en {cell:${changed[0]}}). Remets-les ou clique sur « Recommencer l'exercice ».`,
+          },
+        ],
+        changed,
+      );
+  }
+
+  // 4. Error values (unless the expected result is that same error)
+  const ref = referenceWorkbook(wb, sheet, task, targets);
+  for (const t of targets) {
+    const v = wb.getValue(sheet, t);
+    const want = ref.getValue(sheet, t);
+    if (v instanceof ExcelError && !(want instanceof ExcelError && want.code === v.code))
+      return failure(
+        [
+          {
+            kind: 'error',
+            code: 'error-value',
+            message: `En {cell:${t}}, ta formule donne une erreur. ${explainError(v.code, lang)}`,
+          },
+        ],
+        [t],
+      );
+  }
+
+  // 5. Values
+  const wrong = compareTargets(wb, ref, sheet, targets, tolerance);
+  const studentFirst = formulaOf(wb, sheet, targets[0]!);
+
+  if (wrong.length) {
+    const feedback: Feedback[] = [];
+    const ctx = diagnosticContext(wb, sheet, task.target);
+    for (const d of task.diagnostics ?? []) {
+      let message: string | null = null;
+      if (d.kind === 'ifFormulaEquivalentTo') {
+        const alt = cloneWorkbook(wb);
+        alt.batch(() => {
+          for (const t of targets) setShifted(alt, sheet, d.formula, targets[0]!, t);
+        });
+        if (compareTargets(wb, alt, sheet, targets, tolerance).length === 0) message = d.message;
+      } else if (d.kind === 'ifValueEquals') {
+        if (sameValue(wb.getValue(sheet, targets[0]!), specScalar(d.value), tolerance)) message = d.message;
+      } else {
+        message = d.detect(ctx);
+      }
+      if (message) {
+        feedback.push({ kind: 'error', code: 'custom', message });
+        break;
+      }
+    }
+    if (!feedback.length && 'formula' in task.expected && studentFirst) {
+      const r = parseFormula(task.expected.formula, 'en');
+      if (r.ok && wrong.includes(targets[0]!)) {
+        const m = shiftedRangeMessage(studentFirst.ast, r.ast);
+        if (m) feedback.push({ kind: 'error', code: 'shifted-range', message: m });
+      }
+    }
+    if (!feedback.length && targets.length > 1 && !wrong.includes(targets[0]!)) {
+      const cell = relativeShouldBeAbsolute(wb, ref, sheet, targets, tolerance);
+      if (cell)
+        feedback.push({
+          kind: 'error',
+          code: 'relative-should-be-absolute',
+          message: `La première cellule est juste, mais la recopie décale {cell:${cell}}. Bloque-la avec $ (touche {kbd:F4}).`,
+        });
+    }
+    feedback.push({
+      kind: 'error',
+      message: `Pas encore. Le résultat attendu en {cell:${wrong[0]}} est différent.`,
+    });
+    return failure(feedback, wrong);
+  }
+
+  // 6. Rules on the formulas themselves
+  const formulas = targets.map((t) => formulaOf(wb, sheet, t)).filter((f): f is NonNullable<typeof f> => !!f);
+  const expectedAst = 'formula' in task.expected ? parseFormula(task.expected.formula, 'en') : undefined;
+  if (expectedAst?.ok && hasReferences(expectedAst.ast) && formulas.some((f) => !hasReferences(f.ast)))
+    return failure(
+      [
+        {
+          kind: 'error',
+          code: 'hardcoded-value',
+          message:
+            'Le résultat est bon, mais tu as tapé le résultat. Utilise des références pour que le calcul se mette à jour.',
+        },
+      ],
+      targets,
+    );
+  for (const fn of rules.requireFunctions ?? []) {
+    if (!formulas.every((f) => functionsIn(f.ast).has(fn.toUpperCase())))
+      return failure([
+        {
+          kind: 'error',
+          code: 'function-missing',
+          message: `Le résultat est bon. Utilise la fonction {fn:${fn}} pour cet exercice.`,
+        },
+      ]);
+  }
+  for (const fn of rules.forbidFunctions ?? []) {
+    if (formulas.some((f) => functionsIn(f.ast).has(fn.toUpperCase())))
+      return failure([
+        { kind: 'error', code: 'rule', message: `N'utilise pas la fonction {fn:${fn}} pour cet exercice.` },
+      ]);
+  }
+  if (rules.forbidHardcodedNumbers) {
+    const allow = typeof rules.forbidHardcodedNumbers === 'object' ? rules.forbidHardcodedNumbers.allow : [];
+    if (formulas.some((f) => numbersIn(f.ast).some((n) => !allow.includes(n))))
+      return failure([
+        {
+          kind: 'error',
+          code: 'hardcoded-value',
+          message:
+            'Le résultat est bon, mais tu as tapé un nombre dans la formule. Utilise une référence vers la cellule qui le contient.',
+        },
+      ]);
+  }
+  for (const cell of rules.requireAbsoluteRef ?? []) {
+    const p = parseAddress(cell)!;
+    const ok = formulas.every((f) =>
+      f.tokens.some(
+        (t) =>
+          t.t === 'ref' &&
+          t.ref.kind === 'cell' &&
+          t.ref.row === p.row &&
+          t.ref.col === p.col &&
+          t.ref.rowAbs &&
+          t.ref.colAbs,
+      ),
+    );
+    if (!ok)
+      return failure([
+        {
+          kind: 'error',
+          code: 'rule',
+          message: `Bloque la référence {cell:${cell}} avec $ (touche {kbd:F4}) : écris {cell:$${cell.replace(/(\d)/, '$$$1')}}.`,
+        },
+      ]);
+  }
+
+  // 7. Perturbations
+  for (const p of rules.perturb ?? []) {
+    const s = cloneWorkbook(wb);
+    const r = cloneWorkbook(ref);
+    applyCells(s, sheet, p.set);
+    applyCells(r, sheet, p.set);
+    const bad = compareTargets(s, r, sheet, targets, tolerance);
+    if (bad.length) {
+      const label = p.label ?? 'quand les données changent';
+      const feedback: Feedback[] = [];
+      if (!studentFirst || !hasReferences(studentFirst.ast))
+        feedback.push({
+          kind: 'error',
+          code: 'hardcoded-value',
+          message:
+            'Le résultat est bon, mais tu as tapé le nombre. Utilise des références pour que le calcul se mette à jour.',
+        });
+      feedback.push({ kind: 'error', message: `Ta formule ne donne plus le bon résultat ${label}.` });
+      return failure(feedback, bad);
+    }
+  }
+
+  return success(
+    rules.perturb?.length
+      ? 'Bravo ! Ta formule donne le bon résultat, même quand les données changent.'
+      : 'Bravo ! Ta formule donne le bon résultat.',
+  );
+}
+
+// ---------------------------------------------------------------------------------------------
+// Manipulation
+
+export function snapshotOf(store: WorkbookStore): SheetSnapshot {
+  const { wb, sheet } = store;
+  return {
+    value: (a) => wb.getValue(sheet, a),
+    formula: (a) => wb.getFormula(sheet, a, 'en'),
+    display: (a) => wb.getDisplay(sheet, a, store.language),
+    format: (a) => wb.getFormat(sheet, a),
+    selection: store.rangeText(),
+  };
+}
+
+/** Formula in relative R1C1-like form, to compare a fill of the same formula. */
+function shape(tokens: Token[], row: number, col: number): string {
+  return tokens
+    .filter((t) => t.t !== 'ws')
+    .map((t) => {
+      if (t.t !== 'ref') return JSON.stringify(t);
+      const r = t.ref;
+      const sheet = t.sheet ?? '';
+      if (r.kind === 'cell')
+        return `${sheet}!R${r.rowAbs ? r.row : `[${r.row - row}]`}C${r.colAbs ? r.col : `[${r.col - col}]`}`;
+      return JSON.stringify(t);
+    })
+    .join(' ');
+}
+
+function checkOne(
+  c: SheetCheck,
+  store: WorkbookStore,
+  spec?: SheetSpec,
+): { ok: boolean; message: string; cells: string[] } {
+  const { wb, sheet } = store;
+  const fail = (message: string, cells: string[] = []) => ({
+    ok: false,
+    message: c.message ?? message,
+    cells,
+  });
+  const pass = { ok: true, message: '', cells: [] };
+  switch (c.kind) {
+    case 'selection': {
+      const want = parseArea(c.range.replace(/\$/g, ''))!;
+      const got = store.area();
+      const same =
+        want.top === got.top &&
+        want.left === got.left &&
+        want.bottom === got.bottom &&
+        want.right === got.right;
+      return same
+        ? pass
+        : fail(`Sélectionne {cell:${c.range}} (ta sélection actuelle : {cell:${store.rangeText()}}).`);
+    }
+    case 'values': {
+      const ref = cloneWorkbook(wb);
+      const bad: string[] = [];
+      for (const [a, spec] of Object.entries(c.cells)) {
+        const v = specValue(spec);
+        let expected: Scalar;
+        if (typeof v === 'string' && v.startsWith('=')) {
+          setShifted(ref, sheet, v, a, a);
+          expected = ref.getValue(sheet, a);
+        } else expected = specScalar(spec);
+        if (!sameValue(wb.getValue(sheet, a), expected)) bad.push(a);
+      }
+      return bad.length ? fail(`La valeur de {cell:${bad[0]}} n'est pas celle attendue.`, bad) : pass;
+    }
+    case 'formulaShape': {
+      const area = parseArea(c.range)!;
+      const like = parseFormula(c.like, 'en');
+      if (!like.ok) throw new Error(`Formule canonique invalide : ${c.like}`);
+      const want = shape(like.tokens, area.top, area.left);
+      const bad = cellsOf(area).filter((a) => {
+        const f = formulaOf(wb, sheet, a);
+        const p = parseAddress(a)!;
+        return !f || shape(f.tokens, p.row, p.col) !== want;
+      });
+      return bad.length
+        ? fail(
+            `Les cellules {cell:${c.range}} doivent contenir la recopie de {f:${c.like}} : vérifie {cell:${bad[0]}}.`,
+            bad,
+          )
+        : pass;
+    }
+    case 'format': {
+      const want = FORMAT_PRESETS[c.format];
+      const bad = cellsOf(parseArea(c.range)!).filter((a) => wb.getFormat(sheet, a) !== want);
+      return bad.length ? fail(`Le format de {cell:${bad[0]}} n'est pas celui demandé.`, bad) : pass;
+    }
+    case 'sorted': {
+      const area = parseArea(c.range)!;
+      const top = c.header ? area.top + 1 : area.top;
+      const collator = new Intl.Collator(store.language, { sensitivity: 'accent' });
+      for (let r = top + 1; r <= area.bottom; r++) {
+        for (const key of c.by) {
+          const col = parseAddress(`${key.col}1`)!.col;
+          const cmp = compareSortValues(
+            wb.getValue(sheet, addr(r - 1, col)),
+            wb.getValue(sheet, addr(r, col)),
+            key.order === 'desc',
+            collator,
+          );
+          if (cmp > 0) return fail(`La plage {cell:${c.range}} n'est pas triée comme demandé.`);
+          if (cmp < 0) break;
+        }
+      }
+      // A sort keeps rows together: the rows must be the starting rows, in any order.
+      if (spec) {
+        const start = startingSheet(spec, store);
+        const rowsOf = (w: Workbook, sh: string) => {
+          const out: string[] = [];
+          for (let r = top; r <= area.bottom; r++) {
+            const row: unknown[] = [];
+            for (let col = area.left; col <= area.right; col++) {
+              const v = w.getValue(sh, addr(r, col));
+              row.push(v instanceof ExcelError ? `#${v.code}` : isEmpty(v) ? null : v);
+            }
+            out.push(JSON.stringify(row));
+          }
+          return out.sort();
+        };
+        const a = rowsOf(wb, sheet);
+        const b = rowsOf(start.wb, start.sheet);
+        if (a.some((x, i) => x !== b[i]))
+          return fail(
+            `Les lignes de {cell:${c.range}} ont été modifiées : un tri garde chaque ligne entière. Recommence et trie toute la plage.`,
+          );
+      }
+      return pass;
+    }
+    case 'filtered': {
+      const area = parseArea(c.range)!;
+      const visible: number[] = [];
+      for (let r = area.top + 1; r <= area.bottom; r++) if (!store.isRowHidden(r)) visible.push(r + 1);
+      const same = visible.length === c.visibleRows.length && visible.every((v, i) => v === c.visibleRows[i]);
+      return same ? pass : fail('Les lignes affichées ne sont pas celles attendues : vérifie ton filtre.');
+    }
+    case 'usedAction': {
+      const labels: Record<string, string> = {
+        fillHandle: 'la poignée de recopie',
+        f4: 'la touche {kbd:F4}',
+        copyPaste: 'copier-coller',
+        autosum: 'la somme automatique',
+        sort: 'le tri',
+        filter: 'le filtre',
+        format: 'le menu des formats',
+      };
+      return store.usedActions().includes(c.action)
+        ? pass
+        : fail(`Utilise ${labels[c.action]} pour cet exercice.`);
+    }
+    case 'custom': {
+      const r = c.check(snapshotOf(store), { actions: store.usedActions() });
+      return r.ok ? pass : fail(r.message ?? "Ce n'est pas encore ça.");
+    }
+  }
+}
+
+function runChecks(
+  checks: SheetCheck[],
+  store: WorkbookStore,
+  successMessage: string,
+  spec?: SheetSpec,
+): ValidationResult {
+  for (const c of checks) {
+    const r = checkOne(c, store, spec);
+    if (!r.ok) return failure([{ kind: 'error', message: r.message }], r.cells);
+  }
+  return success(successMessage);
+}
+
+export function validateManipulation(ex: ManipulationExercise, store: WorkbookStore): ValidationResult {
+  return runChecks(ex.checks, store, 'Bravo, c’est fait !', ex.sheet);
+}
+
+// ---------------------------------------------------------------------------------------------
+// Challenge and quiz
+
+export function validateChallengeTask(
+  ex: ChallengeExercise,
+  index: number,
+  store: WorkbookStore,
+  answer?: string,
+): ValidationResult {
+  const task = ex.tasks[index];
+  if (!task) throw new Error(`Tâche ${index} inexistante`);
+  if (task.kind === 'formula') return validateFormula(task, store);
+  if (task.kind === 'manipulation') return runChecks(task.checks, store, 'Bravo, tâche réussie !', ex.sheet);
+  const text = (answer ?? '').trim();
+  if (!text) return failure([{ kind: 'error', message: 'Écris ta réponse avant de vérifier.' }]);
+  if (typeof task.answer === 'number') {
+    const n = parseNumericText(text, store.language, store.wb.today);
+    const value = n && typeof n.value === 'number' ? n.value : undefined;
+    if (value !== undefined && sameValue(value, task.answer, task.tolerance))
+      return success('Bravo, c’est la bonne réponse !');
+    return failure([{ kind: 'error', message: "Pas encore. Vérifie ta réponse à l'aide de la feuille." }]);
+  }
+  const collator = new Intl.Collator('fr', { sensitivity: 'accent' });
+  return collator.compare(text, task.answer.trim()) === 0
+    ? success('Bravo, c’est la bonne réponse !')
+    : failure([{ kind: 'error', message: "Pas encore. Vérifie ta réponse à l'aide de la feuille." }]);
+}
+
+export function validateQuiz(ex: QuizExercise, selected: string[]): ValidationResult {
+  if (!selected.length) return failure([{ kind: 'info', message: 'Choisis une réponse avant de vérifier.' }]);
+  const want = new Set(ex.correct);
+  const got = new Set(selected);
+  const same = want.size === got.size && [...want].every((c) => got.has(c));
+  if (same) return success('Bravo, c’est la bonne réponse !');
+  const feedback: Feedback[] = [];
+  for (const id of selected) {
+    const choice = ex.choices.find((c) => c.id === id);
+    if (choice && !want.has(id) && choice.feedback)
+      feedback.push({ kind: 'error', message: choice.feedback });
+  }
+  if (ex.multiple && [...want].some((c) => !got.has(c)))
+    feedback.push({ kind: 'error', message: 'Il manque au moins une bonne réponse.' });
+  feedback.push({ kind: 'error', message: 'Pas encore. Relis la question et réessaie.' });
+  return failure(feedback);
+}

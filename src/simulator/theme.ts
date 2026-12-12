@@ -18,6 +18,7 @@ export const THEME = {
   error: '#a40e26',
   warningBg: '#fff4ce',
   warningText: '#5c3c00',
+  wrongBorder: '#b35900',
   ref0: '#0b5cad',
   ref1: '#a40e26',
   ref2: '#6639ba',
@@ -51,6 +52,7 @@ export const UI_PAIRS: readonly (readonly [ThemeColor, ThemeColor])[] = [
   ['spillBorder', 'background'],
   ['clipboardBorder', 'background'],
   ['fillPreview', 'background'],
+  ['wrongBorder', 'background'],
 ];
 
 function luminance(hex: string): number {

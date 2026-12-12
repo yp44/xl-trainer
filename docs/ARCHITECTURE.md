@@ -40,15 +40,15 @@ Principes directeurs :
 
 ## 2. Dépendances
 
-| Dépendance | Rôle | Remarque |
-|---|---|---|
-| `react`, `react-dom` | UI | |
-| `react-router` (mode hash) | Routage | **[Choix]** `HashRouter` : fonctionne sur tout hébergement statique sans réécriture d'URL. |
-| `zod` | Validation des manifestes, des exercices déclaratifs et des données importées | |
-| `vitest`, `@testing-library/react`, `@testing-library/user-event`, `jsdom` | Tests | |
-| `eslint`, `typescript-eslint`, `eslint-plugin-react-hooks`, `eslint-plugin-jsx-a11y`, `prettier` | Qualité | `jsx-a11y` aide à tenir l'objectif d'accessibilité. |
+| Dépendance                                                                                       | Rôle                                                                          | Remarque                                                                                                                                                        |
+| ------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `react`, `react-dom`                                                                             | UI                                                                            |                                                                                                                                                                 |
+| (aucune) routage par le hash d'URL                                                               | Routage                                                                       | **[Choix]** petit routeur maison (`src/shell/router.ts`) sur `location.hash` : fonctionne sur tout hébergement statique sans réécriture d'URL, sans dépendance. |
+| `zod`                                                                                            | Validation des manifestes, des exercices déclaratifs et des données importées |                                                                                                                                                                 |
+| `vitest`, `@testing-library/react`, `@testing-library/user-event`, `jsdom`                       | Tests                                                                         |                                                                                                                                                                 |
+| `eslint`, `typescript-eslint`, `eslint-plugin-react-hooks`, `eslint-plugin-jsx-a11y`, `prettier` | Qualité                                                                       | `jsx-a11y` aide à tenir l'objectif d'accessibilité.                                                                                                             |
 
-**[Choix]** Pas de bibliothèque d'état global (Redux, Zustand…) : le classeur expose un petit *store* maison consommé via `useSyncExternalStore`, et les préférences passent par un contexte React. Cela limite les dépendances et garde le moteur indépendant.
+**[Choix]** Pas de bibliothèque d'état global (Redux, Zustand…) : le classeur expose un petit _store_ maison consommé via `useSyncExternalStore`, et les préférences passent par un contexte React. Cela limite les dépendances et garde le moteur indépendant.
 
 **[Choix]** Pas de MDX dans un premier temps : les étapes d'explication sont des composants TSX qui utilisent les composants du SDK (`<Step>`, `<Formula>`, `<DemoSheet>`…). MDX pourra être ajouté plus tard sans changer le contrat (un fichier MDX compile en composant React).
 
@@ -177,9 +177,9 @@ type Value =
   | { kind: 'number'; value: number }
   | { kind: 'string'; value: string }
   | { kind: 'boolean'; value: boolean }
-  | { kind: 'error'; code: ErrorCode }      // 'DIV0' | 'NA' | 'NAME' | 'VALUE' | 'REF' | 'NUM' | 'SPILL' | 'CALC' | 'NULL'
-  | { kind: 'empty' }                        // cellule vide (≠ chaîne vide "")
-  | { kind: 'array'; rows: Value[][] };      // résultat matriciel, avant débordement
+  | { kind: 'error'; code: ErrorCode } // 'DIV0' | 'NA' | 'NAME' | 'VALUE' | 'REF' | 'NUM' | 'SPILL' | 'CALC' | 'NULL'
+  | { kind: 'empty' } // cellule vide (≠ chaîne vide "")
+  | { kind: 'array'; rows: Value[][] }; // résultat matriciel, avant débordement
 ```
 
 Une **référence** est évaluée en `RangeValue` (pointeur vers des cellules) et non immédiatement en tableau : c'est indispensable pour distinguer « argument direct » et « argument plage » (SOMME ignore le texte d'une plage mais pas `SOMME("3")`). Chaque fonction déclare comment elle reçoit ses arguments (`scalar`, `range`, `any`) dans le registre.
@@ -190,18 +190,20 @@ Chaque fonction est décrite une fois :
 
 ```ts
 registerFunction({
-  name: 'SUMIF',              // nom canonique anglais
-  minArgs: 2, maxArgs: 3,
+  name: 'SUMIF', // nom canonique anglais
+  minArgs: 2,
+  maxArgs: 3,
   argKinds: ['range', 'scalar', 'range'],
   returnsArray: false,
   impl: sumif,
-  source: 'https://support.microsoft.com/…',   // documentation de référence
+  source: 'https://support.microsoft.com/…', // documentation de référence
 });
 ```
 
 Le nom français vient de `locale/functions.ts`, jamais du registre. Un test vérifie que chaque fonction du registre possède une traduction et réciproquement.
 
 Distinction importante :
+
 - Fonction **inconnue d'Excel** (ex. `=SOMM(A1)`) → `#NOM?` comme dans Excel.
 - Fonction **existante dans Excel mais absente du simulateur** (liste fournie dans `locale/functions.ts` avec un indicateur `supported: false`) → la saisie est refusée avec le message « La fonction X existe dans Excel mais n'est pas disponible dans ce simulateur. »
 
@@ -217,22 +219,22 @@ Distinction importante :
 
 ```ts
 interface Cell {
-  input: CellInput;            // ce que l'élève a saisi, sous forme canonique
-  value: Value;                // valeur stockée/calculée
-  format: NumberFormat;        // Standard, Nombre, Monétaire, Pourcentage, Date, Texte
-  spilledFrom?: Address;       // si la cellule affiche une partie d'un débordement
+  input: CellInput; // ce que l'élève a saisi, sous forme canonique
+  value: Value; // valeur stockée/calculée
+  format: NumberFormat; // Standard, Nombre, Monétaire, Pourcentage, Date, Texte
+  spilledFrom?: Address; // si la cellule affiche une partie d'un débordement
 }
 type CellInput =
   | { kind: 'empty' }
-  | { kind: 'constant'; value: Value }                 // nombre, texte, booléen, date (= nombre)
-  | { kind: 'formula'; tokens: Token[]; ast: Ast };    // forme canonique
+  | { kind: 'constant'; value: Value } // nombre, texte, booléen, date (= nombre)
+  | { kind: 'formula'; tokens: Token[]; ast: Ast }; // forme canonique
 ```
 
 La **valeur stockée** et la **valeur affichée** sont toujours séparées : l'affichage est calculé à la volée par `numberFormat.format(value, format, locale)`.
 
 ### 5.2 Graphe de dépendances et recalcul
 
-- À chaque modification de formule, on extrait ses références (cellules, plages, noms, références de débordement) et on met à jour le graphe *précédents ↔ dépendants*. Les plages sont indexées par intervalle pour éviter d'éclater `A1:A1048576` en un million de nœuds (les grilles du simulateur restent petites, mais la structure le permet).
+- À chaque modification de formule, on extrait ses références (cellules, plages, noms, références de débordement) et on met à jour le graphe _précédents ↔ dépendants_. Les plages sont indexées par intervalle pour éviter d'éclater `A1:A1048576` en un million de nœuds (les grilles du simulateur restent petites, mais la structure le permet).
 - Recalcul : on marque « sales » les dépendants transitifs de la cellule modifiée, puis on les évalue dans l'ordre topologique.
 - **Références circulaires** : détectées pendant le tri topologique (algorithme de Tarjan). Comportement adopté : comme Excel avec le calcul itératif désactivé, les cellules du cycle affichent `0` et un bandeau signale « Référence circulaire » avec l'adresse concernée. Voir `FONCTIONS.md` §7 pour les nuances à vérifier.
 - Fonctions volatiles (`TODAY`, `NOW`) : recalculées à chaque recalcul. Dans les exercices, la date du jour est **figée** par l'exercice pour que la correction soit stable.
@@ -255,7 +257,7 @@ Composant `<Spreadsheet>` branché sur un `WorkbookStore` (`src/workbook/store.t
 
 ```tsx
 const store = new WorkbookStore({ rows: 20, cols: 8, language: 'fr', features, today });
-<Spreadsheet store={store} onEvent={handleEvent} />   // onEvent : sélection et actions, pour les exercices
+<Spreadsheet store={store} onEvent={handleEvent} />; // onEvent : sélection et actions, pour les exercices
 ```
 
 - **Toute la logique est dans le store**, en TypeScript pur testé sans DOM : sélection et navigation clavier (Ctrl+flèches, Origine, Page suiv.…), saisie (y compris Ctrl+Entrée), presse-papiers (copier, couper avec suivi des références, coller en mosaïque, texte venant de l'extérieur), poignée de recopie (`autofill.ts`), Ctrl+D / Ctrl+R, somme automatique, formats, tri, filtre, onglets, annuler/rétablir par instantanés, journal des actions (`usedActions()`, pour la vérification `usedAction`). Le composant React ne fait que traduire les événements clavier et souris.
@@ -271,16 +273,27 @@ const store = new WorkbookStore({ rows: 20, cols: 8, language: 'fr', features, t
 
 Routes (hash) :
 
-| Route | Écran |
-|---|---|
-| `#/` | Catalogue |
-| `#/module/:id` | Page module (reprend à l'étape en cours) |
-| `#/module/:id/etape/:n` | Étape précise |
-| `#/bac-a-sable` | Bac à sable vide |
-| `#/bac-a-sable/:id` | Bac à sable avec les données du module |
-| `#/progression` | Export / import / réinitialisation |
+| Route                   | Écran                                    |
+| ----------------------- | ---------------------------------------- |
+| `#/`                    | Catalogue                                |
+| `#/module/:id`          | Page module (reprend à l'étape en cours) |
+| `#/module/:id/etape/:n` | Étape précise                            |
+| `#/module/:id/fin`      | Fin de module                            |
+| `#/bac-a-sable`         | Bac à sable vide                         |
+| `#/bac-a-sable/:id`     | Bac à sable avec les données du module   |
+| `#/progression`         | Export / import / réinitialisation       |
 
-Le shell fournit aux modules, via le SDK : la langue des fonctions, l'enregistrement des progrès, l'ouverture du bac à sable, et le cadre visuel.
+Le shell fournit aux modules, via le SDK : la langue des fonctions (`FunctionLanguageProvider`), l'ouverture du bac à sable et la mise en surbrillance d'une cellule (`ModuleHostContext`), et le cadre visuel. Les progrès sont enregistrés par le shell lui-même : un module n'y a pas accès.
+
+Implémentation (phase 3) :
+
+- `App.tsx` : état partagé (`ShellContext` : registre, stockage, progrès, langue), en-tête, bandeau de stockage dégradé, message de changement de langue (4 s).
+- `router.ts` : routes ci-dessus, lues dans `location.hash` (événement `hashchange`).
+- `catalogue/` : recherche (`search.ts`, sans accents ni casse, noms de fonctions dans les deux langues), filtres, cartes, lien « Reprendre ».
+- `module/` : `useModule` (import dynamique, validation, cache), `ModulePage` (étapes, barre de progression, bandeau de prérequis non bloquant), `ExerciseRunner` (Vérifier, indices, solution, recommencer, brouillon), `ModuleEnd`, `ErrorBoundary`.
+- `sandbox/`, `progress/` : bac à sable (50 × 26, toutes les fonctionnalités, sauvegarde automatique) et Ma progression.
+
+**[Choix]** « Terminer » sur la dernière étape marque le module terminé, même si des exercices restent à faire : l'élève n'est jamais bloqué. L'écran de fin affiche le nombre d'exercices réussis, et chaque exercice garde son propre état.
 
 ## 8. Découverte et chargement des modules
 
@@ -292,13 +305,14 @@ const manifestFiles = import.meta.glob<{ default: unknown }>(
   ['../../modules/*/manifest.ts', '!../../modules/_*/manifest.ts'],
   { eager: true },
 );
-const loaders = import.meta.glob<{ default: unknown }>(
-  ['../../modules/*/index.tsx', '!../../modules/_*/index.tsx'],
-);
+const loaders = import.meta.glob<{ default: unknown }>([
+  '../../modules/*/index.tsx',
+  '!../../modules/_*/index.tsx',
+]);
 ```
 
 - Les **manifestes** sont chargés immédiatement (petits fichiers, nécessaires au catalogue).
-- Le **contenu** (`index.tsx`) est chargé à la demande par `import()` dynamique : Vite génère un *chunk* par module.
+- Le **contenu** (`index.tsx`) est chargé à la demande par `import()` dynamique : Vite génère un _chunk_ par module.
 - Les dossiers commençant par `_` (gabarit) sont ignorés.
 
 ### 8.2 Validation
@@ -310,32 +324,37 @@ Chaque manifeste passe par le schéma zod du SDK. Contrôles supplémentaires ap
 - prérequis existants (sinon avertissement, pas d'erreur bloquante) ;
 - absence de cycle dans les prérequis.
 
-Résultat : un `ModuleRegistry` qui contient des entrées `ok` et des entrées `invalid` (avec la liste des problèmes). Le catalogue affiche les modules valides ; les modules invalides apparaissent, **en mode développement uniquement**, dans un encadré « Modules en erreur » avec le détail. En production ils sont simplement exclus et l'erreur est journalisée dans la console.
+Résultat : un `ModuleRegistry` qui contient des entrées `ok` et des entrées `invalid` (avec la liste des problèmes). Le catalogue affiche les modules valides ; les modules invalides sont exclus et leurs problèmes sont journalisés dans la console. Les avertissements (prérequis absent, cycle) sont journalisés aussi.
 
 ### 8.3 Chargement
 
 ```
 clic sur une carte
    → route #/module/:id
-   → <ModuleLoader id>  (Suspense + ErrorBoundary)
-       → loaders[id]()             // import dynamique
-       → validation du ModuleDefinition (zod : steps, exercices déclaratifs)
-       → vérification manifest.id === definition.id
-       → rendu <ModulePage definition>
+   → <ModulePage id>
+       → useModule(entry) : loaders[id]()       // import dynamique, « Chargement du module… »
+       → validateModuleDefinition(def, manifest.id)
+            (id = manifeste, ids d'étapes uniques, toutes les formules canoniques parsées,
+             adresses et plages valides, fonctions connues, bonne réponse de QCM parmi les choix)
+       → rendu de l'étape courante dans une ErrorBoundary
 ```
+
+Un import qui échoue n'est pas mis en cache : une nouvelle visite réessaie. Une définition invalide met tout le module en erreur (le détail s'affiche en mode développement).
 
 ## 9. Persistance (`src/persistence`)
 
 Clés `localStorage` versionnées :
 
-| Clé | Contenu |
-|---|---|
-| `xltrainer.v1.prefs` | `{ functionLanguage: 'fr' \| 'en', ... }` |
-| `xltrainer.v1.progress` | Progrès par module : étape courante, exercices réussis, tentatives, indices utilisés, solution vue, dates |
-| `xltrainer.v1.sandbox.<moduleId>` | Contenu du bac à sable (facultatif) |
-| `xltrainer.v1.draft.<moduleId>.<exerciseId>` | Exercice en cours (état de la feuille), pour reprendre après rechargement |
+| Clé                                          | Contenu                                                                                                   |
+| -------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
+| `xltrainer.v1.prefs`                         | `{ functionLanguage: 'fr' \| 'en', ... }`                                                                 |
+| `xltrainer.v1.progress`                      | Progrès par module : étape courante, exercices réussis, tentatives, indices utilisés, solution vue, dates |
+| `xltrainer.v1.sandbox.<moduleId>`            | Contenu du bac à sable (facultatif)                                                                       |
+| `xltrainer.v1.draft.<moduleId>.<exerciseId>` | Exercice en cours (état de la feuille), pour reprendre après rechargement                                 |
 
-- Les progrès sont indexés par `moduleId` + `exerciseId` + **version majeure du module** : si un module change de version majeure, les anciens résultats sont conservés mais signalés comme « ancienne version ».
+- Les progrès sont indexés par `moduleId` + `exerciseId` + **version majeure du module** : si un module change de version majeure, les anciens résultats sont mis de côté sous la clé `<id>@v<majeure>` (conservés, non comptés) et le module repart à zéro. Une fusion à l'import ne mélange jamais deux versions majeures.
+- Un brouillon contient la version du module (`{ moduleVersion, sheet, tasks? }`) : un brouillon d'une autre version est ignoré. « Refaire les exercices » efface les brouillons du module. Les feuilles d'un brouillon sont associées par position, car le nom par défaut (`Feuil1` / `Sheet1`) dépend de la langue choisie à la création.
+- Plusieurs onglets : l'événement `storage` recharge les progrès, pour qu'un onglet n'écrase pas ce qu'un autre a enregistré.
 - `migrations.ts` : au démarrage, si une clé `v(N-1)` existe sans `vN`, on applique la migration puis on écrit `vN`.
 - Accès protégé : `localStorage` indisponible (navigation privée stricte) ou plein → l'application fonctionne en mémoire et affiche un bandeau discret « Ta progression ne pourra pas être enregistrée ».
 - **Export** : un fichier `xltrainer-progression-AAAA-MM-JJ.json` `{ format: 'xltrainer-progress', schemaVersion: 1, exportedAt, prefs, progress }`.
@@ -343,16 +362,16 @@ Clés `localStorage` versionnées :
 
 ## 10. Gestion des erreurs
 
-| Niveau | Mécanisme | Effet pour l'élève |
-|---|---|---|
-| Formule de l'élève | Valeurs d'erreur Excel (`#VALEUR!`…) | Comportement Excel normal, c'est pédagogique |
-| Syntaxe invalide | Le parser renvoie une erreur localisée (position) | Message Excel-like « Il y a un problème avec cette formule », plus une aide en français (langue, `;` vs `,`, parenthèse manquante) ; la saisie reste en édition |
-| Fonctionnalité non simulée | `UnsupportedFeatureError` | Message clair, rien n'est calculé de travers |
-| Manifeste invalide | zod au démarrage | Module exclu, catalogue intact |
-| Module qui plante (import ou rendu) | `ErrorBoundary` autour de chaque module, et autour de chaque étape | « Ce module a rencontré un problème » + bouton « Retour au catalogue » ; les autres modules fonctionnent |
-| Exercice déclaratif invalide | zod au chargement du module | L'exercice est remplacé par un encart d'erreur, les autres restent utilisables |
-| Erreur interne du moteur | `try/catch` dans l'évaluateur, journalisée | La cellule affiche un indicateur d'erreur interne (jamais une fausse valeur Excel) |
-| Stockage | Voir §9 | Mode mémoire + bandeau |
+| Niveau                              | Mécanisme                                                          | Effet pour l'élève                                                                                                                                              |
+| ----------------------------------- | ------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Formule de l'élève                  | Valeurs d'erreur Excel (`#VALEUR!`…)                               | Comportement Excel normal, c'est pédagogique                                                                                                                    |
+| Syntaxe invalide                    | Le parser renvoie une erreur localisée (position)                  | Message Excel-like « Il y a un problème avec cette formule », plus une aide en français (langue, `;` vs `,`, parenthèse manquante) ; la saisie reste en édition |
+| Fonctionnalité non simulée          | `UnsupportedFeatureError`                                          | Message clair, rien n'est calculé de travers                                                                                                                    |
+| Manifeste invalide                  | zod au démarrage                                                   | Module exclu, catalogue intact                                                                                                                                  |
+| Module qui plante (import ou rendu) | `ErrorBoundary` autour de chaque module, et autour de chaque étape | « Ce module a rencontré un problème » + bouton « Retour au catalogue » ; les autres modules fonctionnent                                                        |
+| Exercice déclaratif invalide        | `validateModuleDefinition` au chargement du module                 | Le module entier s'affiche en erreur (une formule canonique fausse est un bug d'auteur, détecté aussi par le test du module)                                    |
+| Erreur interne du moteur            | `try/catch` dans l'évaluateur, journalisée                         | La cellule affiche un indicateur d'erreur interne (jamais une fausse valeur Excel)                                                                              |
+| Stockage                            | Voir §9                                                            | Mode mémoire + bandeau                                                                                                                                          |
 
 ## 11. Flux de données d'un exercice
 
@@ -397,7 +416,8 @@ La **perturbation** (re-vérifier après modification des données sources) se f
 }
 ```
 
-  Un test complémentaire parcourt `src/modules/*` et vérifie qu'aucun module n'importe un autre module.
+Un test complémentaire parcourt `src/modules/*` et vérifie qu'aucun module n'importe un autre module.
+
 - Couverture visée : moteur ≥ 95 % des lignes ; validateurs d'exercices 100 % des types.
 - Chaque règle Excel non évidente est commentée dans le code avec sa source (lien vers la documentation Microsoft).
 

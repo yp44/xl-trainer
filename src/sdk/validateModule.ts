@@ -1,0 +1,195 @@
+/**
+ * Checks a module definition when the module is loaded (docs/MODULE_SDK.md §7, step 5). Every
+ * canonical formula of the module is parsed: one error makes the whole module invalid.
+ */
+import { formatAddress, parseAddress, parseArea } from '../engine/address';
+import { parseFormula } from '../engine/formula';
+import { lookupFunction } from '../engine/locale/functions';
+import type { ChallengeTask, Exercise, FormulaTask, SheetCheck, SolutionAction } from './exercises/types';
+import { createSheetStore, type CellSpec, type SheetSpec } from './sheet';
+
+const isObject = (x: unknown): x is Record<string, unknown> => typeof x === 'object' && x !== null;
+
+class Checker {
+  problems: string[] = [];
+
+  add(where: string, message: string): void {
+    this.problems.push(`${where} : ${message}`);
+  }
+
+  formula(where: string, f: unknown): void {
+    if (typeof f !== 'string' || !f.startsWith('=')) {
+      this.add(where, `formule attendue (commençant par « = »), reçu ${JSON.stringify(f)}`);
+      return;
+    }
+    const r = parseFormula(f, 'en');
+    if (!r.ok) this.add(where, `formule canonique invalide ${f} (${r.error.hint ?? r.error.message})`);
+  }
+
+  cell(where: string, addr: string, spec: CellSpec): void {
+    if (!parseAddress(addr)) this.add(where, `adresse invalide ${addr}`);
+    const v = isObject(spec) ? spec.v : spec;
+    if (typeof v === 'string' && v.startsWith('=')) this.formula(`${where} ${addr}`, v);
+  }
+
+  cells(where: string, cells: unknown): void {
+    if (!isObject(cells)) return this.add(where, 'cellules manquantes');
+    for (const [addr, spec] of Object.entries(cells)) this.cell(where, addr, spec as CellSpec);
+  }
+
+  address(where: string, a: unknown): void {
+    if (typeof a !== 'string' || !parseAddress(a.replace(/\$/g, '')))
+      this.add(where, `adresse invalide ${String(a)}`);
+  }
+
+  range(where: string, a: unknown): void {
+    if (typeof a !== 'string' || !parseArea(a.replace(/\$/g, '')))
+      this.add(where, `plage invalide ${String(a)}`);
+  }
+
+  functionName(where: string, name: unknown): void {
+    if (typeof name !== 'string' || lookupFunction(name, 'en').status === 'unknown')
+      this.add(where, `fonction inconnue ${String(name)} (nom canonique anglais attendu)`);
+  }
+
+  sheet(where: string, spec: unknown): void {
+    if (!isObject(spec)) return this.add(where, 'feuille manquante');
+    const s = spec as unknown as SheetSpec;
+    const before = this.problems.length;
+    if (!Number.isInteger(s.rows) || s.rows < 1 || !Number.isInteger(s.cols) || s.cols < 1)
+      this.add(where, 'taille de grille invalide');
+    this.cells(where, s.cells);
+    for (const [i, x] of (s.extraSheets ?? []).entries()) this.sheet(`${where} (feuille ${i + 2})`, x);
+    for (const r of s.locked ?? []) this.range(`${where} locked`, r);
+    if (this.problems.length > before) return;
+    try {
+      createSheetStore(s, { language: 'fr' });
+    } catch (e) {
+      this.add(where, e instanceof Error ? e.message : String(e));
+    }
+  }
+
+  apply(where: string, actions: SolutionAction[] | undefined): void {
+    for (const a of actions ?? []) {
+      if ('set' in a) this.cells(`${where} solution`, a.set);
+      else this.range(`${where} solution`, a.select);
+    }
+  }
+
+  formulaTask(where: string, t: FormulaTask): void {
+    this.range(`${where} target`, t.target);
+    if (!isObject(t.expected)) this.add(where, 'expected manquant');
+    else if ('formula' in t.expected) this.formula(`${where} expected`, t.expected.formula);
+    else {
+      this.cells(`${where} expected`, t.expected.values);
+      // Every target cell needs an expected value, and only target cells may have one.
+      const a = typeof t.target === 'string' ? parseArea(t.target.replace(/\$/g, '')) : undefined;
+      if (a && isObject(t.expected.values)) {
+        const want = new Set<string>();
+        for (let r = a.top; r <= a.bottom; r++)
+          for (let c = a.left; c <= a.right; c++) want.add(formatAddress({ row: r, col: c }));
+        const keys = Object.keys(t.expected.values);
+        for (const w of want)
+          if (!keys.includes(w)) this.add(`${where} expected`, `valeur attendue manquante pour ${w}`);
+        for (const k of keys)
+          if (!want.has(k)) this.add(`${where} expected`, `${k} n'est pas dans la cible ${t.target}`);
+      }
+    }
+    const r = t.rules ?? {};
+    for (const f of [...(r.requireFunctions ?? []), ...(r.forbidFunctions ?? [])])
+      this.functionName(`${where} rules`, f);
+    for (const a of r.requireAbsoluteRef ?? []) this.address(`${where} requireAbsoluteRef`, a);
+    for (const p of r.perturb ?? []) this.cells(`${where} perturb`, p.set);
+    for (const d of t.diagnostics ?? []) {
+      if (d.kind === 'ifFormulaEquivalentTo') this.formula(`${where} diagnostic`, d.formula);
+      else if (d.kind === 'ifValueEquals') this.cell(`${where} diagnostic`, 'A1', d.value);
+    }
+  }
+
+  checks(where: string, checks: SheetCheck[]): void {
+    for (const c of checks) {
+      if ('range' in c) this.range(`${where} check ${c.kind}`, c.range);
+      if (c.kind === 'values') this.cells(`${where} check`, c.cells);
+      if (c.kind === 'formulaShape') this.formula(`${where} check`, c.like);
+    }
+  }
+
+  exercise(where: string, ex: Exercise): void {
+    if (!isObject(ex) || typeof ex.id !== 'string') return this.add(where, 'exercice invalide');
+    if (!Array.isArray(ex.hints)) this.add(where, 'hints doit être une liste');
+    if (!isObject(ex.solution)) this.add(where, 'solution manquante');
+    else this.apply(where, ex.solution.apply);
+    switch (ex.type) {
+      case 'formula':
+        this.sheet(where, ex.sheet);
+        this.formulaTask(where, ex);
+        break;
+      case 'manipulation':
+        this.sheet(where, ex.sheet);
+        this.checks(where, ex.checks);
+        break;
+      case 'challenge':
+        this.sheet(where, ex.sheet);
+        if (!Array.isArray(ex.tasks) || ex.tasks.length === 0) this.add(where, 'aucune tâche');
+        else ex.tasks.forEach((t: ChallengeTask, i) => this.task(`${where} tâche ${i + 1}`, t));
+        break;
+      case 'quiz': {
+        if (ex.sheet) this.sheet(where, ex.sheet);
+        const ids = new Set((ex.choices ?? []).map((c) => c.id));
+        if (ids.size < 2 && (ex.choices ?? []).length < 2) this.add(where, 'il faut au moins deux choix');
+        if (ids.size !== (ex.choices ?? []).length) this.add(where, 'choix en double');
+        if (!Array.isArray(ex.correct) || ex.correct.length === 0) this.add(where, 'aucune bonne réponse');
+        for (const c of ex.correct ?? [])
+          if (!ids.has(c)) this.add(where, `bonne réponse « ${c} » absente des choix`);
+        if (!ex.multiple && (ex.correct ?? []).length > 1)
+          this.add(where, 'plusieurs bonnes réponses sans multiple: true');
+        break;
+      }
+      default:
+        this.add(where, `type d'exercice inconnu ${String((ex as { type?: unknown }).type)}`);
+    }
+  }
+
+  task(where: string, t: ChallengeTask): void {
+    if (t.kind === 'formula') this.formulaTask(where, t);
+    else if (t.kind === 'manipulation') this.checks(where, t.checks);
+    else if (t.kind !== 'answer') this.add(where, 'type de tâche inconnu');
+  }
+}
+
+/** Returns the problems of a module definition (empty when it is valid). */
+export function validateModuleDefinition(def: unknown, manifestId: string): string[] {
+  const c = new Checker();
+  if (!isObject(def))
+    return ['La définition du module doit être un objet (export default defineModule({...})).'];
+  if (def.id !== manifestId)
+    c.problems.push(`L'id du module (${String(def.id)}) ne correspond pas au manifeste (${manifestId}).`);
+  if (!Array.isArray(def.steps) || def.steps.length === 0) {
+    c.problems.push('Le module doit avoir au moins une étape.');
+    return c.problems;
+  }
+  const stepIds = new Set<string>();
+  const exerciseIds = new Set<string>();
+  def.steps.forEach((s: unknown, i: number) => {
+    const where = `Étape ${i + 1}`;
+    if (!isObject(s) || typeof s.id !== 'string' || !s.id) return c.add(where, 'étape invalide');
+    if (stepIds.has(s.id)) c.add(where, `id d'étape en double « ${s.id} »`);
+    stepIds.add(s.id);
+    if (s.kind === 'explanation') {
+      if (typeof s.title !== 'string') c.add(`${where} (${s.id})`, 'titre manquant');
+      if (typeof s.Component !== 'function') c.add(`${where} (${s.id})`, 'Component manquant');
+      if (s.demo !== undefined) c.sheet(`${where} (${s.id}) demo`, s.demo);
+    } else if (s.kind === 'exercise') {
+      const ex = s.exercise as Exercise;
+      if (isObject(ex) && typeof ex.id === 'string') {
+        if (exerciseIds.has(ex.id)) c.add(where, `id d'exercice en double « ${ex.id} »`);
+        exerciseIds.add(ex.id);
+      }
+      c.exercise(`${where} (${s.id})`, ex);
+    } else {
+      c.add(where, `type d'étape inconnu ${String(s.kind)}`);
+    }
+  });
+  if (def.sandbox !== undefined) c.sheet('Bac à sable', def.sandbox);
+  return c.problems;
+}

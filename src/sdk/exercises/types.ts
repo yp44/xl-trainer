@@ -1,0 +1,152 @@
+/** Declarative exercises (docs/MODULE_SDK.md §6). Formulas are canonical (English syntax). */
+import type { Scalar } from '../../engine/values';
+import type { FeatureFlags } from '../../workbook/features';
+import type { ActionName } from '../../workbook/store';
+import type { CellSpec, NumberFormatSpec, SheetSpec } from '../sheet';
+
+/** Text with light tags: {f:=SUM(A1:A3)} {fn:SUMIF} {err:VALUE} {bool:true} {kbd:F4} {cell:F2} {num:2.5}. */
+export type RichText = string;
+
+export type SolutionAction = { set: Record<string, CellSpec> } | { select: string };
+
+export interface ExerciseBase {
+  /** Unique in the module and stable: it is the progress key. */
+  id: string;
+  title: string;
+  instructions?: RichText;
+  hints: RichText[];
+  solution: { explanation: RichText; apply?: SolutionAction[] };
+  points?: number;
+}
+
+export type ExpectedValues = { formula: string } | { values: Record<string, CellSpec> };
+
+export interface Perturbation {
+  set: Record<string, CellSpec>;
+  label?: string;
+}
+
+export interface FormulaRules {
+  requireFunctions?: string[];
+  forbidFunctions?: string[];
+  forbidHardcodedNumbers?: boolean | { allow: number[] };
+  requireFormula?: boolean;
+  requireAbsoluteRef?: string[];
+  perturb?: Perturbation[];
+  tolerance?: number;
+}
+
+export interface DiagnosticContext {
+  /** Canonical formula of a cell, or undefined. */
+  formula(address: string): string | undefined;
+  value(address: string): Scalar;
+  target: string;
+}
+
+export type DiagnosticRule =
+  | { kind: 'ifFormulaEquivalentTo'; formula: string; message: RichText }
+  | { kind: 'ifValueEquals'; value: CellSpec; message: RichText }
+  | { kind: 'custom'; id: string; detect: (ctx: DiagnosticContext) => RichText | null };
+
+export interface FormulaTask {
+  target: string;
+  expected: ExpectedValues;
+  rules?: FormulaRules;
+  diagnostics?: DiagnosticRule[];
+}
+
+export interface FormulaExercise extends ExerciseBase, FormulaTask {
+  type: 'formula';
+  sheet: SheetSpec;
+  features?: FeatureFlags;
+}
+
+export interface SheetSnapshot {
+  value(address: string): Scalar;
+  formula(address: string): string | undefined;
+  display(address: string): string;
+  format(address: string): string;
+  selection: string;
+}
+
+export interface History {
+  actions: ActionName[];
+}
+
+export interface CheckResult {
+  ok: boolean;
+  message?: RichText;
+}
+
+type WithMessage<T> = T & { message?: RichText };
+
+export type SheetCheck = WithMessage<
+  | { kind: 'selection'; range: string }
+  | { kind: 'values'; cells: Record<string, CellSpec> }
+  | { kind: 'formulaShape'; range: string; like: string }
+  | { kind: 'format'; range: string; format: NumberFormatSpec }
+  | { kind: 'sorted'; range: string; by: { col: string; order: 'asc' | 'desc' }[]; header?: boolean }
+  | { kind: 'filtered'; range: string; visibleRows: number[] }
+  | {
+      kind: 'usedAction';
+      action: 'fillHandle' | 'f4' | 'copyPaste' | 'autosum' | 'sort' | 'filter' | 'format';
+    }
+  | { kind: 'custom'; id: string; check: (s: SheetSnapshot, h: History) => CheckResult }
+>;
+
+export interface ManipulationExercise extends ExerciseBase {
+  type: 'manipulation';
+  sheet: SheetSpec;
+  features?: FeatureFlags;
+  checks: SheetCheck[];
+}
+
+export type ChallengeTask =
+  | ({ kind: 'formula'; instructions: RichText; hints: RichText[] } & FormulaTask)
+  | { kind: 'manipulation'; instructions: RichText; hints: RichText[]; checks: SheetCheck[] }
+  | { kind: 'answer'; question: RichText; answer: number | string; tolerance?: number; hints?: RichText[] };
+
+export interface ChallengeExercise extends ExerciseBase {
+  type: 'challenge';
+  context: RichText;
+  sheet: SheetSpec;
+  features?: FeatureFlags;
+  tasks: ChallengeTask[];
+}
+
+export interface QuizExercise extends ExerciseBase {
+  type: 'quiz';
+  question: RichText;
+  sheet?: SheetSpec;
+  choices: { id: string; label: RichText; feedback?: RichText }[];
+  correct: string[];
+  multiple?: boolean;
+  shuffle?: boolean;
+}
+
+export type Exercise = FormulaExercise | ManipulationExercise | ChallengeExercise | QuizExercise;
+
+export type DiagnosticCode =
+  | 'missing-equals'
+  | 'wrong-language'
+  | 'relative-should-be-absolute'
+  | 'shifted-range'
+  | 'hardcoded-value'
+  | 'function-missing'
+  | 'constant-not-formula'
+  | 'error-value'
+  | 'rule'
+  | 'custom';
+
+export interface Feedback {
+  kind: 'success' | 'error' | 'info';
+  message: RichText;
+  code?: DiagnosticCode;
+}
+
+export interface ValidationResult {
+  ok: boolean;
+  feedback: Feedback[];
+  /** Cells to outline in the sheet. */
+  wrongCells: string[];
+}

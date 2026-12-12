@@ -54,6 +54,15 @@ export interface StoreOptions {
   language?: Locale;
   today?: number;
   sheets?: string[];
+  /** Areas the student cannot change (on the first sheet). */
+  locked?: Area[];
+  /** Bold text and notes, by "row,col" on the first sheet. */
+  decorations?: Map<string, CellDecoration>;
+}
+
+export interface CellDecoration {
+  bold?: boolean;
+  note?: string;
 }
 
 export interface CellInfo {
@@ -98,6 +107,32 @@ interface HistoryEntry {
 
 export const BLANK_LABEL = '(Vides)';
 
+/**
+ * Sort order (docs/FONCTIONS.md §7.7): numbers, text without case, FALSE, TRUE, errors; blank
+ * cells always last, also in descending order.
+ */
+export function compareSortValues(a: Scalar, b: Scalar, desc: boolean, collator: Intl.Collator): number {
+  const rank = (v: Scalar): number =>
+    typeof v === 'number'
+      ? 0
+      : typeof v === 'string'
+        ? 1
+        : typeof v === 'boolean'
+          ? v
+            ? 3
+            : 2
+          : v instanceof ExcelError
+            ? 4
+            : 5;
+  const ra = rank(a);
+  const rb = rank(b);
+  if (ra === 5 || rb === 5) return ra === rb ? 0 : ra === 5 ? 1 : -1;
+  let c = ra - rb;
+  if (c === 0 && typeof a === 'number' && typeof b === 'number') c = a - b;
+  else if (c === 0 && typeof a === 'string' && typeof b === 'string') c = collator.compare(a, b);
+  return desc ? -c : c;
+}
+
 const MSG = {
   noClipboard: 'Rien à coller : copie d’abord des cellules.',
   pasteSize: 'La zone de collage n’a pas la même forme que la zone copiée.',
@@ -115,6 +150,9 @@ const MSG = {
   noRow: 'Il n’y a rien au-dessus à recopier.',
   noCol: 'Il n’y a rien à gauche à recopier.',
   emptyFilter: 'Sélectionne une cellule du tableau à filtrer.',
+  locked: 'Ces cellules sont protégées pour cet exercice.',
+  decorated:
+    "Cette action n'est pas disponible sur des cellules mises en forme par l'exercice (gras, note) : le simulateur ne sait pas encore déplacer leur mise en forme.",
 };
 
 const ok: StoreResult = { ok: true };
@@ -153,6 +191,9 @@ export class WorkbookStore {
   private eventListeners = new Set<(e: StoreEvent) => void>();
   private version = 0;
   private selections = new Map<string, SheetSelection>();
+  private locked: Area[];
+  private decorations: Map<string, CellDecoration>;
+  private lockedSheet: string;
 
   constructor(opts: StoreOptions = {}) {
     this.language = opts.language ?? 'fr';
@@ -167,6 +208,9 @@ export class WorkbookStore {
         sheets: opts.sheets ?? [this.language === 'fr' ? 'Feuil1' : 'Sheet1'],
       });
     this.sheet = this.wb.sheetNames()[0]!;
+    this.lockedSheet = this.sheet;
+    this.locked = opts.locked ?? [];
+    this.decorations = opts.decorations ?? new Map();
     this.wb.subscribe(() => this.bump());
   }
 
@@ -194,6 +238,30 @@ export class WorkbookStore {
 
   private emit(e: StoreEvent): void {
     for (const l of this.eventListeners) l(e);
+  }
+
+  decoration(pos: Pos): CellDecoration | undefined {
+    return this.sheet === this.lockedSheet ? this.decorations.get(`${pos.row},${pos.col}`) : undefined;
+  }
+
+  /**
+   * Bold and notes are attached to positions, not carried by cell data. Actions that would move
+   * or overwrite them are refused rather than leaving the formatting in the wrong place.
+   */
+  hasDecoration(area: Area): boolean {
+    if (this.sheet !== this.lockedSheet) return false;
+    for (const key of this.decorations.keys()) {
+      const [r, c] = key.split(',').map(Number) as [number, number];
+      if (r >= area.top && r <= area.bottom && c >= area.left && c <= area.right) return true;
+    }
+    return false;
+  }
+
+  isLocked(area: Area): boolean {
+    if (this.sheet !== this.lockedSheet) return false;
+    return this.locked.some(
+      (l) => l.top <= area.bottom && l.bottom >= area.top && l.left <= area.right && l.right >= area.left,
+    );
   }
 
   recordAction(action: ActionName): void {
@@ -601,6 +669,10 @@ export class WorkbookStore {
     if (isFormula && !this.features.formulas) return fail(MSG.formulasOff);
     const active = this.selection.active;
     const addr = formatAddress(active);
+    const editArea = opts.all
+      ? this.area()
+      : { top: active.row, left: active.col, bottom: active.row, right: active.col };
+    if (this.isLocked(editArea)) return fail(MSG.locked);
     if (raw === '' && !opts.all && !this.wb.getCellAt(this.sheet, active.row, active.col)) {
       this.clipboard = null;
       this.bump();
@@ -639,6 +711,7 @@ export class WorkbookStore {
 
   clearSelection(): StoreResult {
     if (!this.features.edit) return fail(DISABLED_MESSAGE);
+    if (this.isLocked(this.area())) return fail(MSG.locked);
     return this.mutate('clear', () => {
       for (const p of this.cellsOf(this.area())) {
         const d = this.wb.getCellAt(this.sheet, p.row, p.col);
@@ -674,6 +747,8 @@ export class WorkbookStore {
     const area = this.area();
     if (this.spillPartIn(area)) return fail(MSG.spillPart);
     if (mode === 'cut' && this.hasHiddenRows(area)) return fail(MSG.hidden);
+    if (mode === 'cut' && this.isLocked(area)) return fail(MSG.locked);
+    if (this.hasDecoration(area)) return fail(MSG.decorated);
     const rows: number[] = [];
     for (let r = area.top; r <= area.bottom; r++) if (!this.isRowHidden(r)) rows.push(r);
     this.clipboard = { mode, sheet: this.sheet, area, rows };
@@ -720,6 +795,8 @@ export class WorkbookStore {
     }
     if (!this.insideGrid(target)) return fail(MSG.outside);
     if (this.hasHiddenRows(target)) return fail(MSG.hidden);
+    if (this.isLocked(target)) return fail(MSG.locked);
+    if (this.hasDecoration(target)) return fail(MSG.decorated);
 
     if (c.mode === 'cut') {
       if (c.sheet !== this.sheet) return fail(MSG.cutSheet);
@@ -767,6 +844,8 @@ export class WorkbookStore {
     };
     if (!this.insideGrid(target)) return fail(MSG.outside);
     if (this.hasHiddenRows(target)) return fail(MSG.hidden);
+    if (this.isLocked(target)) return fail(MSG.locked);
+    if (this.hasDecoration(target)) return fail(MSG.decorated);
     return this.mutate('copyPaste', () => {
       for (let i = 0; i < grid.length; i++) {
         for (let j = 0; j < grid[i]!.length; j++) {
@@ -825,6 +904,8 @@ export class WorkbookStore {
     else return fail(MSG.fillShape);
     if (!this.insideGrid(target)) return fail(MSG.outside);
     if (this.hasHiddenRows(target)) return fail(MSG.hidden);
+    if (this.isLocked(target)) return fail(MSG.locked);
+    if (this.hasDecoration(target)) return fail(MSG.decorated);
 
     const vertical = dir === 'down' || dir === 'up';
     const backward = dir === 'up' || dir === 'left';
@@ -901,6 +982,8 @@ export class WorkbookStore {
     if (!this.features.edit) return fail(DISABLED_MESSAGE);
     const s = this.area();
     if (this.hasHiddenRows(s)) return fail(MSG.hidden);
+    if (this.isLocked(s)) return fail(MSG.locked);
+    if (this.hasDecoration(s)) return fail(MSG.decorated);
     const down = dir === 'down';
     const single = down ? s.top === s.bottom : s.left === s.right;
     const srcIndex = down ? (single ? s.top - 1 : s.top) : single ? s.left - 1 : s.left;
@@ -958,6 +1041,7 @@ export class WorkbookStore {
 
   setFormat(format: string): StoreResult {
     if (!this.features.formats) return fail(DISABLED_MESSAGE);
+    if (this.isLocked(this.area())) return fail(MSG.locked);
     return this.mutate('format', () => {
       for (const p of this.cellsOf(this.area())) {
         const d = this.wb.getCellAt(this.sheet, p.row, p.col);
@@ -1013,33 +1097,16 @@ export class WorkbookStore {
     const area = opts.area ?? this.currentRegion(this.selection.active);
     if (this.hasHiddenRows(area)) return fail(MSG.hidden);
     const top = opts.header ? area.top + 1 : area.top;
+    // A locked or bold header row is not moved by the sort.
+    if (this.isLocked({ ...area, top })) return fail(MSG.locked);
+    if (this.hasDecoration({ ...area, top })) return fail(MSG.decorated);
     for (const p of this.cellsOf({ ...area, top }, false)) {
       const d = this.wb.getCellAt(this.sheet, p.row, p.col);
       if (d?.input.kind === 'formula' || this.wb.spillGhostAnchor(this.sheet, p.row, p.col))
         return fail(MSG.sortFormulas);
     }
     const collator = new Intl.Collator(this.language, { sensitivity: 'accent' });
-    const rank = (v: Scalar): number =>
-      typeof v === 'number'
-        ? 0
-        : typeof v === 'string'
-          ? 1
-          : typeof v === 'boolean'
-            ? v
-              ? 3
-              : 2
-            : v instanceof ExcelError
-              ? 4
-              : 5;
-    const compare = (a: Scalar, b: Scalar, desc: boolean): number => {
-      const ra = rank(a);
-      const rb = rank(b);
-      if (ra === 5 || rb === 5) return ra === rb ? 0 : ra === 5 ? 1 : -1; // blanks last
-      let c = ra - rb;
-      if (c === 0 && typeof a === 'number' && typeof b === 'number') c = a - b;
-      else if (c === 0 && typeof a === 'string' && typeof b === 'string') c = collator.compare(a, b);
-      return desc ? -c : c;
-    };
+    const compare = (a: Scalar, b: Scalar, desc: boolean) => compareSortValues(a, b, desc, collator);
     const rows: { cells: (CellData | undefined)[]; values: Scalar[] }[] = [];
     for (let r = top; r <= area.bottom; r++) {
       const cells: (CellData | undefined)[] = [];

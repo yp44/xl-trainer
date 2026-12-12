@@ -41,6 +41,8 @@ export interface SpreadsheetProps {
   label?: string;
   /** Rows moved by Page Up / Page Down. */
   pageSize?: number;
+  /** Cells to outline as wrong after a check (A1 addresses of the current sheet). */
+  marked?: string[];
 }
 
 type Failure = Extract<StoreResult, { ok: false }>;
@@ -104,6 +106,7 @@ export function Spreadsheet({
   onEvent,
   label = 'Feuille de calcul',
   pageSize = 10,
+  marked,
 }: SpreadsheetProps) {
   useSyncExternalStore(
     useCallback((fn: () => void) => store.subscribe(fn), [store]),
@@ -610,6 +613,7 @@ export function Spreadsheet({
   const descId = `${ids}-desc`;
   const acId = `${ids}-ac`;
 
+  const markedSet = new Set(marked ?? []);
   const visibleRows: number[] = [];
   for (let r = 0; r < store.rows; r++) if (!store.isRowHidden(r)) visibleRows.push(r);
   const style = { ...themeCssVariables(), '--xl-cols': store.cols } as CSSProperties;
@@ -623,6 +627,10 @@ export function Spreadsheet({
     const parts = [info.address, info.display === '' ? 'vide' : info.display];
     if (info.formula) parts.push(`formule ${info.formula}`);
     if (info.error) parts.push(explainError(info.error, lang));
+    const deco = store.decoration(p);
+    if (deco?.note) parts.push(`note : ${deco.note}`);
+    const wrong = markedSet.has(info.address);
+    if (wrong) parts.push('à corriger');
     const editingHere = isActive && edit && edit.origin === 'cell';
     const isFilterHeader = filter && r === filter.area.top && c >= filter.area.left && c <= filter.area.right;
     const nextEmpty = c + 1 >= store.cols || store.cellInfo({ row: r, col: c + 1 }).display === '';
@@ -631,6 +639,9 @@ export function Spreadsheet({
     if (editingHere) classes.push('xl-editing');
     if (selected) classes.push('xl-selected');
     if (typeof info.value === 'string' && nextEmpty) classes.push('xl-overflow');
+    if (deco?.bold) classes.push('xl-bold');
+    if (deco?.note) classes.push('xl-note');
+    if (wrong) classes.push('xl-wrong');
     const cellStyle: CSSProperties = {};
     if (ref !== undefined) cellStyle.outlineColor = THEME[REF_COLORS[ref % REF_COLORS.length]!];
     return (
@@ -644,6 +655,7 @@ export function Spreadsheet({
         tabIndex={isActive ? 0 : -1}
         className={classes.join(' ')}
         style={cellStyle}
+        title={deco?.note}
         data-ref={ref}
         data-spill={spill && inArea(p, spill) ? 'true' : undefined}
         data-clipboard={clip && inArea(p, clip.area) ? clip.mode : undefined}

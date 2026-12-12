@@ -1,0 +1,137 @@
+/**
+ * Test helpers for module authors (docs/MODULE_SDK.md §8). `testExercise` checks that the
+ * official solution passes, that accepted answers pass and that classic mistakes fail with the
+ * expected diagnostic. It throws an Error listing every problem, so it works with any runner.
+ */
+import { parseArea } from '../engine/address';
+import type { Locale } from '../engine/locale/locale';
+import type { Scalar } from '../engine/values';
+import type { DiagnosticCode, Exercise, ValidationResult } from './exercises/types';
+import {
+  validateChallengeTask,
+  validateFormula,
+  validateManipulation,
+  validateQuiz,
+} from './exercises/validate';
+import { applyCells, createSheetStore, type SheetSpec } from './sheet';
+import type { WorkbookStore } from '../workbook/store';
+
+/** A formula exercise answer: text typed in the target (all of it, as with Ctrl+Enter). */
+export type TypedAnswer = string | { input: string; language?: Locale };
+/** A quiz answer: the ids of the selected choices. Other types: a function that acts on the sheet. */
+export type Answer = TypedAnswer | string[] | ((store: WorkbookStore) => void);
+
+export interface Rejection {
+  input: Answer;
+  diagnostic?: DiagnosticCode;
+  /** Part of the expected message. */
+  message?: string | RegExp;
+}
+
+export interface ExerciseTestCases {
+  accepts?: Answer[];
+  rejects?: Rejection[];
+  /** Challenge only: the task to check (default 0). */
+  task?: number;
+}
+
+const describeAnswer = (a: Answer): string =>
+  typeof a === 'function' ? '(action)' : Array.isArray(a) ? `[${a.join(', ')}]` : JSON.stringify(a);
+
+function storeFor(ex: Exercise, language: Locale): WorkbookStore | null {
+  if (ex.type === 'quiz') return ex.sheet ? createSheetStore(ex.sheet, { language }) : null;
+  return createSheetStore(ex.sheet, { language, ...(ex.features ? { features: ex.features } : {}) });
+}
+
+function targetOf(ex: Exercise, task: number): string | undefined {
+  if (ex.type === 'formula') return ex.target;
+  if (ex.type === 'challenge') {
+    const t = ex.tasks[task];
+    if (t?.kind === 'formula') return t.target;
+  }
+  return undefined;
+}
+
+function run(ex: Exercise, answer: Answer | 'solution', task: number): ValidationResult | string {
+  if (ex.type === 'quiz') {
+    if (answer === 'solution') return validateQuiz(ex, ex.correct);
+    if (!Array.isArray(answer)) return 'une réponse de QCM est une liste d’ids';
+    return validateQuiz(ex, answer);
+  }
+  const language =
+    typeof answer === 'object' && !Array.isArray(answer) && answer.language ? answer.language : 'en';
+  const store = storeFor(ex, language)!;
+  let text: string | undefined;
+  if (answer === 'solution') {
+    for (const a of ex.solution.apply ?? []) {
+      if ('set' in a) applyCells(store.wb, store.sheet, a.set);
+      else store.goTo(a.select);
+    }
+  } else if (typeof answer === 'function') {
+    answer(store);
+  } else if (Array.isArray(answer)) {
+    return 'une liste d’ids ne sert qu’aux QCM';
+  } else {
+    const input = typeof answer === 'string' ? answer : answer.input;
+    const target = targetOf(ex, task);
+    if (ex.type === 'challenge' && ex.tasks[task]?.kind === 'answer') {
+      text = input;
+    } else {
+      if (!target) return 'pas de cellule cible pour une saisie';
+      const area = parseArea(target)!;
+      store.selectArea(area);
+      const r = store.commit(input, { all: true });
+      if (!r.ok) return `saisie refusée par le simulateur : ${r.message}`;
+    }
+  }
+  if (ex.type === 'formula') return validateFormula(ex, store, { spec: ex.sheet });
+  if (ex.type === 'manipulation') return validateManipulation(ex, store);
+  return validateChallengeTask(ex, task, store, text);
+}
+
+export function testExercise(ex: Exercise, cases: ExerciseTestCases = {}): void {
+  const problems: string[] = [];
+  const task = cases.task ?? 0;
+  const official = run(ex, 'solution', task);
+  const hasOfficial = ex.type === 'quiz' || (ex.solution.apply?.length ?? 0) > 0;
+  if (hasOfficial && (typeof official === 'string' || !official.ok))
+    problems.push(
+      `la solution officielle échoue : ${typeof official === 'string' ? official : official.feedback.map((f) => f.message).join(' / ')}`,
+    );
+  for (const a of cases.accepts ?? []) {
+    const r = run(ex, a, task);
+    if (typeof r === 'string') problems.push(`${describeAnswer(a)} : ${r}`);
+    else if (!r.ok)
+      problems.push(`${describeAnswer(a)} devrait réussir : ${r.feedback.map((f) => f.message).join(' / ')}`);
+  }
+  for (const rej of cases.rejects ?? []) {
+    const r = run(ex, rej.input, task);
+    const label = describeAnswer(rej.input);
+    if (typeof r === 'string') {
+      if (rej.diagnostic || rej.message) problems.push(`${label} : ${r}`);
+      continue;
+    }
+    if (r.ok) {
+      problems.push(`${label} devrait échouer`);
+      continue;
+    }
+    if (rej.diagnostic && !r.feedback.some((f) => f.code === rej.diagnostic))
+      problems.push(
+        `${label} : diagnostic ${rej.diagnostic} attendu, reçu ${r.feedback.map((f) => f.code ?? '(aucun)').join(', ')}`,
+      );
+    if (rej.message) {
+      const all = r.feedback.map((f) => f.message).join(' / ');
+      const ok = typeof rej.message === 'string' ? all.includes(rej.message) : rej.message.test(all);
+      if (!ok) problems.push(`${label} : message attendu ${String(rej.message)}, reçu « ${all} »`);
+    }
+  }
+  if (problems.length) throw new Error(`Exercice ${ex.id} :\n- ${problems.join('\n- ')}`);
+}
+
+/** Evaluates a canonical formula on a sheet (for module tests). */
+export function evaluateFormula(spec: SheetSpec, formula: string): Scalar {
+  const store = createSheetStore({ ...spec, rows: spec.rows + 1 }, { language: 'en' });
+  const addr = `A${spec.rows + 1}`;
+  applyCells(store.wb, store.sheet, { [addr]: formula });
+  return store.wb.getValue(store.sheet, addr);
+}
