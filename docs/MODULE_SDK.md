@@ -1,0 +1,458 @@
+# SDK des modules
+
+> Statut : **proposition, à valider**. Ce document définit le contrat entre un module pédagogique et l'application. Un module n'importe **que** `@sdk/*`.
+
+## 1. Anatomie d'un module
+
+```
+src/modules/<module-id>/
+├── manifest.ts        # Métadonnées, chargées au démarrage (catalogue)
+├── index.tsx          # export default defineModule({...}), chargé à la demande
+├── steps/             # Étapes d'explication (composants TSX)
+│   ├── 01-intro.tsx
+│   └── …
+├── exercises.ts       # Exercices déclaratifs
+├── data.ts            # (facultatif) jeux de données partagés
+└── __tests__/
+    └── exercises.test.ts   # La solution officielle de chaque exercice passe la validation
+```
+
+- `<module-id>` : kebab-case ASCII, en français, ex. `references-relatives-absolues`, `fonction-recherchex`. Doit être égal à `manifest.id`.
+- Le gabarit `src/modules/_template/` est ignoré par la découverte.
+
+## 2. Manifeste
+
+```ts
+// @sdk/manifest
+import { z } from 'zod';
+
+export const LEVELS = ['debutant', 'intermediaire'] as const;
+export const PATHS = ['debutant', 'intermediaire', 'fonctions'] as const;
+
+export const ModuleManifestSchema = z.object({
+  id: z.string().regex(/^[a-z0-9]+(-[a-z0-9]+)*$/),
+  title: z.string().min(3).max(80),                 // français
+  description: z.string().min(10).max(300),         // français, 1 à 2 phrases
+  level: z.enum(LEVELS),
+  path: z.enum(PATHS),                              // parcours d'affichage
+  order: z.number().int().nonnegative(),            // ordre dans le parcours
+  durationMinutes: z.number().int().min(5).max(180),
+  prerequisites: z.array(z.string()).default([]),   // ids de modules
+  tags: z.array(z.string()).default([]),            // thèmes : 'formules', 'texte', 'dates'…
+  functionsCovered: z.array(z.string()).default([]),// noms CANONIQUES anglais : ['SUMIF', 'SUMIFS']
+  version: z.string().regex(/^\d+\.\d+\.\d+$/),     // semver
+}).strict();
+
+export type ModuleManifest = z.infer<typeof ModuleManifestSchema>;
+export const defineManifest = (m: ModuleManifest) => m;
+```
+
+Contrôles en plus du schéma (au démarrage) : `id` = nom du dossier, unicité, prérequis existants, pas de cycle, chaque entrée de `functionsCovered` existe dans la table de correspondance FR/EN.
+
+## 3. Définition du module
+
+```ts
+// @sdk/module
+export interface ModuleDefinition {
+  id: string;                          // doit être égal au manifeste
+  steps: StepDefinition[];             // parcours linéaire : explications et exercices mélangés
+  sandbox?: SheetSpec;                 // données préchargées dans le bac à sable du module
+}
+
+export type StepDefinition =
+  | { kind: 'explanation'; id: string; title: string; Component: React.ComponentType; demo?: SheetSpec }
+  | { kind: 'exercise'; id: string; exercise: Exercise };
+
+export const defineModule = (d: ModuleDefinition) => d;
+```
+
+Une étape d'explication est **courte** (règle éditoriale : 120 mots maximum, une idée par étape). Elle peut s'accompagner d'une feuille de démonstration affichée dans la zone du simulateur.
+
+## 4. Décrire une feuille (`SheetSpec`)
+
+```ts
+export interface SheetSpec {
+  name?: string;                       // nom de feuille, défaut « Feuil1 »
+  rows: number; cols: number;          // taille de la grille
+  cells: Record<string, CellSpec>;     // clé = adresse A1
+  extraSheets?: SheetSpec[];           // pour les références entre feuilles
+  names?: Record<string, string>;      // noms définis : { TauxTVA: 'Feuil1!$B$1' }
+  columnWidths?: Record<string, number>;
+  locked?: string[];                   // plages non modifiables, ex. ['A1:D10']
+  today?: string;                      // date ISO figée pour AUJOURDHUI()
+}
+
+export type CellSpec =
+  | string | number | boolean          // raccourci : '=SUM(A1:A3)' est une formule canonique
+  | { v: string | number | boolean; format?: NumberFormatSpec; bold?: boolean; note?: string };
+```
+
+**Règle d'écriture des formules** : toutes les formules des modules (feuilles, exercices, solutions, textes) sont écrites **une seule fois en syntaxe canonique anglaise** (`=SUMIF(A2:A10,">5",B2:B10)`). Le SDK les affiche dans la langue choisie par l'élève. Une formule canonique invalide fait échouer le test du module.
+
+Les dates s'écrivent `{ v: '2026-03-12', format: 'date' }` : le SDK les convertit en numéro de série.
+
+## 5. Composants de contenu
+
+| Composant | Rôle |
+|---|---|
+| `<Step>` | Conteneur d'une étape (titre, mise en page) |
+| `<P>`, `<Strong>`, `<List>` | Typographie sobre |
+| `<Formula f="=SUM(A1:A3)" />` | Affiche une formule dans la langue courante (police à chasse fixe, coloration des références) |
+| `<Fn name="SUMIF" />` | Affiche un nom de fonction traduit : `SOMME.SI` ou `SUMIF` |
+| `<Bool value />`, `<Err code="VALUE" />` | `VRAI` / `#VALEUR!` selon la langue |
+| `<Num value={2.5} />` | Nombre au format de la langue (`2,5` / `2.5`) |
+| `<Sep />` | Le séparateur d'arguments courant (`;` / `,`) |
+| `<Syntax fn="SUMIF" />` | Bloc de syntaxe : `SOMME.SI(plage; critère; [somme_plage])`, arguments facultatifs entre crochets, noms d'arguments en français |
+| `<Kbd>Ctrl</Kbd>` | Touche de clavier |
+| `<Callout type="astuce" \| "attention" \| "excel">` | Encadré (« Dans Excel » sert à signaler une différence avec le simulateur) |
+| `<DemoSheet spec={...} interactive?={false} highlight="B2:B5" />` | Petite feuille embarquée dans une explication, en lecture seule ou manipulable |
+| `<CellRef a="B2" />` | Référence cliquable qui met la cellule en surbrillance dans le simulateur |
+| `<OpenSandbox />` | Bouton « Essayer dans le bac à sable » |
+
+Tous ces composants réagissent au changement de langue sans rechargement.
+
+## 6. Exercices
+
+### 6.1 Type commun
+
+```ts
+interface ExerciseBase {
+  id: string;                    // unique dans le module, stable (sert à la progression)
+  title: string;
+  instructions: RichText;        // RichText = string avec balises {f:...} {fn:...} ou composant
+  hints: RichText[];             // indices progressifs, du plus vague au plus précis
+  solution: {
+    explanation: RichText;       // solution expliquée, affichée en dernier recours
+    apply?: SolutionAction[];    // actions pour montrer la solution dans la feuille
+  };
+  points?: number;               // défaut 1
+}
+
+type Exercise = FormulaExercise | ManipulationExercise | ChallengeExercise | QuizExercise;
+```
+
+`RichText` accepte des balises légères interprétées dans la langue courante : `{f:=SUM(A1:A3)}` (formule), `{fn:SUMIF}` (nom de fonction), `{err:VALUE}`, `{bool:true}`, `{kbd:F4}`, `{cell:F2}` (référence cliquable).
+
+### 6.2 Type 1 : saisie de formule vérifiée
+
+```ts
+interface FormulaExercise extends ExerciseBase {
+  type: 'formula';
+  sheet: SheetSpec;
+  features?: FeatureFlags;
+  target: string;                      // cellule ou plage où l'élève doit écrire, ex. 'D2' ou 'D2:D10'
+  expected: ExpectedValues;            // calculé à partir d'une formule de référence OU valeurs littérales
+  rules?: {
+    requireFunctions?: string[];       // canoniques ; vérifié dans l'AST
+    forbidFunctions?: string[];
+    forbidHardcodedNumbers?: boolean | { allow: number[] };  // ex. autoriser 0 et 1
+    requireFormula?: boolean;          // défaut true : une constante est refusée
+    requireAbsoluteRef?: string[];     // ex. ['B1'] doit apparaître en $B$1
+    perturb?: Perturbation[];          // re-vérification avec données modifiées
+    tolerance?: number;                // défaut 0 (égalité stricte après arrondi à 15 chiffres)
+  };
+  diagnostics?: DiagnosticRule[];      // retours ciblés (voir 6.6), en plus des diagnostics par défaut
+}
+
+type ExpectedValues =
+  | { formula: string }                // ex. '=SUM(B2:B10)', évaluée dans la même feuille (et dans chaque perturbation)
+  | { values: Record<string, CellSpec> };
+
+interface Perturbation {
+  set: Record<string, CellSpec>;       // ex. { B3: 1234 }
+  label?: string;                      // pour le message : « … quand les ventes de mars changent »
+}
+```
+
+Principe de validation : **on compare les valeurs calculées, pas le texte**. Toute formule équivalente est acceptée. Avec `expected.formula`, le résultat attendu est recalculé dans chaque scénario de perturbation : une formule juste « par hasard » (ex. `=150` ou une plage décalée qui donne le même total) est détectée.
+
+### 6.3 Type 2 : manipulation de feuille
+
+```ts
+interface ManipulationExercise extends ExerciseBase {
+  type: 'manipulation';
+  sheet: SheetSpec;
+  features?: FeatureFlags;
+  checks: SheetCheck[];                // tous doivent être vrais sur l'état final
+}
+
+type SheetCheck =
+  | { kind: 'selection'; range: string }                         // la sélection courante est exactement cette plage
+  | { kind: 'values'; cells: Record<string, CellSpec> }
+  | { kind: 'formulaShape'; range: string; like: string }        // ex. D2:D10 contient la recopie de '=B2*$B$1'
+  | { kind: 'format'; range: string; format: NumberFormatSpec }
+  | { kind: 'sorted'; range: string; by: { col: string; order: 'asc' | 'desc' }[]; header?: boolean }
+  | { kind: 'filtered'; range: string; visibleRows: number[] } // lignes visibles après filtre
+  | { kind: 'usedAction'; action: 'fillHandle' | 'f4' | 'copyPaste' | 'autosum' }  // via l'historique
+  | { kind: 'custom'; id: string; check: (s: SheetSnapshot, h: History) => CheckResult };
+```
+
+`formulaShape` compare les formules en notation **R1C1 relative interne** : `=B2*$B$1` en D2 et `=B3*$B$1` en D3 ont la même forme. C'est ce qui permet de vérifier une recopie et l'usage de `$`.
+
+`custom` est une échappatoire réservée aux cas non couverts ; elle doit être testée dans le module.
+
+### 6.4 Type 3 : défi ou cas réel
+
+```ts
+interface ChallengeExercise extends ExerciseBase {
+  type: 'challenge';
+  context: RichText;                   // mise en situation (« Tu es assistant·e RH… »)
+  sheet: SheetSpec;                    // jeu de données réaliste
+  features?: FeatureFlags;
+  tasks: ChallengeTask[];              // étapes, validées une à une, dans l'ordre
+}
+
+type ChallengeTask =
+  | ({ kind: 'formula' } & Pick<FormulaExercise, 'target' | 'expected' | 'rules' | 'diagnostics'> & { instructions: RichText; hints: RichText[] })
+  | ({ kind: 'manipulation' } & Pick<ManipulationExercise, 'checks'> & { instructions: RichText; hints: RichText[] })
+  | ({ kind: 'answer' } & { question: RichText; answer: number | string; tolerance?: number });  // « Quel est le total ? »
+```
+
+La feuille est partagée entre les tâches : le résultat d'une tâche sert à la suivante.
+
+### 6.5 Type 4 : QCM
+
+```ts
+interface QuizExercise extends ExerciseBase {
+  type: 'quiz';
+  question: RichText;
+  sheet?: SheetSpec;                   // feuille de support facultative, en lecture seule
+  choices: { id: string; label: RichText; feedback?: RichText }[];
+  correct: string[];                   // plusieurs bonnes réponses possibles
+  multiple?: boolean;                  // cases à cocher au lieu de boutons radio
+  shuffle?: boolean;                   // défaut true
+}
+```
+
+Les indices s'appliquent aussi au QCM. `feedback` par choix explique pourquoi un mauvais choix est faux.
+
+### 6.6 Diagnostics (retours ciblés)
+
+Diagnostics **par défaut**, toujours actifs pour les formules :
+
+| Code | Détection | Message (exemple) |
+|---|---|---|
+| `missing-equals` | La saisie est du texte qui deviendrait une formule valide avec `=` devant | « Une formule commence toujours par =. Sans lui, Excel prend ta saisie pour du texte. » |
+| `wrong-language` | La saisie contient des noms de fonctions ou séparateurs de l'autre langue | « En mode français, la fonction s'appelle SOMME et les arguments sont séparés par ; » |
+| `relative-should-be-absolute` | Après recopie, les cellules suivantes sont fausses et remplacer une référence par sa version absolue corrige tout | « La première cellule est juste, mais la recopie décale B1. Bloque-la avec $ (touche F4). » |
+| `shifted-range` | Une plage de la formule est décalée d'une ligne/colonne par rapport à la référence | « Ta plage commence en B3 : la première valeur (B2) est oubliée. » |
+| `hardcoded-value` | Résultat juste mais formule sans référence ou contenant la valeur attendue | « Le résultat est bon, mais tu as tapé le nombre. Utilise une référence pour que le calcul se mette à jour. » |
+| `function-missing` | `requireFunctions` non respecté | « Utilise la fonction SOMME.SI pour cet exercice. » |
+| `constant-not-formula` | Une constante à la place d'une formule | « Tu as saisi une valeur. Écris une formule qui la calcule. » |
+| `error-value` | La cellule contient une erreur | Message expliquant l'erreur obtenue (`#NOM?` : nom de fonction mal orthographié…) |
+
+Les modules ajoutent des diagnostics propres :
+
+```ts
+type DiagnosticRule =
+  | { kind: 'ifFormulaEquivalentTo'; formula: string; message: RichText }   // erreur classique connue
+  | { kind: 'ifValueEquals'; value: CellSpec; message: RichText }
+  | { kind: 'custom'; id: string; detect: (ctx: DiagnosticContext) => RichText | null };
+```
+
+Exemple : pour SOMME.SI, `ifFormulaEquivalentTo: '=SUMIF(B2:B10,">5",A2:A10)'` → « Tu as inversé la plage du critère et la plage à additionner. »
+
+### 6.7 Fonctionnalités du simulateur par exercice
+
+```ts
+interface FeatureFlags {
+  edit?: boolean;            // défaut true
+  formulas?: boolean;        // défaut true
+  fillHandle?: boolean;      // défaut true
+  copyPaste?: boolean;       // défaut true
+  sort?: boolean;            // défaut false
+  filter?: boolean;          // défaut false
+  formats?: boolean;         // défaut false (menu des formats de nombre)
+  insertDelete?: boolean;    // défaut false (lignes/colonnes)
+  sheets?: boolean;          // défaut false (onglets multiples)
+  autosum?: boolean;         // défaut true
+}
+```
+
+## 7. Cycle de vie
+
+```
+Démarrage de l'app
+  1. Découverte : import.meta.glob des manifest.ts (eager)
+  2. Validation zod + contrôles croisés → ModuleRegistry
+  3. Le catalogue affiche les modules valides
+
+Ouverture d'un module
+  4. import() dynamique de index.tsx (Suspense : « Chargement du module… »)
+  5. Validation du ModuleDefinition (zod), compilation des formules canoniques
+     (toutes les formules du module sont parsées : une erreur = module en erreur)
+  6. Restauration : étape courante + brouillons depuis localStorage
+  7. Rendu de l'étape courante dans une ErrorBoundary
+
+Pendant le module
+  8. Exercice : chaque « Vérifier » → validate() → progress.recordAttempt()
+     Indice affiché → progress.recordHint() ; solution affichée → progress.recordSolutionViewed()
+  9. Brouillon de la feuille sauvegardé (anti-rebond de 500 ms)
+
+Fin
+ 10. Toutes les étapes d'exercice réussies → module « terminé »
+     (une étape d'explication est validée en la passant)
+```
+
+Un module n'a **pas** de hook d'initialisation libre ni d'accès au stockage : c'est le shell qui gère l'état. Cela garantit l'isolation et la reprise.
+
+## 8. Hooks et utilitaires du SDK
+
+| API | Rôle |
+|---|---|
+| `useFunctionLanguage(): 'fr' \| 'en'` | Langue courante des fonctions |
+| `useFormatFormula()` | `(canonical: string) => string` dans la langue courante |
+| `fnName('SUMIF')` | Nom traduit (hors React) |
+| `sheet.range('A2:A10')`, `sheet.col('B')` | Petits utilitaires d'adresses |
+| `data.salesDataset()`, `data.gradesDataset()`… | Jeux de données réalistes partagés (ventes, notes, stocks, RH, budget) |
+| `evaluateFormula(spec, formula)` | Évalue une formule canonique sur une feuille, pour les tests de module |
+| `testExercise(exercise)` | Utilitaire Vitest : vérifie que la solution passe, que des erreurs classiques échouent avec le bon diagnostic |
+
+## 9. Règles d'isolation
+
+1. Imports autorisés : `@sdk/*`, `react`, et les fichiers **du dossier du module**. Tout le reste est interdit (ESLint `no-restricted-imports` + test de structure).
+2. Pas d'accès direct à `localStorage`, `window.location`, `fetch`, ni aux variables globales.
+3. Pas de CSS global : styles via les composants du SDK, ou un fichier `*.module.css` local.
+4. Pas d'état partagé entre modules ; les données communes passent par `@sdk/data`.
+5. Un module plante seul : ErrorBoundary par module et par étape.
+6. Formules en syntaxe canonique uniquement ; textes en français ; tutoiement.
+
+## 10. Exemple complet annoté
+
+```ts
+// src/modules/fonction-somme-si/manifest.ts
+import { defineManifest } from '@sdk/manifest';
+
+export default defineManifest({
+  id: 'fonction-somme-si',
+  title: 'SOMME.SI et SOMME.SI.ENS',     // titre en français ; affiché tel quel
+  description: 'Additionner seulement les valeurs qui respectent une ou plusieurs conditions.',
+  level: 'intermediaire',
+  path: 'fonctions',
+  order: 110,
+  durationMinutes: 25,
+  prerequisites: ['fonctions-de-base'],
+  tags: ['calculs conditionnels'],
+  functionsCovered: ['SUMIF', 'SUMIFS'],  // noms canoniques
+  version: '1.0.0',
+});
+```
+
+> Remarque : le titre contient des noms de fonctions français. Le titre étant de l'interface, il reste en français quelle que soit la langue des fonctions. **[Choix]** Pour les modules du parcours Fonctions, le catalogue affiche en plus `SUMIF / SUMIFS` en sous-titre quand la langue EN est choisie.
+
+```tsx
+// src/modules/fonction-somme-si/steps/01-principe.tsx
+import { Step, P, Fn, Formula, Syntax, Callout } from '@sdk/content';
+
+export default function Principe() {
+  return (
+    <Step title="Additionner sous condition">
+      <P>
+        <Fn name="SUMIF" /> additionne les cellules d'une plage qui respectent un critère.
+      </P>
+      <Syntax fn="SUMIF" />
+      {/* Affiché en FR : =SOMME.SI(A2:A10;"Nord";C2:C10) ; en EN : =SUMIF(A2:A10,"Nord",C2:C10) */}
+      <Formula f='=SUMIF(A2:A10,"Nord",C2:C10)' />
+      <Callout type="attention">
+        Le critère s'écrit entre guillemets, même pour un nombre avec un opérateur : <Formula f='">100"' />.
+      </Callout>
+    </Step>
+  );
+}
+```
+
+```ts
+// src/modules/fonction-somme-si/exercises.ts
+import type { Exercise } from '@sdk/exercises';
+import { data } from '@sdk/data';
+
+const sales = data.salesDataset({ rows: 9 });   // A1:D10 : Région, Vendeur, Mois, Montant
+
+export const totalNord: Exercise = {
+  type: 'formula',
+  id: 'total-nord',                            // ne jamais renommer : sert de clé de progression
+  title: 'Total de la région Nord',
+  instructions: 'En {cell:F2}, calcule le total des montants de la région Nord avec {fn:SUMIF}.',
+  sheet: { ...sales, cells: { ...sales.cells, F1: 'Total Nord' } },
+  target: 'F2',
+  expected: { formula: '=SUMIF(A2:A10,"Nord",D2:D10)' },
+  rules: {
+    requireFunctions: ['SUMIF'],
+    forbidHardcodedNumbers: true,
+    perturb: [
+      { set: { A3: 'Nord', D3: 999 }, label: 'quand une vente change de région' },
+    ],
+  },
+  diagnostics: [
+    {
+      kind: 'ifFormulaEquivalentTo',
+      formula: '=SUMIF(D2:D10,"Nord",A2:A10)',
+      message: 'Tu as inversé les plages : la première contient les régions, la dernière les montants.',
+    },
+  ],
+  hints: [
+    '{fn:SUMIF} a besoin de trois choses : où chercher, quoi chercher, quoi additionner.',
+    'Les régions sont en A2:A10 et les montants en D2:D10.',
+    'La formule a la forme {f:=SUMIF(A2:A10,"…",D2:D10)}.',
+  ],
+  solution: {
+    explanation:
+      '{f:=SUMIF(A2:A10,"Nord",D2:D10)} parcourt A2:A10, garde les lignes égales à « Nord » ' +
+      '(sans tenir compte des majuscules) et additionne les montants correspondants de D2:D10.',
+    apply: [{ set: { F2: '=SUMIF(A2:A10,"Nord",D2:D10)' } }],
+  },
+};
+
+export const quizCritere: Exercise = {
+  type: 'quiz',
+  id: 'quiz-critere',
+  title: 'Écrire un critère',
+  question: 'Quel critère additionne les montants strictement supérieurs à 100 ?',
+  choices: [
+    { id: 'a', label: '{f:">100"}' },
+    { id: 'b', label: '{f:>100}', feedback: 'Sans guillemets, Excel refuse la formule.' },
+    { id: 'c', label: '{f:">=100"}', feedback: '>= inclut 100 lui-même.' },
+  ],
+  correct: ['a'],
+  hints: ['Un critère avec un opérateur est un texte.'],
+  solution: { explanation: 'Le critère est le texte {f:">100"} : opérateur puis valeur, entre guillemets.' },
+};
+```
+
+```tsx
+// src/modules/fonction-somme-si/index.tsx
+import { defineModule } from '@sdk/module';
+import Principe from './steps/01-principe';
+import { totalNord, quizCritere } from './exercises';
+import { data } from '@sdk/data';
+
+export default defineModule({
+  id: 'fonction-somme-si',
+  steps: [
+    { kind: 'explanation', id: 'principe', title: 'Le principe', Component: Principe,
+      demo: data.salesDataset({ rows: 9 }) },
+    { kind: 'exercise', id: 'total-nord', exercise: totalNord },
+    { kind: 'exercise', id: 'quiz-critere', exercise: quizCritere },
+  ],
+  sandbox: data.salesDataset({ rows: 30 }),
+});
+```
+
+```ts
+// src/modules/fonction-somme-si/__tests__/exercises.test.ts
+import { testExercise } from '@sdk/testing';
+import { totalNord } from '../exercises';
+
+testExercise(totalNord, {
+  accepts: ['=SUMIF(A2:A10,"Nord",D2:D10)', '=SUMIF(A2:A10,"nord",D2:D10)', '=SUMIF($A$2:$A$10,"Nord",$D$2:$D$10)'],
+  rejects: [
+    { input: '=SUM(D2:D4)', diagnostic: 'function-missing' },
+    { input: '=SUMIF(D2:D10,"Nord",A2:A10)', message: /inversé/ },
+  ],
+});
+```
+
+## 11. Versionnement du SDK
+
+- Le SDK suit semver interne (`SDK_VERSION`). Un module peut déclarer plus tard `sdkVersion` si le contrat évolue de manière incompatible.
+- Ajouter un type d'exercice ou un composant = version mineure. Modifier un type existant = version majeure + migration des modules.

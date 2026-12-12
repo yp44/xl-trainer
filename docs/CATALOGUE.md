@@ -1,0 +1,275 @@
+# Catalogue des modules
+
+> Statut : **proposition, à valider**. Liste analysée, complétée et ordonnée de tous les modules, du niveau débutant au niveau intermédiaire.
+
+## 1. Organisation
+
+Trois parcours :
+
+| Parcours | Rôle | Nombre de modules |
+|---|---|---|
+| **Débutant** | Comprendre le tableur, saisir, calculer, mettre en forme, trier | 12 |
+| **Intermédiaire** | Logique, calculs conditionnels, recherche, dates, texte, tableaux dynamiques | 14 |
+| **Fonctions** | Une fiche approfondie par fonction ou petite famille, consultable à la demande | 27 |
+
+Les parcours Débutant et Intermédiaire **enseignent des compétences** dans un ordre progressif. Le parcours Fonctions est une **référence pratique** : syntaxe dans les deux langues, chaque argument, exemples, pièges, exercices. Un module de compétence renvoie vers les fiches de fonctions concernées et inversement. Les deux peuvent se recouper : c'est voulu (l'un apprend à raisonner, l'autre à maîtriser une fonction).
+
+**Légende du coût de simulation** : 🟢 faible (déjà couvert par le socle) · 🟡 moyen (fonctionnalité dédiée) · 🔴 élevé (chantier à part entière).
+
+**Socle du simulateur** (requis par presque tous les modules, construit en phases 1 et 2) : grille, zone Nom, barre de formule, sélection souris/clavier, saisie/édition, moteur de formules, formats de nombre de base, annuler/rétablir, copier/coller, poignée de recopie, F4.
+
+### 1.1 Justification de l'ordre pédagogique
+
+1. **Voir avant d'agir** : interface, adresses, puis saisie. L'élève doit savoir ce qu'est une cellule et la différence valeur stockée / valeur affichée avant d'écrire une formule, sinon les arrondis d'affichage et les dates le déroutent.
+2. **Naviguer avant de calculer** : sélectionner des plages est un prérequis pour écrire `A1:A10` et pour la recopie.
+3. **Formules, puis recopie, puis références** : on ne comprend `$` qu'après avoir vu une recopie « casser » une formule. L'ordre formule → recopie → `$` crée ce besoin.
+4. **Fonctions de base après les références** : SOMME(A1:A10) réutilise les plages ; la somme automatique est un raccourci qu'on explique mieux quand on sait ce qu'elle écrit.
+5. **Mise en forme, structure, tri ensuite** : ce sont des manipulations, moins conceptuelles, qui s'appuient sur la sélection.
+6. **Erreurs à la fin du parcours débutant** : l'élève en a rencontré plusieurs ; le module les rassemble et apprend à les corriger.
+7. **Intermédiaire : logique d'abord** (SI), car les calculs conditionnels (NB.SI…) et la gestion d'erreur (SIERREUR) s'y rattachent. Les recherches viennent après car elles combinent plages, références absolues et gestion de `#N/A`. Les tableaux dynamiques arrivent en fin de parcours car ils demandent de bien maîtriser critères et plages.
+
+### 1.2 Synthèse des fonctionnalités coûteuses
+
+| Fonctionnalité | Coût | Modules concernés | Recommandation |
+|---|---|---|---|
+| Tri et filtre sur une plage | 🟡 | D10, cas réels | Phase 2 (simple : tri multi-colonnes, filtre par valeurs) |
+| Insertion/suppression de lignes et colonnes, masquer, redimensionner | 🟡 | D9 | Après les 5 premiers modules ; ajustement des références délicat mais bien spécifié |
+| Plusieurs feuilles et références `Feuil2!A1` | 🟡 | I7 | Après les 5 premiers modules |
+| Noms définis | 🟡 | I7 | Idem |
+| Fonction TEXTE (codes de format, différents en FR et EN) | 🔴 | I3, F19 | Sous-ensemble documenté de codes ; le reste refusé explicitement |
+| Mise en forme conditionnelle | 🟡 | I8 | Règles simples (valeur, formule) ; pas de barres de données ni d'icônes |
+| Validation des données (listes déroulantes) | 🟡 | I9 | Listes et nombres entiers/décimaux uniquement |
+| Tableaux structurés et références structurées (`Tableau1[Montant]`) | 🔴 | I10 | Parser et recalcul spécifiques ; phase ultérieure |
+| Graphiques | 🔴 | I13 | Phase ultérieure, voir analyse §4 |
+| Tableaux croisés dynamiques | 🔴 | I14 | Phase ultérieure, voir analyse §4 |
+| Formats personnalisés libres | 🔴 | — | Hors périmètre ; seuls les formats prédéfinis sont proposés |
+
+## 2. Parcours Débutant
+
+### D1. Découvrir l'interface
+- **id** `decouvrir-interface` · **durée** 15 min · **prérequis** aucun
+- **Objectifs** : nommer les éléments de l'écran ; lire et donner l'adresse d'une cellule ; utiliser la zone Nom pour aller à une cellule ; lire le contenu d'une cellule dans la barre de formule.
+- **Notions** : classeur, feuille, onglet, colonne (lettres), ligne (numéros), cellule, adresse A1, cellule active, zone Nom, barre de formule, limites d'une feuille (16 384 colonnes jusqu'à XFD, 1 048 576 lignes).
+- **Exercices** : QCM « où est la zone Nom ? » sur capture du simulateur ; manipulation « clique sur la cellule C4 » (sélection) ; manipulation « tape B7 dans la zone Nom » ; QCM « quelle est l'adresse de la cellule surlignée ? ».
+- **Simulateur** : 🟢 socle ; zone Nom avec navigation par saisie d'adresse.
+
+### D2. Saisir et modifier des données
+- **id** `saisir-donnees` · **durée** 25 min · **prérequis** D1
+- **Objectifs** : saisir texte, nombres et dates ; modifier une cellule (F2, double-clic, barre de formule) ; annuler une saisie (Échap) ; effacer (Suppr) ; distinguer valeur stockée et valeur affichée ; reconnaître le type d'une saisie à son alignement par défaut.
+- **Notions** : types de données, alignement par défaut (texte à gauche, nombres et dates à droite), virgule décimale en français, date = nombre, apostrophe pour forcer du texte, `####` quand la colonne est trop étroite, Entrée/Tab, annuler/rétablir.
+- **Exercices** : manipulation « saisis ces 5 valeurs » (valeurs attendues et types vérifiés) ; QCM « 12/03/2026 est-il un texte ou un nombre ? » ; manipulation « corrige la faute en B3 sans retaper » (usage de F2 vérifié par l'historique) ; QCM sur une cellule affichant 3,1 mais contenant 3,14159.
+- **Simulateur** : 🟢 socle ; interprétation de la saisie (`input.ts`) : nombres, pourcentages, dates au format de la langue, apostrophe.
+
+### D3. Sélectionner et se déplacer
+- **id** `selectionner-naviguer` · **durée** 20 min · **prérequis** D1
+- **Objectifs** : sélectionner une cellule, une plage, une ligne, une colonne ; étendre une sélection (Maj+flèches) ; sauter au bord des données (Ctrl+flèches) ; écrire et lire une plage `A1:C5`.
+- **Notions** : plage, notation `:`, bord d'une zone de données, Ctrl+Origine, Maj+clic.
+- **Exercices** : manipulations « sélectionne B2:D6 » (souris, puis clavier imposé via l'historique) ; manipulation « va à la dernière ligne remplie avec Ctrl+↓ » ; QCM « combien de cellules dans B2:D6 ? ».
+- **Simulateur** : 🟢 socle (Ctrl+flèches doit reproduire exactement la règle d'Excel : saut jusqu'à la prochaine transition vide / non vide).
+
+### D4. Premières formules
+- **id** `premieres-formules` · **durée** 30 min · **prérequis** D2, D3
+- **Objectifs** : écrire une formule avec `=` ; utiliser les opérateurs `+ - * / ^ %` et `&` ; appliquer l'ordre de priorité et les parenthèses ; utiliser des références plutôt que des valeurs ; comprendre le recalcul automatique.
+- **Notions** : `=`, références dans une formule, priorité des opérateurs (dont le piège `=-2^2` qui vaut 4), `%` postfixé, concaténation `&`, comparaisons (`=A1>10` renvoie VRAI/FAUX), recalcul.
+- **Exercices** : formule « calcule le prix TTC » (perturbation des données) ; formule « calcule la moyenne de deux notes sans fonction » (diagnostic : oubli des parenthèses `=A1+B1/2`) ; QCM « que vaut =2+3*4 ? » ; QCM « que vaut =-2^2 ? » ; formule « assemble prénom et nom avec & ».
+- **Simulateur** : 🟢 socle.
+
+### D5. Recopier des formules et créer des séries
+- **id** `recopie-series` · **durée** 25 min · **prérequis** D4
+- **Objectifs** : utiliser la poignée de recopie (vers le bas, vers la droite) ; comprendre que les références relatives se décalent ; créer des séries de nombres, de dates, de jours, de mois ; copier/coller une formule.
+- **Notions** : poignée de recopie, recopie d'une formule, série à pas constant (1, 2 → 3, 4…), série de dates, jours (lundi, mardi…), mois (janvier…), texte avec nombre (« Semaine 1 » → « Semaine 2 »), copie d'une valeur seule.
+- **Exercices** : manipulation « recopie la formule de D2 jusqu'à D10 » (`formulaShape` + `usedAction: fillHandle`) ; manipulation « crée les mois de janvier à décembre en A2:A13 » ; manipulation « crée une série 5, 10, 15… » ; QCM « quelle formule obtiens-tu en D5 ? ».
+- **Simulateur** : 🟢 socle ; `autofill.ts` (voir `FONCTIONS.md` §6 pour les règles de séries retenues et celles à vérifier).
+
+### D6. Références relatives, absolues et mixtes
+- **id** `references-relatives-absolues` · **durée** 35 min · **prérequis** D5 · **⭐ module livré en phase 4**
+- **Objectifs** : expliquer pourquoi une recopie peut donner un résultat faux ; bloquer une référence avec `$` ; utiliser F4 pour changer de type ; choisir entre `$A$1`, `A$1`, `$A1` ; construire une table de multiplication avec des références mixtes.
+- **Notions** : référence relative, absolue, mixte ; cycle F4 `A1 → $A$1 → A$1 → $A1 → A1` ; cas typique du taux unique (TVA, remise, change).
+- **Exercices** : formule « calcule le montant TTC en recopiant, avec le taux en B1 » (diagnostic `relative-should-be-absolute`) ; manipulation « ajoute les $ avec F4 » (`usedAction: f4`) ; formule défi « table de multiplication 10 × 10 avec une seule formule recopiée » (références mixtes, `formulaShape`) ; QCM « quelle partie de A$1 reste fixe ? » ; cas réel « conversion de prix en devises ».
+- **Simulateur** : 🟢 socle (F4, recopie).
+
+### D7. Fonctions de base et somme automatique
+- **id** `fonctions-de-base` · **durée** 35 min · **prérequis** D4 · **⭐ module livré en phase 4**
+- **Objectifs** : écrire une fonction (nom, parenthèses, arguments, séparateur) ; utiliser SOMME, MOYENNE, MIN, MAX, NB, NBVAL ; utiliser le bouton Somme automatique ; savoir ce que ces fonctions ignorent (cellules vides, texte).
+- **Notions** : syntaxe d'une fonction ; séparateur `;` (FR) et `,` (EN) ; plage en argument ; plusieurs plages ; cellules vides et texte ignorés dans une plage ; NB vs NBVAL ; somme automatique (proposition de plage).
+- **Exercices** : formule « total des ventes » (`requireFunctions: SUM`) ; formule « moyenne des notes » avec une cellule « absent » dans la plage (montre que le texte est ignoré) ; formule « nombre d'élèves notés » (NB) vs « nombre d'élèves » (NBVAL) ; manipulation « utilise la somme automatique » ; QCM « =MOYENNE(A1:A4) avec une cellule vide » ; démonstration du changement de langue des fonctions.
+- **Simulateur** : 🟢 socle ; bouton Somme automatique : 🟡 (règle de détection de plage d'Excel à reproduire ; cas non sûrs listés dans `FONCTIONS.md` §7).
+
+### D8. Formats de nombre et mise en forme
+- **id** `formats-nombre` · **durée** 25 min · **prérequis** D2
+- **Objectifs** : appliquer les formats Standard, Nombre, Monétaire, Pourcentage, Date, Texte ; comprendre qu'un format ne change pas la valeur ; régler le nombre de décimales ; éviter le piège « saisir 20 dans une cellule au format % ».
+- **Notions** : valeur stockée vs affichée ; arrondi d'affichage vs ARRONDI ; format Texte appliqué avant saisie ; dates et numéros de série.
+- **Exercices** : manipulation « affiche les prix en euros avec 2 décimales » (`format`) ; QCM « une cellule affiche 13 %, que contient-elle ? » ; manipulation « affiche ce nombre en date » ; QCM sur `=A1*3` quand A1 affiche 0,3 mais contient 0,333333.
+- **Simulateur** : 🟢 formats prédéfinis ; mise en forme visuelle (gras, couleurs, bordures) : 🟡 limitée au gras et à l'alignement en v1.
+
+### D9. Lignes, colonnes et feuilles
+- **id** `lignes-colonnes-feuilles` · **durée** 25 min · **prérequis** D6
+- **Objectifs** : insérer, supprimer, masquer, afficher et redimensionner lignes et colonnes ; voir comment les formules s'adaptent ; ajouter, renommer et ordonner des feuilles.
+- **Notions** : ajustement automatique des références à l'insertion ; `#REF!` à la suppression d'une cellule référencée ; plage qui s'étend quand on insère au milieu ; colonnes masquées toujours prises en compte par SOMME.
+- **Exercices** : manipulation « insère une ligne pour un nouveau produit » puis vérification que le total l'inclut ; QCM « que devient =B5 si on supprime la ligne 5 ? » ; manipulation « masque la colonne C » ; manipulation « renomme la feuille en Janvier ».
+- **Simulateur** : 🟡 insertion/suppression avec ajustement des références, masquage, largeur ; onglets.
+
+### D10. Trier et filtrer
+- **id** `trier-filtrer` · **durée** 25 min · **prérequis** D3
+- **Objectifs** : trier une plage sur une ou plusieurs colonnes ; inclure les en-têtes correctement ; filtrer par valeurs ; effacer un filtre ; comprendre qu'un filtre masque sans supprimer.
+- **Notions** : ordre de tri d'Excel (nombres < texte < booléens, cellules vides toujours à la fin), tri qui garde les lignes entières ensemble, piège du tri d'une seule colonne.
+- **Exercices** : manipulation « trie par montant décroissant » (`sorted`) ; manipulation « trie par région puis par vendeur » ; manipulation « n'affiche que la région Sud » (`filtered`) ; QCM « que se passe-t-il si tu ne sélectionnes que la colonne B avant de trier ? ».
+- **Simulateur** : 🟡 tri et filtre simples (pas de tri par couleur, pas de filtres numériques avancés en v1).
+
+### D11. Comprendre et corriger les erreurs
+- **id** `messages-erreur` · **durée** 30 min · **prérequis** D7
+- **Objectifs** : reconnaître `#DIV/0!`, `#N/A`, `#NOM?`, `#VALEUR!`, `#REF!`, `#NOMBRE!`, `#PROPAGATION!`, `####` et la référence circulaire ; trouver la cause et corriger ; comprendre la propagation d'une erreur.
+- **Notions** : chaque erreur et sa cause typique ; erreur en cascade (une cellule en erreur contamine celles qui en dépendent) ; `####` n'est pas une erreur mais un problème d'affichage.
+- **Exercices** : série de formules « répare la cellule » (une par erreur) ; QCM « quelle erreur obtient-on avec =SOMM(A1:A3) ? » ; défi « une feuille de budget avec 5 erreurs à corriger ».
+- **Simulateur** : 🟢 socle ; référence circulaire : 🟢 (détection dans le graphe).
+
+### D12. Projet débutant : budget personnel
+- **id** `projet-debutant` · **durée** 40 min · **prérequis** D6, D7, D8, D10
+- **Objectifs** : réinvestir saisie, formules, recopie, références absolues, fonctions de base et formats dans un cas complet.
+- **Exercices** : défi en plusieurs tâches : saisir les dépenses, calculer les totaux mensuels, part de chaque poste en % (référence absolue au total), mise au format monétaire, tri des postes.
+- **Simulateur** : 🟢 + tri 🟡. *Ajouté à la liste initiale pour clore le parcours débutant par une mise en pratique.*
+
+## 3. Parcours Intermédiaire
+
+### I1. Fonctions logiques
+- **id** `fonctions-logiques` · **durée** 40 min · **prérequis** D7, D11 · **⭐ module livré en phase 4 (« La fonction SI »)**
+- **Objectifs** : écrire un test logique ; utiliser SI ; combiner avec ET, OU, NON ; imbriquer des SI ; utiliser SI.CONDITIONS ; gérer les erreurs avec SIERREUR.
+- **Notions** : VRAI/FAUX (traduits selon la langue), comparaisons insensibles à la casse, texte entre guillemets, SI sans troisième argument (renvoie FAUX), ordre des tests dans un SI imbriqué, SI.CONDITIONS et `#N/A` si aucune condition n'est vraie, SIERREUR qui masque toutes les erreurs (prudence).
+- **Exercices** : formule « admis si moyenne ≥ 10 » ; formule « prime si CA > 10 000 ET ancienneté ≥ 2 » ; formule « mention avec SI imbriqués » puis la même avec SI.CONDITIONS ; formule « remplace #DIV/0! par un texte » ; QCM « =SI(A1="oui";1;2) avec A1 = OUI » ; cas réel « calcul des commissions des vendeurs ».
+- **Simulateur** : 🟢.
+
+### I2. Calculs conditionnels
+- **id** `calculs-conditionnels` · **durée** 45 min · **prérequis** I1 · **⭐ module livré en phase 4 (« NB.SI / SOMME.SI »)**
+- **Objectifs** : compter et additionner sous condition (NB.SI, SOMME.SI, MOYENNE.SI) ; écrire des critères (`">5"`, `"<>"&A1`, jokers `*` `?` `~`) ; passer à plusieurs conditions (versions .ENS) ; MAX.SI.ENS et MIN.SI.ENS.
+- **Notions** : syntaxe des critères ; critère issu d'une cellule ; ordre des arguments différent entre SOMME.SI et SOMME.SI.ENS ; plages de même taille obligatoires pour les .ENS (`#VALEUR!` sinon) ; critère vide.
+- **Exercices** : formules « nombre de ventes du Nord », « total des ventes > 1 000 », « total des ventes du Nord en mars » ; formule « nombre de clients dont le nom commence par M » (joker) ; QCM « quel critère pour différent de vide ? » ; cas réel « tableau de bord des ventes ».
+- **Simulateur** : 🟢.
+
+### I3. Travailler avec du texte
+- **id** `travailler-texte` · **durée** 40 min · **prérequis** D7
+- **Objectifs** : extraire (GAUCHE, DROITE, STXT), mesurer (NBCAR), nettoyer (SUPPRESPACE, MAJUSCULE, MINUSCULE, NOMPROPRE), chercher (TROUVE, CHERCHE), remplacer (SUBSTITUE), assembler (`&`, CONCAT, JOINDRE.TEXTE) ; convertir un nombre en texte formaté (TEXTE).
+- **Notions** : position et longueur ; combinaison STXT + CHERCHE ; nombres stockés en texte ; TEXTE et ses codes de format différents selon la langue d'Excel.
+- **Exercices** : formule « extraire le code postal » ; formule « nettoyer des noms mal saisis » ; formule « créer un identifiant à partir du nom et de l'année » ; défi « séparer prénom et nom » ; QCM « que renvoie =NBCAR(" abc ") ? ».
+- **Simulateur** : 🟢 sauf TEXTE 🔴 (sous-ensemble de codes).
+
+### I4. Dates et heures
+- **id** `dates-heures` · **durée** 45 min · **prérequis** D8
+- **Objectifs** : comprendre les numéros de série ; construire une date (DATE) ; extraire année, mois, jour ; calculer une durée en jours, en mois, en années (DATEDIF) ; compter les jours ouvrés (NB.JOURS.OUVRES) ; décaler une date (MOIS.DECALER, FIN.MOIS, SERIE.JOUR.OUVRE) ; heures = fractions de jour.
+- **Notions** : système 1900, 1 = 01/01/1900, faux 29/02/1900 (anecdote utile pour comprendre), AUJOURDHUI volatile, soustraction de dates, heures et minutes, piège de l'affichage `[h]:mm` (non simulé en v1).
+- **Exercices** : formule « âge en années » (DATEDIF "Y") ; formule « nombre de jours avant l'échéance » (date du jour figée par l'exercice) ; formule « jours ouvrés d'un projet avec jours fériés » ; formule « date de fin de mois » ; QCM « que contient une cellule qui affiche 01/01/2027 ? ».
+- **Simulateur** : 🟢 ; format horaire 🟡.
+
+### I5. Fonctions de recherche
+- **id** `fonctions-recherche` · **durée** 50 min · **prérequis** I1, D6 · **⭐ module livré en phase 4 (« RECHERCHEX »)**
+- **Objectifs** : chercher une valeur dans une table avec RECHERCHEX ; connaître RECHERCHEV (encore omniprésente) et son piège de la correspondance approximative ; combiner INDEX + EQUIV ; gérer l'absence de résultat ; recherche approximative pour des barèmes.
+- **Notions** : valeur cherchée, plage de recherche, plage de retour ; correspondance exacte vs approximative ; `#N/A` ; argument `si_non_trouvé` de RECHERCHEX ; RECHERCHEV : numéro de colonne, 4e argument VRAI par défaut ; recherche vers la gauche impossible avec RECHERCHEV.
+- **Exercices** : formule « prix d'un produit à partir de sa référence » (RECHERCHEX) ; même chose avec RECHERCHEV (diagnostic si 4e argument oublié sur des données non triées) ; formule « taux de remise selon un barème » (approximative) ; formule INDEX + EQUIV « recherche à gauche » ; QCM « pourquoi RECHERCHEV renvoie un mauvais prix sans erreur ? » ; cas réel « facture avec catalogue ».
+- **Simulateur** : 🟢.
+
+### I6. Arrondir
+- **id** `arrondir` · **durée** 25 min · **prérequis** D8
+- **Objectifs** : distinguer arrondi affiché et arrondi calculé ; utiliser ARRONDI, ARRONDI.SUP, ARRONDI.INF, ENT, ARRONDI.AU.MULTIPLE ; arrondir aux dizaines (nombre de chiffres négatif).
+- **Notions** : arrondi « au plus loin de zéro » pour 0,5 ; arguments négatifs ; écarts de centimes dans une facture si on n'arrondit pas.
+- **Exercices** : formule « prix arrondi au centime » ; QCM « =ARRONDI(-2,5;0) » ; défi « facture dont le total affiché ne correspond pas à la somme des lignes affichées » ; formule « arrondir au multiple de 5 ».
+- **Simulateur** : 🟢.
+
+### I7. Références entre feuilles et plages nommées
+- **id** `feuilles-et-noms` · **durée** 30 min · **prérequis** D6, D9
+- **Objectifs** : faire référence à une autre feuille (`Feuil2!A1`, `'Ventes 2026'!B3`) ; nommer une cellule ou une plage ; utiliser un nom dans une formule ; comprendre la portée d'un nom.
+- **Notions** : guillemets simples quand le nom de feuille contient un espace ; noms absolus par défaut ; gestionnaire de noms ; synthèse trimestrielle à partir de feuilles mensuelles.
+- **Exercices** : formule « total annuel à partir de 3 feuilles » ; manipulation « nomme B1 TauxTVA » ; formule « prix TTC avec le nom TauxTVA » ; QCM « pourquoi le nom de feuille est entre apostrophes ? ».
+- **Simulateur** : 🟡 onglets multiples, noms définis. *Les références 3D (`Feuil1:Feuil3!A1`) sont exclues.*
+
+### I8. Mise en forme conditionnelle
+- **id** `mise-en-forme-conditionnelle` · **durée** 30 min · **prérequis** I1
+- **Objectifs** : mettre en évidence des cellules selon leur valeur ; utiliser une règle basée sur une formule ; gérer l'ordre et la suppression des règles.
+- **Notions** : règles « supérieur à », « entre », « égal à », « texte qui contient », doublons ; formule relative à la cellule active de la plage (piège du `$`).
+- **Exercices** : manipulation « colore en rouge les notes < 10 » ; manipulation « colore toute la ligne si le statut est En retard » (formule avec `$`) ; QCM sur la référence à utiliser dans une règle.
+- **Simulateur** : 🟡 sous-ensemble de règles, remplissage et couleur de police uniquement.
+
+### I9. Validation des données
+- **id** `validation-donnees` · **durée** 25 min · **prérequis** D7
+- **Objectifs** : créer une liste déroulante ; limiter la saisie à des nombres ou des dates dans un intervalle ; rédiger un message d'erreur.
+- **Notions** : source de liste (valeurs séparées par `;` en français ou plage) ; message de saisie et d'alerte ; la validation n'agit pas sur les valeurs déjà présentes.
+- **Exercices** : manipulation « crée une liste Oui/Non en C2:C20 » ; manipulation « n'accepte que des notes entre 0 et 20 » ; QCM « la validation bloque-t-elle un copier-coller ? » (réponse Excel : non, le collage remplace la validation, à vérifier, voir `FONCTIONS.md` §7).
+- **Simulateur** : 🟡.
+
+### I10. Tableaux structurés
+- **id** `tableaux-structures` · **durée** 35 min · **prérequis** I2, D10
+- **Objectifs** : transformer une plage en tableau ; utiliser les références structurées ; profiter de l'extension automatique ; ligne de total.
+- **Notions** : `Tableau1[Montant]`, `[@Montant]`, colonne calculée, nom du tableau, filtres intégrés.
+- **Exercices** : manipulation « mets ces données sous forme de tableau » ; formule « total avec Tableau1[Montant] » ; formule de colonne calculée ; QCM sur `[@Prix]`.
+- **Simulateur** : 🔴 syntaxe et recalcul spécifiques (et traduction FR des spécificateurs comme `[#Totaux]`). **Phase ultérieure.**
+
+### I11. Tableaux dynamiques
+- **id** `tableaux-dynamiques` · **durée** 45 min · **prérequis** I2, I5
+- **Objectifs** : comprendre le débordement ; utiliser FILTRE, TRIER, UNIQUE, SEQUENCE ; référencer une plage débordée avec `#` ; comprendre et corriger `#PROPAGATION!` ; combiner les fonctions (`=TRIER(UNIQUE(...))`).
+- **Notions** : une formule, plusieurs cellules ; cellule d'ancrage ; plage de débordement non modifiable ; `#CALC!` quand FILTRE ne trouve rien (sauf si l'argument `si_vide` est fourni) ; critères multiples dans FILTRE avec `*` (ET) et `+` (OU).
+- **Exercices** : formule « liste des régions sans doublon » ; formule « ventes du Nord » (FILTRE) ; formule « classement des vendeurs » (TRIER) ; manipulation « débloque le #PROPAGATION! » (vider la cellule gênante) ; formule « total par région à partir de UNIQUE avec A2# » ; QCM sur le `#`.
+- **Simulateur** : 🟢 (débordement prévu dans le socle).
+
+### I12. Projet intermédiaire : suivi commercial
+- **id** `projet-final` · **durée** 60 min · **prérequis** I1, I2, I5, I11
+- **Objectifs** : mener un cas complet sur un jeu de ventes réaliste.
+- **Exercices** : défi en 6 à 8 tâches : nettoyage de noms (texte), calcul de commissions (SI), totaux par région (SOMME.SI.ENS), recherche de taux (RECHERCHEX), liste des meilleurs vendeurs (TRIER/FILTRE), gestion des erreurs, mise en forme.
+- **Simulateur** : 🟢 (+ tri/filtre 🟡).
+
+### I13. Graphiques (analyse, phase ultérieure)
+- **id** `graphiques` · **durée** 40 min · **prérequis** D10
+- **Objectifs envisagés** : choisir le bon type (histogramme, courbe, secteurs, barres, nuage), créer un graphique à partir d'une plage, lire et critiquer un graphique.
+- **Analyse** 🔴 : un vrai éditeur de graphiques (séries, axes, mise en forme) est un projet à part entière. **Proposition intermédiaire** réaliste : un module centré sur le **choix du type** (QCM et appariement avec rendu SVG statique) et la **sélection de la bonne plage** (manipulation vérifiée), avec un aperçu simplifié non éditable. On n'imite pas l'interface de création d'Excel pour ne pas en simuler un comportement inexact.
+
+### I14. Tableaux croisés dynamiques (analyse, phase ultérieure)
+- **id** `tableaux-croises` · **durée** 50 min · **prérequis** I2, D10
+- **Objectifs envisagés** : résumer des données par catégories, choisir lignes, colonnes, valeurs et filtres, changer l'agrégation.
+- **Analyse** 🔴 : le moteur d'agrégation est simple, mais l'interface (liste de champs, glisser-déposer, mises en page, tri, regroupement de dates, actualisation) est coûteuse et ses comportements par défaut sont nombreux. **Proposition** : en attendant, enseigner la même compétence avec UNIQUE + SOMME.SI.ENS (module I11), puis construire un TCD minimal (une dimension en ligne, une en colonne, somme/nombre) dans une phase dédiée.
+
+## 4. Parcours Fonctions
+
+Chaque fiche suit le même plan : **à quoi ça sert** → **syntaxe FR et EN** côte à côte → **chaque argument** → **3 exemples gradués** → **pièges fréquents** → **exercices** (au moins 1 formule, 1 QCM, 1 cas réel court) → bouton bac à sable. Durée type 15 à 25 min. Les prérequis renvoient au parcours de compétences.
+
+| # | id | FR | EN | Prérequis | Durée | Pièges principaux traités | Coût |
+|---|---|---|---|---|---|---|---|
+| F1 | `fonction-somme` | SOMME | SUM | D4 | 15 | texte ignoré dans une plage mais pas en argument direct ; nombres stockés en texte | 🟢 |
+| F2 | `fonction-moyenne` | MOYENNE | AVERAGE | D4 | 15 | cellules vides ignorées mais zéros comptés ; `#DIV/0!` si aucune valeur | 🟢 |
+| F3 | `fonction-nb-nbval` | NB, NBVAL, NB.VIDE | COUNT, COUNTA, COUNTBLANK | D4 | 15 | NBVAL compte `""` renvoyé par une formule ; NB.VIDE aussi | 🟢 |
+| F4 | `fonction-min-max` | MIN, MAX, GRANDE.VALEUR, PETITE.VALEUR | MIN, MAX, LARGE, SMALL | D4 | 15 | MIN d'une plage sans nombre = 0 | 🟢 |
+| F5 | `fonction-si` | SI | IF | D4 | 20 | texte sans guillemets (`#NOM?`) ; 3e argument omis | 🟢 |
+| F6 | `fonction-et-ou` | ET, OU, NON, OUX | AND, OR, NOT, XOR | F5 | 15 | `=SI(A1>5 ET A1<10;…)` n'existe pas ; écrire `10<A1<20` ne fait pas ce qu'on croit | 🟢 |
+| F7 | `fonction-sierreur` | SIERREUR, SI.NON.DISP | IFERROR, IFNA | F5 | 15 | SIERREUR cache aussi les vraies erreurs ; préférer SI.NON.DISP pour les recherches | 🟢 |
+| F8 | `fonction-si-conditions` | SI.CONDITIONS, SI.MULTIPLE | IFS, SWITCH | F5 | 20 | `#N/A` si aucune condition vraie ; `VRAI` comme dernière condition « sinon » | 🟢 |
+| F9 | `fonction-nb-si` | NB.SI, NB.SI.ENS | COUNTIF, COUNTIFS | F5 | 20 | critère avec opérateur entre guillemets ; `"<>"&A1` ; jokers et `~` | 🟢 |
+| F10 | `fonction-somme-si` | SOMME.SI, SOMME.SI.ENS | SUMIF, SUMIFS | F9 | 20 | ordre des arguments inversé entre les deux | 🟢 |
+| F11 | `fonction-moyenne-si` | MOYENNE.SI, MOYENNE.SI.ENS, MAX.SI.ENS, MIN.SI.ENS | AVERAGEIF, AVERAGEIFS, MAXIFS, MINIFS | F10 | 20 | `#DIV/0!` si aucune ligne ne correspond | 🟢 |
+| F12 | `fonction-recherchev` | RECHERCHEV, RECHERCHEH | VLOOKUP, HLOOKUP | F5 | 25 | 4e argument VRAI par défaut ; colonne codée en dur qui casse à l'insertion | 🟢 |
+| F13 | `fonction-recherchex` | RECHERCHEX | XLOOKUP | F5 | 25 | plages de tailles différentes (`#VALEUR!`) ; modes de correspondance | 🟢 |
+| F14 | `fonction-index-equiv` | INDEX, EQUIV, EQUIVX | INDEX, MATCH, XMATCH | F12 | 25 | EQUIV : 3e argument 1 par défaut (approximatif, données triées) | 🟢 |
+| F15 | `fonction-arrondi` | ARRONDI, ARRONDI.SUP, ARRONDI.INF, ENT, ARRONDI.AU.MULTIPLE | ROUND, ROUNDUP, ROUNDDOWN, INT, MROUND | D8 | 20 | ENT des négatifs (`ENT(-2,5)` = -3) ; arrondi d'affichage | 🟢 |
+| F16 | `fonction-concat` | CONCAT, JOINDRE.TEXTE, `&` (CONCATENER cité) | CONCAT, TEXTJOIN, `&` (CONCATENATE) | D4 | 20 | les nombres perdent leur format en texte ; ignorer les vides avec JOINDRE.TEXTE | 🟢 |
+| F17 | `fonction-gauche-droite-stxt` | GAUCHE, DROITE, STXT | LEFT, RIGHT, MID | D4 | 20 | le résultat est du texte, même s'il ressemble à un nombre | 🟢 |
+| F18 | `fonction-nbcar-supprespace` | NBCAR, SUPPRESPACE | LEN, TRIM | F17 | 15 | SUPPRESPACE réduit les espaces internes multiples ; l'espace insécable n'est pas supprimé | 🟢 |
+| F19 | `fonction-texte` | TEXTE | TEXT | D8 | 25 | codes de format traduits (`jj/mm/aaaa` en FR, `dd/mm/yyyy` en EN) | 🔴 |
+| F20 | `fonction-dates-base` | AUJOURDHUI, MAINTENANT, DATE, ANNEE, MOIS, JOUR, JOURSEM | TODAY, NOW, DATE, YEAR, MONTH, DAY, WEEKDAY | D8 | 20 | DATE accepte des mois > 12 (`DATE(2026;14;1)` = 01/02/2027) ; volatilité | 🟢 |
+| F21 | `fonction-datedif-jours-ouvres` | DATEDIF, NB.JOURS.OUVRES, NB.JOURS.OUVRES.INTL | DATEDIF, NETWORKDAYS, NETWORKDAYS.INTL | F20 | 25 | DATEDIF absent de l'assistant de fonctions ; unité "MD" déconseillée par Microsoft ; bornes incluses | 🟢 |
+| F22 | `fonction-sommeprod` | SOMMEPROD | SUMPRODUCT | F10 | 20 | plages de tailles différentes → `#VALEUR!` ; conditions multipliées `(A2:A9="Nord")*(B2:B9)` | 🟢 |
+| F23 | `fonction-filtre-trier-unique` | FILTRE, TRIER, TRIERPAR, UNIQUE | FILTER, SORT, SORTBY, UNIQUE | I11 | 30 | `#PROPAGATION!` ; `#CALC!` pour un résultat vide | 🟢 |
+| F24 | `fonction-trouve-cherche-substitue` | TROUVE, CHERCHE, SUBSTITUE, REMPLACER | FIND, SEARCH, SUBSTITUTE, REPLACE | F17 | 20 | TROUVE respecte la casse, CHERCHE non et accepte les jokers ; `#VALEUR!` si non trouvé | 🟢 |
+| F25 | `fonction-majuscule-minuscule` | MAJUSCULE, MINUSCULE, NOMPROPRE | UPPER, LOWER, PROPER | D4 | 15 | NOMPROPRE met une majuscule après une apostrophe (« L'Arbre ») | 🟢 |
+| F26 | `fonction-decaler-dates` | MOIS.DECALER, FIN.MOIS, SERIE.JOUR.OUVRE | EDATE, EOMONTH, WORKDAY | F20 | 20 | résultat affiché comme un nombre si la cellule n'est pas au format date | 🟢 |
+| F27 | `fonction-est` | ESTVIDE, ESTNUM, ESTTEXTE, ESTERREUR, ESTNA | ISBLANK, ISNUMBER, ISTEXT, ISERROR, ISNA | F5 | 15 | ESTVIDE renvoie FAUX pour une cellule contenant `""` | 🟢 |
+
+Ajouts par rapport à la liste initiale : F24 à F27 (fonctions très utilisées à ce niveau), et les compléments de famille (NB.VIDE, GRANDE.VALEUR, SI.NON.DISP, SI.MULTIPLE, MAX.SI.ENS, RECHERCHEH, EQUIVX, ENT, ARRONDI.AU.MULTIPLE, TRIERPAR…). Tous les noms français sont à confirmer avec la table de `FONCTIONS.md`.
+
+## 5. Modules livrés en phase 4
+
+Proposition, conforme à la suggestion du cahier des charges, qui couvre les 4 types d'exercice et le changement de langue :
+
+| Module | Formule vérifiée | Manipulation | Défi / cas réel | QCM | Point fort pour la démonstration |
+|---|---|---|---|---|---|
+| D6 Références relatives et absolues | ✓ | ✓ (F4, recopie) | ✓ (conversion de devises) | ✓ | Diagnostic `relative-should-be-absolute`, `formulaShape` |
+| D7 Fonctions de base | ✓ | ✓ (somme automatique) | — | ✓ | **Changement de langue** FR/EN montré explicitement |
+| I1 La fonction SI (module Fonctions logiques) | ✓ | — | ✓ (commissions) | ✓ | VRAI/FAUX traduits, `requireFunctions` |
+| I2 NB.SI / SOMME.SI (Calculs conditionnels) | ✓ | — | ✓ (tableau de bord) | ✓ | Critères, perturbation, diagnostic d'arguments inversés |
+| I5 RECHERCHEX (Fonctions de recherche) | ✓ | ✓ (tri pour la recherche approximative) | ✓ (facture) | ✓ | Fonctions Microsoft 365 |
+
+**Question à valider** : la suggestion cite « La fonction SI », « NB.SI / SOMME.SI » et « RECHERCHEX » comme modules. Dans ce catalogue, ils correspondent soit aux modules de compétences I1, I2 et I5, soit aux fiches F5, F9/F10 et F13. Je propose de construire **les modules de compétences** (plus riches pédagogiquement), dans une version réduite à ces fonctions si le temps presse.
