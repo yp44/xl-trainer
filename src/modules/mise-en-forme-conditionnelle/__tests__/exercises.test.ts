@@ -27,6 +27,8 @@ describe('mise en forme conditionnelle', () => {
         { input: rule('B2:B9', 'formula', ['=B2<=10']), message: 'B4' },
         // Right today (no mark between 9 and 10), wrong when one is 9,5
         { input: rule('B2:B9', 'lessThan', ['9.1']), message: 'quand les notes changent' },
+        // A range down to the empty rows: B10:B11 count as 0 and turn red
+        { input: rule('B2:B11', 'lessThan', ['10']), message: 'déborde' },
         // Only the marks that are under 10 today, by hand
         { input: rule('B3', 'lessThan', ['10']) },
         { input: rule('B2:B9', 'lessThan', ['10'], 'texteRouge'), message: 'mise en forme demandée' },
@@ -99,6 +101,14 @@ describe('mise en forme conditionnelle', () => {
         { input: (s) => expect(s.deleteConditionalRule(0).ok).toBe(true) },
         // Adding a third rule on top: the right colours, but not what was asked
         { input: rule('B2:B9', 'greaterThan', ['15'], 'vert'), message: 'Garde les deux règles' },
+        // Deleting the « > 15 » rule and making it again: it lands on top, but it is not a reorder
+        {
+          input: (s) => {
+            expect(s.deleteConditionalRule(1).ok).toBe(true);
+            rule('B2:B9', 'greaterThan', ['15'], 'vert')(s);
+          },
+          message: 'Garde les deux règles',
+        },
       ],
     });
   });

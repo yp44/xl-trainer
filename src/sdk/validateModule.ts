@@ -190,7 +190,7 @@ class Checker {
     range: unknown,
     spec: { kind: CfKind; values: string[]; style: CfStyleId },
   ): void {
-    const area = typeof range === 'string' ? parseArea(range) : undefined;
+    const area = typeof range === 'string' ? parseArea(range.replace(/\$/g, '')) : undefined;
     if (!area) return this.add(where, `plage invalide ${String(range)}`);
     const kind = CF_KINDS.find((k) => k.kind === spec.kind);
     if (!kind) return this.add(where, `règle inconnue ${String(spec.kind)}`);
@@ -257,6 +257,15 @@ class Checker {
         this.add(where, `type d'exercice inconnu ${String((ex as { type?: unknown }).type)}`);
     }
     if (ex.type !== 'quiz' && isObject(ex.sheet)) this.sheetNames(where, ex);
+    if (ex.type === 'manipulation' || ex.type === 'challenge') {
+      const checks =
+        ex.type === 'manipulation'
+          ? ex.checks
+          : (ex.tasks ?? []).flatMap((t) => (t.kind === 'manipulation' ? t.checks : []));
+      const f = ex.features as { conditional?: boolean } | undefined;
+      if (checks.some((c) => c.kind === 'conditionalFormat') && !f?.conditional)
+        this.add(where, 'la vérification conditionalFormat demande features: { conditional: true }');
+    }
   }
 
   /** Sheets named by perturbations and definedName checks exist in the exercise's sheet. */

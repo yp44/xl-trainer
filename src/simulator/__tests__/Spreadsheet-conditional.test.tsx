@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 /** Spreadsheet component: conditional formatting menu, rule dialog, rules manager. */
 import { describe, expect, test } from 'vitest';
-import { render, screen, within } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import axe from 'axe-core';
 import { Spreadsheet } from '../Spreadsheet';
@@ -35,14 +35,18 @@ describe('conditional formatting', () => {
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(store.conditionalRules()).toHaveLength(1);
     expect(cell('B3').style.backgroundColor).toBe('rgb(255, 199, 206)');
-    expect(cell('B3')).toHaveAccessibleName(/mise en forme conditionnelle/);
+    expect(cell('B3')).toHaveAccessibleName(
+      /mise en forme conditionnelle : remplissage rouge clair, texte rouge foncé/,
+    );
+    // B3 is still selected: the selection shading stays visible over the fill
+    expect(cell('B3').style.backgroundImage).toContain('linear-gradient');
     expect(cell('B2').style.backgroundColor).toBe('');
   });
 
   test('a wrong value shows the message and keeps the dialog open', async () => {
     const { user } = setup();
     await user.click(screen.getByRole('button', { name: 'Mise en forme conditionnelle ▾' }));
-    await user.click(screen.getByRole('menuitem', { name: 'Nouvelle règle avec une formule…' }));
+    await user.click(screen.getByRole('menuitem', { name: 'Nouvelle règle : utiliser une formule…' }));
     const dialog = screen.getByRole('dialog');
     await user.type(within(dialog).getByRole('textbox', { name: 'Formule' }), 'B2>10');
     await user.click(within(dialog).getByRole('button', { name: 'OK' }));
@@ -68,6 +72,10 @@ describe('conditional formatting', () => {
     expect(rows()[0]).toContain('=$B$2:$B$4');
     await user.click(within(dialog).getByRole('button', { name: 'Descendre la règle 1' }));
     expect(rows()[0]).toContain('Valeur de la cellule > 10');
+    expect(within(dialog).getByRole('status')).toHaveTextContent('Règle déplacée en position 2 sur 2.');
+    await waitFor(() =>
+      expect(within(dialog).getByRole('button', { name: 'Monter la règle 2' })).toHaveFocus(),
+    );
     expect(cell('B3').style.backgroundColor).toBe('rgb(198, 239, 206)');
     await user.click(within(dialog).getByRole('button', { name: 'Supprimer la règle 1' }));
     expect(store.conditionalRules()).toHaveLength(1);

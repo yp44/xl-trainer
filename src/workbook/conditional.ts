@@ -5,8 +5,8 @@
  * that contains" is Excel's own `=NOT(ISERROR(SEARCH("x",B2)))`.
  */
 import { formatAddress, type Area } from '../engine/address';
-import { parseFormula, printFormula } from '../engine/formula';
-import type { Locale } from '../engine/locale/locale';
+import { parseCanonicalTokens, parseFormula, printFormula } from '../engine/formula';
+import { CONVENTIONS, type Locale } from '../engine/locale/locale';
 import { parseNumericText } from '../engine/textNumber';
 import type { Token } from '../engine/tokens';
 import type { Scalar } from '../engine/values';
@@ -24,6 +24,21 @@ export const CF_STYLES: Record<CfStyleId, { label: string; fill?: string; color?
   texteRouge: { label: 'Texte rouge', color: '#9C0006' },
 };
 export const CF_STYLE_IDS = Object.keys(CF_STYLES) as CfStyleId[];
+
+const FILL_NAMES: Record<string, string> = {
+  '#FFC7CE': 'remplissage rouge clair',
+  '#FFEB9C': 'remplissage jaune',
+  '#C6EFCE': 'remplissage vert',
+};
+const COLOR_NAMES: Record<string, string> = {
+  '#9C0006': 'texte rouge foncé',
+  '#9C5700': 'texte jaune foncé',
+  '#006100': 'texte vert foncé',
+};
+
+/** The look of a highlighted cell in words, for screen readers: « remplissage vert, texte vert foncé ». */
+export const styleText = (s: { fill?: string; color?: string }): string =>
+  [s.fill && FILL_NAMES[s.fill], s.color && COLOR_NAMES[s.color]].filter(Boolean).join(', ');
 
 export type CfKind = 'greaterThan' | 'lessThan' | 'between' | 'equal' | 'textContains' | 'formula';
 
@@ -47,6 +62,8 @@ export interface CfRule {
   operands: Token[][];
   /** Condition formula for the anchor, canonical. */
   condition: Token[];
+  /** Position of the rule in the exercise's sheet spec, for rules given by the exercise. */
+  origin?: number;
 }
 
 export type CfResult = { ok: true; rule: CfRule } | { ok: false; message: string };
@@ -55,7 +72,7 @@ export const CF_MSG = {
   empty: 'Indique une valeur pour la règle.',
   formula: 'La formule de la règle doit commencer par = et être valide.',
   otherSheet:
-    'Le simulateur n’accepte pas, dans une règle, de référence à une autre feuille. Recopie la valeur sur cette feuille.',
+    'Le simulateur n’accepte pas de nom de feuille dans une règle : écris la référence seule, par exemple $B$1, et place la valeur sur cette feuille.',
   between: 'La première valeur doit être inférieure ou égale à la seconde.',
   textFormula: 'Tape le texte cherché, sans = : le simulateur n’accepte pas de formule ici.',
 } as const;
@@ -79,6 +96,13 @@ function operand(
     if (!r.ok) return { ok: false, message: CF_MSG.formula };
     if (hasOtherSheet(r.tokens)) return { ok: false, message: CF_MSG.otherSheet };
     return { ok: true, tokens: r.tokens };
+  }
+  // VRAI / FAUX (TRUE / FALSE in English) are logical values, as when typed in a cell
+  const upper = t.toUpperCase();
+  const conv = CONVENTIONS[locale];
+  if (upper === conv.trueName || upper === conv.falseName) {
+    const r = parseFormula(upper === conv.trueName ? '=TRUE' : '=FALSE', 'en');
+    if (r.ok) return { ok: true, tokens: r.tokens };
   }
   const n = parseNumericText(t, locale, today);
   if (n && typeof n.value === 'number') {
@@ -191,6 +215,17 @@ export function cellStyle(
     if (out.fill && out.color) break;
   }
   return out;
+}
+
+/** A rule from a draft can be printed and parsed (damaged tokens are dropped on restore). */
+export function ruleIsReadable(rule: CfRule): boolean {
+  try {
+    describeRule(rule, 'fr');
+    parseCanonicalTokens(rule.condition);
+    return rule.operands.length > 0;
+  } catch {
+    return false;
+  }
 }
 
 /** The rule as the rules manager lists it, in the student's conventions. */

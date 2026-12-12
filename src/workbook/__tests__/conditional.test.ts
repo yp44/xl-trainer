@@ -85,6 +85,24 @@ describe('highlight cell rules, as Excel compares', () => {
   });
 });
 
+describe('values typed in the dialog', () => {
+  test('VRAI and FAUX are logical values, as in a cell', () => {
+    const s = make();
+    type(s, { A1: 'VRAI', A2: '=1=1', A3: 'texte' });
+    s.goTo('A1:A3');
+    s.addConditionalRule({ kind: 'equal', values: ['vrai'], style: 'vert' });
+    expect(highlighted(s, 'A1:A3')).toEqual(['A1', 'A2']);
+  });
+  test('a sheet name, even of its own sheet, is refused with a clear message', () => {
+    const s = make();
+    s.goTo('A1:A3');
+    expect(s.addConditionalRule({ kind: 'greaterThan', values: ['=Feuil1!$B$1'], style: 'vert' })).toEqual({
+      ok: false,
+      message: expect.stringMatching(/nom de feuille/),
+    });
+  });
+});
+
 describe('formula rules', () => {
   const tasks = () => {
     const s = make();
@@ -149,7 +167,7 @@ describe('formula rules', () => {
     expect(s.addConditionalRule({ kind: 'formula', values: ['=$C2="x'], style: 'vert' }).ok).toBe(false);
     expect(s.addConditionalRule({ kind: 'formula', values: ['=Feuil2!A1>1'], style: 'vert' })).toEqual({
       ok: false,
-      message: expect.stringMatching(/autre feuille/),
+      message: expect.stringMatching(/nom de feuille/),
     });
     expect(s.addConditionalRule({ kind: 'greaterThan', values: [' '], style: 'vert' }).ok).toBe(false);
     expect(s.conditionalRules()).toEqual([]);
@@ -192,6 +210,36 @@ describe('priority and the rules manager', () => {
     expect(s.conditionalRules()).toHaveLength(2);
     expect(s.deleteConditionalRule(5).ok).toBe(false);
     expect(s.moveConditionalRule(0, -1).ok).toBe(false);
+  });
+
+  test('move and delete are undone and redone', () => {
+    const s = values();
+    s.addConditionalRule({ kind: 'greaterThan', values: ['10'], style: 'vert' });
+    s.addConditionalRule({ kind: 'lessThan', values: ['10'], style: 'jaune' });
+    const order = () => s.describeConditionalRules().map((r) => r.rule);
+    const start = order();
+    s.moveConditionalRule(0, 1);
+    const moved = order();
+    expect(moved).toEqual([...start].reverse());
+    expect(s.undo()).toBe(true);
+    expect(order()).toEqual(start);
+    expect(s.redo()).toBe(true);
+    expect(order()).toEqual(moved);
+  });
+
+  test('rules follow a renamed sheet', () => {
+    const s = new WorkbookStore({
+      rows: 6,
+      cols: 4,
+      language: 'fr',
+      features: { conditional: true, sheets: true },
+      sheets: ['Feuil1'],
+    });
+    type(s, { A1: '20' });
+    s.goTo('A1');
+    s.addConditionalRule({ kind: 'greaterThan', values: ['10'], style: 'vert' });
+    expect(s.renameSheet('Feuil1', 'Notes').ok).toBe(true);
+    expect(fillOf(s, 'A1').fill).toBe(CF_STYLES.vert.fill);
   });
 
   test('rules belong to their sheet', () => {
@@ -242,6 +290,14 @@ describe('actions that would move the rules are refused', () => {
     s.goTo('B2:B3');
     expect(s.sort([{ col: 1, order: 'asc' }], { header: false }).ok).toBe(false);
   });
+  test('cut and paste is refused on a sheet with rules: Excel would update their references', () => {
+    const s = ruled();
+    s.goTo('D2');
+    expect(s.cut()).toEqual({ ok: false, message: expect.stringMatching(/Couper et coller/) });
+    expect(s.copy().ok).toBe(true);
+    s.goTo('E5');
+    expect(s.paste().ok).toBe(true);
+  });
   test('typing and clearing keep the rules, as in Excel', () => {
     const s = ruled();
     type(s, { B2: '50' });
@@ -255,7 +311,7 @@ describe('actions that would move the rules are refused', () => {
     s.goTo('5:5');
     expect(s.insertRows()).toEqual({
       ok: false,
-      message: expect.stringMatching(/Supprime d'abord les règles/),
+      message: expect.stringMatching(/Supprime d’abord les règles/),
     });
     s.clearConditionalRules();
     expect(s.insertRows().ok).toBe(true);

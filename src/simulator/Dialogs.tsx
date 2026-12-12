@@ -1,5 +1,13 @@
 /** Filter dropdown and sort dialog of the simulator. */
-import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from 'react';
+import {
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  type KeyboardEvent,
+  type ReactNode,
+  type RefObject,
+} from 'react';
 import { colToLetters, type Area } from '../engine/address';
 import { BLANK_LABEL } from '../workbook/store';
 import { CF_KINDS, CF_STYLE_IDS, CF_STYLES, type CfKind, type CfStyleId } from '../workbook/conditional';
@@ -504,6 +512,9 @@ export function ConditionalRuleDialog(props: {
   const [values, setValues] = useState(['', '']);
   const [style, setStyle] = useState<CfStyleId>('rougeClair');
   const [error, setError] = useState('');
+  const uid = useId();
+  const promptId = `${uid}-prompt`;
+  const errorId = `${uid}-error`;
   const title = CF_KINDS.find((k) => k.kind === props.kind)!.label.replace('…', '');
   const field = (i: number, label: string) => (
     <input
@@ -512,7 +523,7 @@ export function ConditionalRuleDialog(props: {
       spellCheck={false}
       autoComplete="off"
       aria-invalid={error ? true : undefined}
-      aria-describedby={error ? 'xl-cf-error' : undefined}
+      aria-describedby={error ? `${promptId} ${errorId}` : promptId}
       onChange={(e) => setValues((v) => v.map((x, j) => (j === i ? e.target.value : x)))}
     />
   );
@@ -525,7 +536,7 @@ export function ConditionalRuleDialog(props: {
           setError(err ?? '');
         }}
       >
-        <p id="xl-cf-prompt">{CF_PROMPTS[props.kind]}</p>
+        <p id={promptId}>{CF_PROMPTS[props.kind]}</p>
         <div className="xl-cf-values">
           {field(0, two ? 'Valeur minimale' : props.kind === 'formula' ? 'Formule' : 'Valeur')}
           {two && (
@@ -546,7 +557,7 @@ export function ConditionalRuleDialog(props: {
           </select>
         </label>
         {error && (
-          <p id="xl-cf-error" role="alert" className="xl-dialog-error">
+          <p id={errorId} role="alert" className="xl-dialog-error">
             {error}
           </p>
         )}
@@ -570,12 +581,25 @@ export function ConditionalRulesDialog(props: {
 }) {
   const n = props.rules.length;
   const closeRef = useRef<HTMLButtonElement>(null);
+  const tableRef = useRef<HTMLTableElement>(null);
+  const [announce, setAnnounce] = useState('');
+  const move = (i: number, d: -1 | 1) => {
+    props.onMove(i, d);
+    const to = i + d;
+    setAnnounce(`Règle déplacée en position ${to + 1} sur ${n}.`);
+    // The focus follows the rule that moved: same arrow, or the other one at either end
+    const same = d < 0 ? to > 0 : to < n - 1;
+    const label = `${d < 0 === same ? 'Monter' : 'Descendre'} la règle ${to + 1}`;
+    requestAnimationFrame(() =>
+      tableRef.current?.querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`)?.focus(),
+    );
+  };
   return (
     <Dialog label="Gestionnaire des règles de mise en forme conditionnelle" onClose={props.onClose}>
       {n === 0 ? (
         <p>Aucune règle sur cette feuille.</p>
       ) : (
-        <table className="xl-names">
+        <table ref={tableRef} className="xl-names">
           <caption className="xl-visually-hidden">
             Règles, de la plus prioritaire à la moins prioritaire
           </caption>
@@ -600,7 +624,7 @@ export function ConditionalRulesDialog(props: {
                     type="button"
                     aria-label={`Monter la règle ${i + 1}`}
                     disabled={i === 0}
-                    onClick={() => props.onMove(i, -1)}
+                    onClick={() => move(i, -1)}
                   >
                     ▲
                   </button>{' '}
@@ -608,7 +632,7 @@ export function ConditionalRulesDialog(props: {
                     type="button"
                     aria-label={`Descendre la règle ${i + 1}`}
                     disabled={i === n - 1}
-                    onClick={() => props.onMove(i, 1)}
+                    onClick={() => move(i, 1)}
                   >
                     ▼
                   </button>{' '}
@@ -628,6 +652,9 @@ export function ConditionalRulesDialog(props: {
           </tbody>
         </table>
       )}
+      <p role="status" className="xl-visually-hidden">
+        {announce}
+      </p>
       <div className="xl-dialog-actions">
         <button ref={closeRef} type="button" onClick={props.onClose}>
           Fermer

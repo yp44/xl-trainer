@@ -16,12 +16,12 @@ export const notesRouges: Exercise = {
       kind: 'conditionalFormat',
       range: 'B2:B9',
       like: { kind: 'lessThan', values: ['10'], style: 'rougeClair' },
-      perturb: [{ set: { B2: 9.5, B3: 10, B4: 10.5 }, label: 'quand les notes changent' }],
+      perturb: [{ set: { B2: 9.99, B3: 10, B6: 10.01 }, label: 'quand les notes changent' }],
     },
   ],
   hints: [
     'Une règle de mise en forme conditionnelle colore les cellules selon leur valeur.',
-    'Sélectionne {cell:B2:B9}, puis Mise en forme conditionnelle, « Inférieur à… ».',
+    'Sélectionne {cell:B2:B9}, puis Mise en forme conditionnelle, « Inférieur à… » (dans Excel, sous « Règles de mise en surbrillance des cellules »).',
     'Tape {num:10} et garde « Remplissage rouge clair avec texte rouge foncé ».',
   ],
   solution: {
@@ -54,7 +54,7 @@ export const celluleVide: Exercise = {
   hints: ['Que donne {f:=B5<10} quand {cell:B5} est vide ?'],
   solution: {
     explanation:
-      'Comme {f:=B5<10} renvoie {bool:TRUE} pour une cellule vide, la règle colore la cellule. Pour l’éviter, on utilise une règle avec une formule, par exemple {f:=AND(B2<>"",B2<10)}.',
+      'Comme {f:=B5<10} renvoie {bool:TRUE} pour une cellule vide, la règle colore la cellule. Pour l’éviter, on utilise une règle avec une formule écrite pour la cellule active {cell:B2} : {f:=AND(B2<>"",B2<10)}.',
   },
 };
 
@@ -104,7 +104,7 @@ export const ligneEnRetard: Exercise = {
   ],
   hints: [
     'La règle s’applique à toute la plage des tâches, mais doit toujours lire la colonne du statut.',
-    'Sélectionne {cell:A2:C8} depuis {cell:A2}, puis « Nouvelle règle avec une formule… ».',
+    'Sélectionne {cell:A2:C8} depuis {cell:A2}, puis « Nouvelle règle : utiliser une formule… » (dans Excel : Nouvelle règle…, « Utiliser une formule pour déterminer pour quelles cellules le format sera appliqué »).',
     'Écris la formule pour la ligne 2 et fige la colonne C avec $ : {f:=$C2="En retard"}.',
   ],
   solution: {
@@ -172,8 +172,13 @@ export const priorite: Exercise = {
       kind: 'custom',
       id: 'deux-regles',
       check: (s) => ({
-        ok: s.conditionalRules.length === 2,
-        message: 'Garde les deux règles : change seulement leur ordre.',
+        // The two rules of the exercise, the « > 15 » one (second at the start) now first
+        ok:
+          s.conditionalRuleOrigins.length === 2 &&
+          s.conditionalRuleOrigins[0] === 1 &&
+          s.conditionalRuleOrigins[1] === 0,
+        message:
+          'Garde les deux règles de départ, sans en supprimer ni en ajouter : change seulement leur ordre.',
       }),
     },
   ],

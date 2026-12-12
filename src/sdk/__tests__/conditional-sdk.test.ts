@@ -55,8 +55,8 @@ describe('conditionalFormat check', () => {
         add(['10']),
         add(['=B2<10'], 'formula'),
         add(['=$B2<10'], 'formula'),
-        // A wider range than asked, the extra cells not highlighted
-        add(['10'], 'lessThan', 'rougeClair', 'B2:B7'),
+        // A wider range than asked, the extra cells (A column) never highlighted
+        add(['=AND(ISNUMBER(A2),A2<10)'], 'formula', 'rougeClair', 'A2:B5'),
       ],
       rejects: [
         { input: () => undefined, message: 'Ajoute une règle' },
@@ -95,6 +95,22 @@ describe('conditionalFormat check', () => {
     expect(t.describeConditionalRules()).toEqual(s.describeConditionalRules());
     expect(t.conditionalStyle({ row: 3, col: 1 }).fill).toBe('#FFEB9C');
     expect(validateManipulation(rouge, t).ok).toBe(false);
+  });
+
+  test('a damaged rule in a draft is dropped, the others are kept', () => {
+    const s = createSheetStore(SHEET, { language: 'fr', features: { conditional: true } });
+    s.goTo('B2:B5');
+    s.addConditionalRule({ kind: 'lessThan', values: ['10'], style: 'jaune' });
+    s.addConditionalRule({ kind: 'greaterThan', values: ['12'], style: 'vert' });
+    const draft = JSON.parse(JSON.stringify(serializeStore(s))) as {
+      layout: { layouts: [string, { rules: { condition: unknown[]; operands: unknown[][] }[] }][] };
+    };
+    const rules = draft.layout.layouts[0]![1].rules;
+    rules[0]!.condition = [{ t: 'nonsense' }];
+    rules[0]!.operands = [[{ t: 'nonsense' }]];
+    const t = createSheetStore(SHEET, { language: 'fr', features: { conditional: true } });
+    expect(restoreStore(t, draft as never)).toBe(true);
+    expect(t.describeConditionalRules().map((r) => r.rule)).toEqual(['Valeur de la cellule < 10']);
   });
 
   test('module validation', () => {

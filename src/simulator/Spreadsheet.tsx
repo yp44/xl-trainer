@@ -4,7 +4,7 @@
  * turns keyboard and mouse events into store calls and keeps the editing state (text being
  * typed, pointing mode, autocomplete, error bubble).
  */
-import { CF_KINDS, type CfKind } from '../workbook/conditional';
+import { CF_KINDS, styleText, type CfKind } from '../workbook/conditional';
 import {
   useCallback,
   useEffect,
@@ -758,7 +758,7 @@ export function Spreadsheet({
   };
   const cfItems: MenuItem[] = [
     ...CF_KINDS.map((k) => ({
-      label: k.kind === 'formula' ? 'Nouvelle règle avec une formule…' : k.label,
+      label: k.kind === 'formula' ? 'Nouvelle règle : utiliser une formule…' : k.label,
       onSelect: () => openCf(k.kind),
     })),
     {
@@ -810,7 +810,7 @@ export function Spreadsheet({
     const deco = store.decoration(p);
     if (deco?.note) parts.push(`note : ${deco.note}`);
     const cf = store.conditionalStyle(p);
-    if (cf.fill || cf.color) parts.push('mise en forme conditionnelle');
+    if (cf.fill || cf.color) parts.push(`mise en forme conditionnelle : ${styleText(cf)}`);
     const wrong = markedSet.has(info.address);
     if (wrong) parts.push('à corriger');
     const editingHere = isActive && edit && edit.origin === 'cell';
@@ -827,6 +827,9 @@ export function Spreadsheet({
     const cellStyle: CSSProperties = {};
     if (ref !== undefined) cellStyle.outlineColor = THEME[REF_COLORS[ref % REF_COLORS.length]!];
     if (cf.fill) cellStyle.backgroundColor = cf.fill;
+    // The selection stays visible over a conditional fill, as Excel shades it
+    if (cf.fill && selected)
+      cellStyle.backgroundImage = 'linear-gradient(rgba(0, 0, 0, 0.12), rgba(0, 0, 0, 0.12))';
     if (cf.color) cellStyle.color = cf.color;
     return (
       <div

@@ -4,8 +4,8 @@ export default function RegleFormule() {
   return (
     <Step title="Une règle avec une formule">
       <P>
-        Pour colorer toute la ligne d’une tâche en retard, sélectionne A2:C8, puis « Nouvelle règle avec une
-        formule… » et tape <Formula f='=$C2="En retard"' />. La ligne est colorée quand la formule renvoie
+        Pour colorer toute la ligne d’une tâche en retard, sélectionne A2:C8, puis « Nouvelle règle : utiliser
+        une formule… » et tape <Formula f='=$C2="En retard"' />. La ligne est colorée quand la formule renvoie
         VRAI.
       </P>
       <P>
@@ -16,6 +16,10 @@ export default function RegleFormule() {
       <Callout type="attention">
         Sans le $, <Formula f='=C2="En retard"' /> se décale vers la droite : B2 lirait D2, et seule la
         colonne A serait colorée.
+      </Callout>
+      <Callout type="excel">
+        Dans Excel : Nouvelle règle…, puis « Utiliser une formule pour déterminer pour quelles cellules le
+        format sera appliqué ».
       </Callout>
     </Step>
   );

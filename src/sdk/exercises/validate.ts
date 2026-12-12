@@ -666,6 +666,7 @@ export function snapshotOf(store: WorkbookStore): SheetSnapshot {
     hiddenCols: store.hiddenCols(sheet).map(colToLetters),
     columnWidth: (c) => store.columnWidth(parseAddress(`${c}1`)!.col, sheet),
     conditionalRules: store.conditionalRules(sheet).map((r) => describeRule(r, store.language)),
+    conditionalRuleOrigins: store.conditionalRules(sheet).map((r) => r.origin),
   };
 }
 
@@ -847,7 +848,24 @@ function checkOne(
         applyCells(copy, p.sheet ?? sheet, p.set);
         scenarios.push({ wb: copy, ...(p.label !== undefined ? { label: p.label } : {}) });
       }
+      // Cells the student's rules cover outside the range must not be highlighted
+      const outside = new Set<string>();
+      for (const r of mine)
+        for (const a of cellsOf(r.area)) {
+          const p = parseAddress(a)!;
+          if (p.row < area.top || p.row > area.bottom || p.col < area.left || p.col > area.right)
+            outside.add(a);
+        }
       for (const sc of scenarios) {
+        const over = [...outside].filter((a) => {
+          const st = cellStyle(sc.wb, sheet, mine, parseAddress(a)!);
+          return !!(st.fill || st.color);
+        });
+        if (over.length)
+          return fail(
+            `Ta règle déborde : {cell:${over[0]}} est mise en évidence alors qu'elle est en dehors de {cell:${c.range}}.`,
+            over,
+          );
         const wrong: string[] = [];
         let styleOnly = true;
         for (const a of cellsOf(area)) {

@@ -382,8 +382,9 @@ Le module **I7** (`feuilles-et-noms`) entre dans le parcours intermédiaire apr�
 
 Le module **I8** (`mise-en-forme-conditionnelle`) suit I7 dans le parcours intermédiaire (ordre 8, prérequis I1). Choix et limites (détail dans FONCTIONS.md §7.10) :
 
-- Menu « Mise en forme conditionnelle » : Supérieur à…, Inférieur à…, Entre…, Égal à…, Texte qui contient…, Nouvelle règle avec une formule…, Gérer les règles… (ordre, suppression), Effacer les règles de la feuille entière.
+- Menu « Mise en forme conditionnelle » : Supérieur à…, Inférieur à…, Entre…, Égal à…, Texte qui contient…, Nouvelle règle : utiliser une formule…, Gérer les règles… (ordre, suppression), Effacer les règles de la feuille entière.
 - Cinq préréglages de mise en forme d'Excel (remplissage et couleur de texte). Les doublons, annoncés dans les notions, ne sont pas simulés : le traitement exact d'Excel (casse, nombres et textes, cellules vides) n'est pas documenté de façon sûre.
 - Les cellules qui ont des règles ne peuvent pas être copiées, collées, recopiées ni triées, et on ne peut pas insérer ou supprimer de lignes ou colonnes sur leur feuille : Excel déplacerait les règles, ce que le simulateur ne sait pas encore faire.
-- La vérification compare l'effet des règles de l'élève à celui de la règle attendue, sur les données de l'exercice puis sur des données modifiées : toute règle équivalente est acceptée, une règle juste « par hasard » est refusée.
+- La vérification compare l'effet des règles de l'élève à celui de la règle attendue, sur les données de l'exercice puis sur des données modifiées choisies autour des seuils : toute règle équivalente est acceptée, une règle juste seulement sur les données de départ est refusée. Une règle qui colore des cellules hors de la plage demandée est refusée aussi.
+- Couper-coller est refusé sur une feuille qui a des règles (Excel mettrait à jour leurs références).
 - Exercices : notes sous la moyenne en rouge, QCM sur la cellule vide, « Texte qui contient », ligne entière avec `=$C2="En retard"`, QCM sur la référence dans la règle, remise en ordre de deux règles.

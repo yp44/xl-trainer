@@ -190,9 +190,11 @@ const MSG = {
   emptyFilter: 'Sélectionne une cellule du tableau à filtrer.',
   locked: 'Ces cellules sont protégées pour cet exercice.',
   conditional:
-    "Cette action n'est pas disponible sur des cellules qui ont une mise en forme conditionnelle : Excel déplacerait aussi leurs règles, ce que le simulateur ne fait pas encore.",
+    'Cette action n’est pas disponible sur des cellules qui ont une mise en forme conditionnelle : Excel déplacerait aussi leurs règles, ce que le simulateur ne fait pas encore.',
   structConditional:
-    "Supprime d'abord les règles de mise en forme conditionnelle de la feuille : le simulateur ne sait pas encore les déplacer avec les lignes et les colonnes.",
+    'Supprime d’abord les règles de mise en forme conditionnelle de la feuille : le simulateur ne sait pas encore les déplacer avec les lignes et les colonnes.',
+  cutConditional:
+    'Couper et coller n’est pas disponible sur une feuille qui a des règles de mise en forme conditionnelle : Excel mettrait à jour les références des règles, ce que le simulateur ne fait pas encore. Utilise Copier.',
   decorated:
     "Cette action n'est pas disponible sur des cellules mises en forme par l'exercice (gras, note) : le simulateur ne sait pas encore déplacer leur mise en forme.",
   hiddenManual:
@@ -267,6 +269,12 @@ export class WorkbookStore {
   private layouts = new Map<string, SheetLayout>();
   /** Position of each sheet of the exercise at creation, by current name (drafts match on it). */
   private origins = new Map<string, number>();
+  private cfCache: {
+    version: number;
+    rules: CfRule[] | null;
+    sheet: string;
+    styles: Map<number, { fill?: string; color?: string }>;
+  } = { version: -1, rules: null, sheet: '', styles: new Map() };
   /** Sheet names when the store was created, by origin index. */
   private originalNames: string[] = [];
 
@@ -950,6 +958,8 @@ export class WorkbookStore {
     if (mode === 'cut' && this.isLocked(area)) return fail(MSG.locked);
     if (this.hasDecoration(area)) return fail(MSG.decorated);
     if (this.hasConditional(area)) return fail(MSG.conditional);
+    // Excel adjusts the rules that read cells being moved; the simulator does not yet
+    if (mode === 'cut' && this.conditionalRules().length) return fail(MSG.cutConditional);
     const rows: number[] = [];
     for (let r = area.top; r <= area.bottom; r++) if (!this.isRowHidden(r)) rows.push(r);
     this.clipboard = { mode, sheet: this.sheet, area, rows };
@@ -981,6 +991,7 @@ export class WorkbookStore {
     if (!this.features.copyPaste || !this.features.edit) return fail(DISABLED_MESSAGE);
     const c = this.clipboard;
     if (!c) return fail(MSG.noClipboard);
+    if (c.mode === 'cut' && this.conditionalRules().length) return fail(MSG.cutConditional);
     const h = c.rows.length;
     const w = c.area.right - c.area.left + 1;
     const d = this.area();
@@ -1589,7 +1600,19 @@ export class WorkbookStore {
 
   /** Fill and font colour given to a cell by the conditional formatting rules. */
   conditionalStyle(pos: Pos, sheet: string = this.sheet): { fill?: string; color?: string } {
-    return cellStyle(this.wb, sheet, this.conditionalRules(sheet), pos);
+    const rules = this.conditionalRules(sheet);
+    if (!rules.length) return {};
+    // Computed once per workbook version and rule list (every cell is drawn on each render)
+    const version = this.wb.getVersion();
+    if (this.cfCache.version !== version || this.cfCache.rules !== rules || this.cfCache.sheet !== sheet)
+      this.cfCache = { version, rules, sheet, styles: new Map() };
+    const key = pos.row * 100000 + pos.col;
+    let s = this.cfCache.styles.get(key);
+    if (!s) {
+      s = cellStyle(this.wb, sheet, rules, pos);
+      this.cfCache.styles.set(key, s);
+    }
+    return s;
   }
 
   /** Rules as the manager lists them. */

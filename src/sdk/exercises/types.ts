@@ -124,6 +124,8 @@ export interface SheetSnapshot {
   columnWidth(col: string): number;
   /** Conditional formatting rules of the main sheet, as the rules manager lists them. */
   conditionalRules: string[];
+  /** For each rule: its position in the spec's `conditional`, or undefined for a rule the student made. */
+  conditionalRuleOrigins: (number | undefined)[];
 }
 
 export interface History {
