@@ -190,7 +190,7 @@ Les noms d'arguments français sont ceux affichés dans l'info-bulle d'Excel FR,
 | HOUR / MINUTE / SECOND | HEURE / MINUTE / SECONDE | | ✅ |
 | DATEDIF | DATEDIF | `DATEDIF(date_début; date_fin; unité)` (non listée dans l'assistant) | ✅ |
 | NETWORKDAYS | NB.JOURS.OUVRES | `NB.JOURS.OUVRES(date_début; date_fin; [jours_fériés])` | ✅ |
-| NETWORKDAYS.INTL | NB.JOURS.OUVRES.INTL | `NB.JOURS.OUVRES.INTL(date_début; date_fin; [week-end]; [jours_fériés])` | 🔎 |
+| NETWORKDAYS.INTL | NB.JOURS.OUVRES.INTL | `NB.JOURS.OUVRES.INTL(date_début; date_fin; [week-end]; [jours_fériés])` | ✅ |
 | WORKDAY | SERIE.JOUR.OUVRE | `SERIE.JOUR.OUVRE(date_départ; nb_jours; [jours_fériés])` | 🔎 |
 | EDATE | MOIS.DECALER | `MOIS.DECALER(date_départ; mois)` | 🔎 |
 | EOMONTH | FIN.MOIS | `FIN.MOIS(date_départ; mois)` | ✅ |
@@ -421,7 +421,7 @@ Excel propose la plage contiguë de nombres au-dessus (sinon à gauche) de la ce
 Je n'ai pas pu confirmer ces comportements dans une source Microsoft. Le moteur implémentera le comportement indiqué « supposé », avec un test marqué `@unverified`, jusqu'à confirmation. Chaque cas indique sa formule de test, prête à être tapée dans Excel.
 
 ### 8.1 Noms et conventions FR
-1. Tous les noms marqués 🔎 au §4 (en particulier EQUIVX, TRIERPAR, JOINDRE.TEXTE, SI.MULTIPLE, SI.NON.DISP, MAX.SI.ENS, MIN.SI.ENS, OUX, CNUM, MOIS.DECALER, SERIE.JOUR.OUVRE, NB.JOURS.OUVRES.INTL, ARRONDI.AU.MULTIPLE, ENT, CHERCHE, REMPLACER, SEQUENCE, TRIER, UNIQUE, CONCAT, NB.VIDE, GRANDE.VALEUR, PETITE.VALEUR, TEMPS, JOURS, PRODUIT, CHOISIR, LIGNES, COLONNES).
+1. Tous les noms marqués 🔎 au §4 (en particulier EQUIVX, TRIERPAR, JOINDRE.TEXTE, SI.MULTIPLE, SI.NON.DISP, MAX.SI.ENS, MIN.SI.ENS, OUX, CNUM, MOIS.DECALER, SERIE.JOUR.OUVRE, ARRONDI.AU.MULTIPLE, ENT, CHERCHE, REMPLACER, SEQUENCE, TRIER, UNIQUE, CONCAT, NB.VIDE, GRANDE.VALEUR, PETITE.VALEUR, TEMPS, JOURS, PRODUIT, CHOISIR, LIGNES, COLONNES).
 2. Noms français des arguments dans les info-bulles.
 3. `#CALC!` en français, `#NUL!`.
 4. Caractère exact du séparateur de milliers en FR (U+00A0 ou U+202F).

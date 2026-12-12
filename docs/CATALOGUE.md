@@ -338,3 +338,12 @@ Les fiches **F12 à F16** (`fonction-recherchev`, `fonction-recherchex`, `foncti
 - ARRONDI : les données évitent les valeurs exactement à mi-chemin (x,xx5), dont l’arrondi dépend des corrections décimales d’Excel non vérifiées (FONCTIONS.md, question 19). PLAFOND et PLANCHER ne sont pas disponibles : les variantes équivalentes avec ces fonctions ne sont pas proposées.
 - CONCAT : la fonction TEXTE n’étant pas disponible (F19), la fiche signale seulement qu’un nombre collé à du texte perd son format.
 
+## 12. Fiches fonctions, quatrième lot
+
+Les fiches **F17, F18, F20, F21 et F22** (`fonction-gauche-droite-stxt`, `fonction-nbcar-supprespace`, `fonction-dates-base`, `fonction-datedif-jours-ouvres`, `fonction-sommeprod`). F19 (TEXTE) reste hors catalogue tant que la fonction n’est pas simulée ; son numéro d’ordre (19) est laissé libre. Choix et limites :
+
+- SUPPRESPACE : l’espace insécable est seulement signalé, car la fonction CAR n’est pas disponible pour en fabriquer un dans un exercice.
+- DATEDIF : l’unité « MD » n’est pas disponible (voir FONCTIONS.md) ; les données évitent les fins de mois, dont le calcul en « M » et « YD » reste à vérifier.
+- AUJOURDHUI : les exercices fixent la date du jour au 15 mars 2026 pour que les résultats soient stables.
+- SOMMEPROD : le piège des booléens non convertis (`SOMMEPROD((A2:A9="Nord"))` = 0) fait l’objet d’un QCM vérifié sur le moteur.
+
