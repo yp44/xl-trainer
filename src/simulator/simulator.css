@@ -408,3 +408,7 @@
   width: 100%;
   min-height: 3em;
 }
+.xl-dialog-note {
+  margin: 0 0 8px;
+  font-size: 0.9em;
+}

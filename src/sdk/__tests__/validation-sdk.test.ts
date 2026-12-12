@@ -115,6 +115,55 @@ describe('validation check', () => {
     });
   });
 
+  test('dates must be a Date rule; the dropdown is checked on every cell', () => {
+    const date: ManipulationExercise = {
+      ...notes,
+      checks: [
+        {
+          kind: 'validation',
+          range: 'B2:B6',
+          like: { kind: 'date', operator: 'between', values: ['=DATE(2026,9,1)', '=DATE(2026,12,18)'] },
+        },
+      ],
+      solution: {
+        explanation: '.',
+        apply: [
+          {
+            validation: {
+              range: 'B2:B6',
+              kind: 'date',
+              operator: 'between',
+              values: ['=DATE(2026,9,1)', '=DATE(2026,12,18)'],
+            },
+          },
+        ],
+      },
+    };
+    testExercise(date, {
+      rejects: [
+        {
+          input: put('B2:B6', { kind: 'decimal', operator: 'between', values: ['46266', '46374'] }),
+          message: 'Date',
+        },
+        {
+          input: put('B2:B6', { kind: 'date', operator: 'between', values: ['9/2/2026', '12/18/2026'] }),
+          message: 'refuse',
+        },
+      ],
+    });
+    testExercise(statut, {
+      rejects: [
+        {
+          input: (s) => {
+            put('C2:C6', { kind: 'list', source: '=$E$2:$E$4' })(s);
+            put('C5', { kind: 'list', source: '=$E$2:$E$4', dropdown: false })(s);
+          },
+          message: 'déroulante',
+        },
+      ],
+    });
+  });
+
   test('messages can be required', () => {
     const ex: ManipulationExercise = {
       ...notes,
@@ -174,6 +223,13 @@ describe('validation check', () => {
     expect(u.validationEntries()).toHaveLength(1);
     u.goTo('C3');
     expect(u.inputMessage()?.text).toBe('Choisis');
+    // A « none » entry (Effacer tout on part of a rule) survives a draft
+    s.goTo('C4');
+    s.clearValidation();
+    const v = createSheetStore(SHEET, { language: 'fr', features: { validation: true } });
+    expect(restoreStore(v, JSON.parse(JSON.stringify(serializeStore(s))) as never)).toBe(true);
+    expect(v.validationAt({ row: 3, col: 2 })).toBeUndefined();
+    expect(v.validationAt({ row: 4, col: 2 })?.kind).toBe('list');
   });
 
   test('module validation', () => {

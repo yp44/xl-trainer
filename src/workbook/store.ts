@@ -10,6 +10,7 @@ import {
   buildValidation,
   DV_DEFAULT_ERROR,
   listItems,
+  listSourceCells,
   ruleFields,
   type DvInput,
   type DvMessage,
@@ -759,7 +760,11 @@ export class WorkbookStore {
   }
 
   /** Runs a change as one undoable step. A failed change leaves no trace. */
-  private mutate(action: ActionName, fn: () => StoreResult): StoreResult {
+  /**
+   * Runs a change as one undoable action. `refuse`, called once the change is calculated, can
+   * still cancel it without a trace (data validation's Stop alert).
+   */
+  private mutate(action: ActionName, fn: () => StoreResult, refuse?: () => string | null): StoreResult {
     const before = this.snapshot();
     let result: StoreResult;
     this.mutating++;
@@ -772,6 +777,10 @@ export class WorkbookStore {
       throw e;
     }
     this.mutating--;
+    if (result.ok && refuse) {
+      const issue = refuse();
+      if (issue) result = fail(issue);
+    }
     if (!result.ok) {
       this.restore(before, true);
       return result;
@@ -869,43 +878,38 @@ export class WorkbookStore {
     }
     const prev = this.wb.getCellAt(this.sheet, active.row, active.col);
     const wasEmpty = !prev || prev.input.kind === 'empty';
-    const result = this.mutate(opts.action ?? 'edit', () => {
-      const r = this.wb.setInput(this.sheet, addr, raw, this.language);
-      if (!r.ok) {
-        const out: StoreResult = { ok: false, message: r.error.message, position: r.error.position };
-        if (r.error.hint !== undefined) out.hint = r.error.hint;
-        const other: Locale = this.language === 'fr' ? 'en' : 'fr';
-        if (isFormula && parseFormula(raw, other).ok) out.fix = translateFormula(raw, other, this.language);
-        return out;
-      }
-      if (opts.all) {
-        const area = this.area();
-        if (this.hiddenIssue(area)) return fail(this.hiddenIssue(area)!);
-        const data = this.wb.getCellAt(this.sheet, active.row, active.col);
-        for (const p of this.cellsOf(area)) {
-          if (p.row === active.row && p.col === active.col) continue;
-          const a = formatAddress(p);
-          if (data?.input.kind === 'formula') {
-            const shifted = shiftedData(data, p.row - active.row, p.col - active.col);
-            if (shifted.input.kind === 'formula')
-              this.wb.setFormula(this.sheet, a, printFormula(shifted.input.tokens, 'en'), 'en');
-          } else {
-            this.wb.setInput(this.sheet, a, raw, this.language);
+    const result = this.mutate(
+      opts.action ?? 'edit',
+      () => {
+        const r = this.wb.setInput(this.sheet, addr, raw, this.language);
+        if (!r.ok) {
+          const out: StoreResult = { ok: false, message: r.error.message, position: r.error.position };
+          if (r.error.hint !== undefined) out.hint = r.error.hint;
+          const other: Locale = this.language === 'fr' ? 'en' : 'fr';
+          if (isFormula && parseFormula(raw, other).ok) out.fix = translateFormula(raw, other, this.language);
+          return out;
+        }
+        if (opts.all) {
+          const area = this.area();
+          if (this.hiddenIssue(area)) return fail(this.hiddenIssue(area)!);
+          const data = this.wb.getCellAt(this.sheet, active.row, active.col);
+          for (const p of this.cellsOf(area)) {
+            if (p.row === active.row && p.col === active.col) continue;
+            const a = formatAddress(p);
+            if (data?.input.kind === 'formula') {
+              const shifted = shiftedData(data, p.row - active.row, p.col - active.col);
+              if (shifted.input.kind === 'formula')
+                this.wb.setFormula(this.sheet, a, printFormula(shifted.input.tokens, 'en'), 'en');
+            } else {
+              this.wb.setInput(this.sheet, a, raw, this.language);
+            }
           }
         }
-      }
-      return ok;
-    });
-    if (result.ok) {
+        return ok;
+      },
       // Like Excel's Stop alert, an entry that breaks the cell's validation is refused
-      const issue = this.validationIssue(editArea);
-      if (issue) {
-        const entry = this.undoStack.pop()!;
-        this.restore(entry.before, true);
-        for (const l of this.contentListeners) l();
-        return fail(issue);
-      }
-    }
+      () => this.validationIssue(editArea),
+    );
     if (result.ok) this.clipboard = null;
     if (result.ok && !opts.all && wasEmpty) {
       const note = this.autoExtendNote(active);
@@ -1687,7 +1691,8 @@ export class WorkbookStore {
 
   hasValidation(area: Area): boolean {
     if (!this.validationEntries().length) return false;
-    return this.cellsOf(area).some((p) => this.validationAt(p) !== undefined);
+    // Rows hidden by a filter count too: their rules would move with the cells
+    return this.cellsOf(area, false).some((p) => this.validationAt(p) !== undefined);
   }
 
   private setValidationEntry(area: Area, rule: DvRule | null): void {
@@ -1727,9 +1732,28 @@ export class WorkbookStore {
     });
   }
 
-  /** The dialog's fields for the active cell's rule. */
+  /** Whether the selected cells share one rule, some have none, or rules differ. */
+  validationMix(): 'none' | 'same' | 'partial' | 'mixed' {
+    const keys = new Set(
+      this.cellsOf(this.area(), false).map((p) => {
+        const r = this.validationAt(p);
+        return r ? JSON.stringify(r) : '';
+      }),
+    );
+    const rules = [...keys].filter((k) => k !== '').length;
+    if (rules === 0) return 'none';
+    if (rules > 1) return 'mixed';
+    return keys.has('') ? 'partial' : 'same';
+  }
+
+  /** The dialog's fields for the active cell's rule (none when the selection mixes rules). */
   validationFields(): (DvInput & { values: string[]; source: string }) | undefined {
-    const rule = this.validationAt(this.selection.active);
+    if (this.validationMix() === 'mixed') return undefined;
+    const rule =
+      this.validationAt(this.selection.active) ??
+      this.cellsOf(this.area(), false)
+        .map((p) => this.validationAt(p))
+        .find((r) => r);
     if (!rule) return undefined;
     return {
       kind: rule.kind,
@@ -1750,6 +1774,9 @@ export class WorkbookStore {
   listChoices(pos: Pos = this.selection.active): string[] | undefined {
     const rule = this.validationAt(pos);
     if (!rule || rule.kind !== 'list' || !rule.dropdown) return undefined;
+    // A range source lists its cells as displayed, blank ones included, as Excel does
+    const cells = listSourceCells(rule, pos);
+    if (cells) return cells.map((p) => this.cellInfo(p).display);
     return listItems(this.wb, this.sheet, rule, pos).map((v) =>
       typeof v === 'string' ? v : formatValue(v, 'general', this.language),
     );

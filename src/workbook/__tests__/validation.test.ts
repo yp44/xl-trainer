@@ -138,17 +138,81 @@ describe('lists', () => {
     for (const [a, v] of [
       ['E2', 'Papeterie'],
       ['E3', 'Mobilier'],
+      ['E4', 'Jeux'],
       ['E5', 'Informatique'],
     ])
       typeIn(s, a!, v!);
     s.goTo('B2:B6');
     expect(s.setValidation({ kind: 'list', source: '=$E$2:$E$5' }).ok).toBe(true);
-    expect(s.listChoices(at(s, 'B2'))).toEqual(['Papeterie', 'Mobilier', 'Informatique']);
+    expect(s.listChoices(at(s, 'B2'))).toEqual(['Papeterie', 'Mobilier', 'Jeux', 'Informatique']);
     expect(typeIn(s, 'B2', 'Mobilier').ok).toBe(true);
     typeIn(s, 'E3', 'Meubles');
     expect(typeIn(s, 'B3', 'Mobilier').ok).toBe(false);
     expect(typeIn(s, 'B3', 'Meubles').ok).toBe(true);
     expect(s.validationFields()).toMatchObject({ kind: 'list', source: '=$E$2:$E$5' });
+  });
+
+  test('the dropdown shows the source cells as displayed, blank ones included', () => {
+    const s = make();
+    typeIn(s, 'E2', '01/09/2026');
+    typeIn(s, 'E4', '12 %');
+    s.goTo('B2');
+    s.setValidation({ kind: 'list', source: '=$E$2:$E$4' });
+    expect(s.listChoices()).toEqual(['01/09/2026', '', '12%']);
+    expect(typeIn(s, 'B2', '01/09/2026').ok).toBe(true);
+    expect(s.wb.getValue(s.sheet, 'B2')).toBe(46266);
+  });
+
+  /** @unverified Microsoft: « if any referenced cell is blank », Ignorer si vide lets any value in (n° 64). */
+  test('a blank cell in the source or in a bound lets any entry in', () => {
+    const s = make();
+    typeIn(s, 'E2', 'A');
+    s.goTo('B2');
+    s.setValidation({ kind: 'list', source: '=$E$2:$E$3' });
+    expect(typeIn(s, 'B2', 'Z').ok).toBe(true);
+    typeIn(s, 'E3', 'B');
+    expect(typeIn(s, 'B2', 'Y').ok).toBe(false);
+    s.goTo('C2');
+    s.setValidation({ kind: 'whole', operator: 'lessOrEqual', values: ['=$F$1'] });
+    expect(typeIn(s, 'C2', '1000').ok).toBe(true);
+    typeIn(s, 'F1', '10');
+    expect(typeIn(s, 'C2', '1000').ok).toBe(false);
+  });
+
+  test('a list source is a cell or a range of one row or one column', () => {
+    const s = make();
+    s.goTo('B2');
+    for (const bad of ['=$E$2:$F$5', '=$E$2+1', '=Statuts', '=SOMME($E$2:$E$3)'])
+      expect(s.setValidation({ kind: 'list', source: bad }).ok, bad).toBe(false);
+    expect(s.setValidation({ kind: 'list', source: '=$E$2:$H$2' }).ok).toBe(true);
+    expect(s.setValidation({ kind: 'list', source: '=$E$2' }).ok).toBe(true);
+  });
+
+  test('typed numeric items are read in the conventions they were typed in', () => {
+    const s = make();
+    s.goTo('B2');
+    s.setValidation({ kind: 'list', source: '1.5,2' }, { canonical: true });
+    expect(typeIn(s, 'B2', '1,5').ok).toBe(true);
+    expect(typeIn(s, 'B2', '3').ok).toBe(false);
+  });
+
+  test('a refused entry keeps the redo history and records no action', () => {
+    const s = notes();
+    typeIn(s, 'B3', '12');
+    s.undo();
+    const actions = s.usedActions().length;
+    expect(typeIn(s, 'B3', '25').ok).toBe(false);
+    expect(s.canRedo()).toBe(true);
+    expect(s.usedActions().length).toBe(actions);
+  });
+
+  test('Ctrl+Enter: one refused cell cancels the whole entry', () => {
+    const s = notes();
+    s.goTo('B2:B4');
+    expect(s.commit('25', { all: true }).ok).toBe(false);
+    for (const a of ['B2', 'B3', 'B4']) expect(s.wb.getValue(s.sheet, a)).not.toBe(25);
+    expect(s.commit('15', { all: true }).ok).toBe(true);
+    expect(s.wb.getValue(s.sheet, 'B4')).toBe(15);
   });
 
   test('without the dropdown option there is no dropdown, the rule still applies', () => {

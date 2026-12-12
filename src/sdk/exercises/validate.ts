@@ -6,6 +6,7 @@
 import { buildRule, cellStyle, CF_STYLES, describeRule } from '../../workbook/conditional';
 import { accepts as acceptsEntry, buildValidation, validationProbes } from '../../workbook/validation';
 import { walk, type Ast } from '../../engine/ast';
+import { ymdFromSerial } from '../../engine/dates';
 import { colToLetters, formatAddress, parseAddress, parseArea, type Area } from '../../engine/address';
 import { parseFormula, printFormula } from '../../engine/formula';
 import { CONVENTIONS, type Locale } from '../../engine/locale/locale';
@@ -843,6 +844,11 @@ function checkOne(
         }
       const missing = cellsOf(area).filter((a) => !ruleAt(parseAddress(a)!));
       if (missing.length) return fail(`Ajoute une validation des données à {cell:${missing[0]}}.`, missing);
+      // A Décimal rule with the same serial numbers behaves the same, but the exercise asks for dates
+      if (c.like.kind === 'date') {
+        const notDate = cellsOf(area).filter((a) => ruleAt(parseAddress(a)!)!.kind !== 'date');
+        if (notDate.length) return fail('Choisis Date dans « Autoriser ».', notDate);
+      }
       const scenarios: { wb: Workbook; label?: string }[] = [{ wb }];
       for (const p of c.perturb ?? []) {
         const copy = cloneWorkbook(wb);
@@ -857,7 +863,7 @@ function checkOne(
           for (const v of validationProbes(sc.wb, sheet, expected, mine, pos, lang)) {
             const want = acceptsEntry(sc.wb, sheet, expected, pos, v, lang);
             if (acceptsEntry(sc.wb, sheet, mine, pos, v, lang) === want) continue;
-            const shown = typeof v === 'string' ? `« ${v} »` : `{num:${String(v)}}`;
+            const shown = probeText(v, c.like.kind);
             const when = sc.label ? ` ${sc.label}` : sc.wb === wb ? '' : ' quand les données changent';
             return fail(
               want
@@ -868,9 +874,10 @@ function checkOne(
           }
         }
       }
-      const first = ruleAt({ row: area.top, col: area.left })!;
-      if (c.like.kind === 'list' && c.like.dropdown !== false && !first.dropdown)
-        return fail('Coche « Liste déroulante dans la cellule ».');
+      if (c.like.kind === 'list' && c.like.dropdown !== false) {
+        const without = cellsOf(area).filter((a) => !ruleAt(parseAddress(a)!)!.dropdown);
+        if (without.length) return fail('Coche « Liste déroulante dans la cellule ».', without);
+      }
       if (c.requireInputMessage && !cellsOf(area).every((a) => ruleAt(parseAddress(a)!)?.input?.text.trim()))
         return fail('Ajoute un message de saisie, affiché quand la cellule est sélectionnée.');
       if (c.requireErrorMessage && !cellsOf(area).every((a) => ruleAt(parseAddress(a)!)?.error?.text.trim()))
@@ -1065,4 +1072,16 @@ export function validateQuiz(ex: QuizExercise, selected: string[]): ValidationRe
     feedback.push({ kind: 'error', message: 'Il manque au moins une bonne réponse.' });
   feedback.push({ kind: 'error', message: 'Pas encore. Relis la question et réessaie.' });
   return failure(feedback);
+}
+
+/** A validation probe in feedback: text in quotes, VRAI/FAUX, a date for date rules, a number. */
+function probeText(v: Scalar, kind: string): string {
+  if (typeof v === 'string') return `« ${v} »`;
+  if (typeof v === 'boolean') return `{bool:${String(v)}}`;
+  if (typeof v === 'number' && kind === 'date' && Number.isInteger(v) && v > 60) {
+    const d = ymdFromSerial(v);
+    const pad = (n: number) => String(n).padStart(2, '0');
+    return `{date:${d.year}-${pad(d.month)}-${pad(d.day)}}`;
+  }
+  return `{num:${String(v)}}`;
 }

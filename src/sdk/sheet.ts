@@ -297,7 +297,10 @@ const LayoutJson = z.object({
                   anchor: z.object({ row: z.number(), col: z.number() }),
                   operands: z.array(z.array(z.any())),
                   list: z
-                    .union([z.object({ items: z.array(z.string()) }), z.object({ tokens: z.array(z.any()) })])
+                    .union([
+                      z.object({ items: z.array(z.string()), locale: z.enum(['fr', 'en']).optional() }),
+                      z.object({ tokens: z.array(z.any()) }),
+                    ])
                     .optional(),
                   dropdown: z.boolean(),
                   input: DvMessageJson.optional(),

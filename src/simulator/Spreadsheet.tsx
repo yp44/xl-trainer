@@ -927,7 +927,11 @@ export function Spreadsheet({
             aria-label={`Afficher la liste de ${info.address} (Alt+Bas)`}
             aria-haspopup="listbox"
             aria-expanded={listOpen}
-            onMouseDown={(e) => e.stopPropagation()}
+            onMouseDown={(e) => {
+              e.stopPropagation();
+              // Keep the focus in the open list: its blur would close it, then the click reopen it
+              e.preventDefault();
+            }}
             onClick={() => setListOpen((o) => !o)}
           >
             ▾
@@ -937,6 +941,7 @@ export function Spreadsheet({
           <ListDropdown
             cell={info.address}
             items={choices}
+            current={info.display}
             onPick={(item) => {
               setListOpen(false);
               const r = store.commit(item);
@@ -1544,6 +1549,7 @@ export function Spreadsheet({
         <ValidationDialog
           range={store.rangeText()}
           initial={store.validationFields()}
+          mix={store.validationMix()}
           onApply={(input) => {
             const r = store.setValidation(input);
             if (!r.ok) return r.message;

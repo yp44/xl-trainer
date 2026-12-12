@@ -59,8 +59,11 @@ export interface DvRule {
   anchor: { row: number; col: number };
   /** Bounds as canonical tokens (`=10`, `=$B$1`): one or two, none for lists. */
   operands: Token[][];
-  /** Lists: the items typed in the source box, or a reference (canonical tokens). */
-  list?: { items: string[] } | { tokens: Token[] };
+  /**
+   * Lists: the items typed in the source box (with the conventions they were typed in, to read
+   * numbers), or a reference to one row or one column (canonical tokens).
+   */
+  list?: { items: string[]; locale?: Locale } | { tokens: Token[] };
   /** « Liste déroulante dans la cellule ». */
   dropdown: boolean;
   input?: DvMessage;
@@ -87,6 +90,7 @@ export const DV_MSG = {
     'La source doit être une liste de valeurs séparées par « ; » (« , » en anglais) ou une plage comme =$E$2:$E$5.',
   sheet: 'Le simulateur n’accepte pas de nom de feuille dans une règle de validation : écris la plage seule.',
   order: 'Le maximum doit être supérieur ou égal au minimum.',
+  shape: 'La source doit être une plage d’une seule ligne ou d’une seule colonne, comme =$E$2:$E$5.',
   integer: 'Pour « Nombre entier », les valeurs doivent être des nombres entiers.',
 } as const;
 
@@ -133,10 +137,14 @@ export function buildValidation(
     if (src === '') return { ok: false, message: DV_MSG.source };
     if (src.startsWith('=')) {
       const r = parseFormula(src, locale);
-      if (!r.ok || !r.tokens.some((t) => t.t === 'ref')) return { ok: false, message: DV_MSG.source };
+      if (!r.ok) return { ok: false, message: DV_MSG.source };
       if (hasSheet(r.tokens)) return { ok: false, message: DV_MSG.sheet };
       const c = parseFormula(printFormula(r.tokens, 'en'), 'en');
       if (!c.ok) return { ok: false, message: DV_MSG.source };
+      // Only a cell or a range of one row or one column (names and formulas are not simulated)
+      const area = rangeOf(c.tokens);
+      if (!area) return { ok: false, message: DV_MSG.source };
+      if (area.top !== area.bottom && area.left !== area.right) return { ok: false, message: DV_MSG.shape };
       return { ok: true, rule: { ...base, operator: 'between', operands: [], list: { tokens: c.tokens } } };
     }
     const sep = CONVENTIONS[locale].argSeparator;
@@ -145,7 +153,7 @@ export function buildValidation(
       .map((x) => x.trim())
       .filter((x) => x !== '');
     if (!items.length) return { ok: false, message: DV_MSG.source };
-    return { ok: true, rule: { ...base, operator: 'between', operands: [], list: { items } } };
+    return { ok: true, rule: { ...base, operator: 'between', operands: [], list: { items, locale } } };
   }
   const operator = input.operator ?? 'between';
   const count = DV_OPERATORS.find((o) => o.op === operator)!.operands;
@@ -167,6 +175,21 @@ export function buildValidation(
 const at = (rule: DvRule, tokens: Token[], pos: { row: number; col: number }): Token[] =>
   shiftTokens(tokens, pos.row - rule.anchor.row, pos.col - rule.anchor.col);
 
+/** Cells of a list rule's source range for the cell `pos` (in order), or undefined. */
+export function listSourceCells(
+  rule: DvRule,
+  pos: { row: number; col: number },
+): { row: number; col: number }[] | undefined {
+  const l = rule.list;
+  if (!l || 'items' in l) return undefined;
+  const area = rangeOf(at(rule, l.tokens, pos));
+  if (!area) return [];
+  const out: { row: number; col: number }[] = [];
+  for (let r = area.top; r <= area.bottom; r++)
+    for (let c = area.left; c <= area.right; c++) out.push({ row: r, col: c });
+  return out;
+}
+
 /** Items of a list rule for the cell `pos`, as values (a range gives its non-empty cells). */
 export function listItems(
   wb: Workbook,
@@ -177,29 +200,52 @@ export function listItems(
   const l = rule.list;
   if (!l) return [];
   if ('items' in l) return l.items;
-  const area = rangeOf(wb, sheet, at(rule, l.tokens, pos));
-  if (!area) return [];
-  const out: Scalar[] = [];
-  for (let r = area.top; r <= area.bottom; r++)
-    for (let c = area.left; c <= area.right; c++) {
-      const v = wb.getCellValueAt(sheet, r, c);
-      if (!isEmpty(v) && v !== '') out.push(v);
-    }
-  return out;
+  return (listSourceCells(rule, pos) ?? [])
+    .map((p) => wb.getCellValueAt(sheet, p.row, p.col))
+    .filter((v) => !isEmpty(v) && v !== '');
 }
 
-/** The area a reference formula points to, or undefined. */
-function rangeOf(wb: Workbook, sheet: string, tokens: Token[]): Area | undefined {
+/** The area a reference (a cell or a range, inside the sheet) points to, or undefined. */
+function rangeOf(tokens: Token[]): Area | undefined {
   try {
     const ast = parseCanonicalTokens(tokens);
-    if (ast.type === 'cell') return { top: ast.row, left: ast.col, bottom: ast.row, right: ast.col };
-    if (ast.type === 'area') return { top: ast.top, left: ast.left, bottom: ast.bottom, right: ast.right };
-    if (ast.type === 'name') return wb.getName(ast.name)?.area;
+    if (ast.type === 'cell' && !ast.sheet)
+      return { top: ast.row, left: ast.col, bottom: ast.row, right: ast.col };
+    if (ast.type === 'area' && !ast.sheet)
+      return { top: ast.top, left: ast.left, bottom: ast.bottom, right: ast.right };
   } catch {
-    // damaged tokens: no item
+    // damaged or shifted out of the sheet: no item
   }
-  void sheet;
   return undefined;
+}
+
+/**
+ * A cell the rule refers to is blank: with « Ignorer si vide » (always on here), Excel then
+ * accepts any entry (Microsoft documentation, which says « any referenced cell »: for a list,
+ * one blank cell of the source range is enough; supposé, FONCTIONS.md n° 64).
+ */
+function refersToBlank(
+  wb: Workbook,
+  sheet: string,
+  rule: DvRule,
+  pos: { row: number; col: number },
+): boolean {
+  if (rule.kind === 'list') {
+    const cells = listSourceCells(rule, pos);
+    return !!cells && cells.some((p) => isEmpty(wb.getCellValueAt(sheet, p.row, p.col)));
+  }
+  return rule.operands.some((t) => {
+    const ast = (() => {
+      try {
+        return parseCanonicalTokens(at(rule, t, pos));
+      } catch {
+        return undefined;
+      }
+    })();
+    return (
+      (ast?.type === 'cell' && !ast.sheet && isEmpty(wb.getCellValueAt(sheet, ast.row, ast.col))) ?? false
+    );
+  });
 }
 
 /**
@@ -215,10 +261,13 @@ export function accepts(
   locale: Locale,
 ): boolean {
   if (isEmpty(value)) return true;
+  if (refersToBlank(wb, sheet, rule, pos)) return true;
   if (rule.kind === 'list') {
+    // Typed items are read in the conventions they were typed in
+    const itemLocale = rule.list && 'items' in rule.list ? (rule.list.locale ?? locale) : locale;
     return listItems(wb, sheet, rule, pos).some((item) => {
       if (typeof item === 'string' && typeof value === 'number') {
-        const n = parseNumericText(item, locale, wb.today);
+        const n = parseNumericText(item, itemLocale, wb.today);
         return !!n && n.value === value;
       }
       if (typeof item === 'string' && typeof value === 'string') return textEquals(item, value);
@@ -302,7 +351,8 @@ export function validationProbes(
       out.push(item);
       if (typeof item === 'string') {
         out.push(item.toUpperCase(), `${item}x`);
-        const n = parseNumericText(item, locale, wb.today);
+        const l = rule.list && 'items' in rule.list ? (rule.list.locale ?? locale) : locale;
+        const n = parseNumericText(item, l, wb.today);
         if (n) out.push(n.value);
       }
     }

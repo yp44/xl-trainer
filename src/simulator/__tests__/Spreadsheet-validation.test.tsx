@@ -70,7 +70,7 @@ describe('data validation', () => {
     expect(store.wb.getValue(store.sheet, 'B2')).not.toBe(25);
   });
 
-  test('the dialog shows the rule of the active cell; « Effacer tout » removes it', async () => {
+  test('the dialog shows the rule of the active cell; « Effacer tout » then OK removes it', async () => {
     const { store, user } = setup();
     store.setValidation({ kind: 'whole', operator: 'lessThan', values: ['100'] });
     await user.click(screen.getByRole('button', { name: 'Validation des données…' }));
@@ -78,8 +78,26 @@ describe('data validation', () => {
     expect(within(dialog).getByRole('combobox', { name: 'Autoriser' })).toHaveDisplayValue('Nombre entier');
     expect(within(dialog).getByRole('combobox', { name: 'Données' })).toHaveDisplayValue('inférieure à');
     expect(within(dialog).getByRole('textbox', { name: 'Valeur' })).toHaveValue('100');
+    // « Effacer tout » only resets the fields: Annuler keeps the rule
     await user.click(within(dialog).getByRole('button', { name: 'Effacer tout' }));
+    expect(within(dialog).getByRole('combobox', { name: 'Autoriser' })).toHaveDisplayValue('Tout');
+    expect(store.validationAt({ row: 1, col: 1 })).toBeDefined();
+    await user.click(within(dialog).getByRole('button', { name: 'Annuler' }));
+    expect(store.validationAt({ row: 1, col: 1 })).toBeDefined();
+    await user.click(screen.getByRole('button', { name: 'Validation des données…' }));
+    const again = screen.getByRole('dialog');
+    await user.click(within(again).getByRole('button', { name: 'Effacer tout' }));
+    await user.click(within(again).getByRole('button', { name: 'OK' }));
     expect(store.validationAt({ row: 1, col: 1 })).toBeUndefined();
+  });
+
+  test('a selection with cells without a rule: the dialog says the rule will be extended', async () => {
+    const { store, user } = setup();
+    store.setValidation({ kind: 'whole', operator: 'lessThan', values: ['100'] });
+    store.goTo('B4:B5');
+    await user.click(screen.getByRole('button', { name: 'Validation des données…' }));
+    expect(screen.getByRole('dialog')).toHaveTextContent('cellules sans validation');
+    expect(within(screen.getByRole('dialog')).getByRole('textbox', { name: 'Valeur' })).toHaveValue('100');
   });
 
   test('disabled unless the exercise enables it', () => {

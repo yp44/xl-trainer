@@ -669,6 +669,8 @@ export function ConditionalRulesDialog(props: {
 export function ValidationDialog(props: {
   range: string;
   initial: (DvInput & { values: string[]; source: string }) | undefined;
+  /** The selection mixes cells without a rule (partial) or different rules (mixed). */
+  mix?: 'none' | 'same' | 'partial' | 'mixed';
   onApply: (input: DvInput) => string | null;
   onClear: () => void;
   onClose: () => void;
@@ -715,6 +717,16 @@ export function ValidationDialog(props: {
           setError(err ?? '');
         }}
       >
+        {props.mix === 'mixed' && (
+          <p className="xl-dialog-note">
+            La sélection contient plusieurs types de validation : OK remplace les paramètres actuels.
+          </p>
+        )}
+        {props.mix === 'partial' && (
+          <p className="xl-dialog-note">
+            La sélection contient des cellules sans validation : OK étend ces paramètres à toute la sélection.
+          </p>
+        )}
         <fieldset>
           <legend>Options</legend>
           <label>
@@ -791,7 +803,23 @@ export function ValidationDialog(props: {
           </p>
         )}
         <div className="xl-dialog-actions">
-          <button type="button" onClick={props.onClear}>
+          <button
+            type="button"
+            onClick={() => {
+              // As in Excel: the fields go back to « Tout »; nothing changes before OK
+              setKind('any');
+              setOperator('between');
+              setV1('');
+              setV2('');
+              setSource('');
+              setDropdown(true);
+              setInTitle('');
+              setInText('');
+              setErrTitle('');
+              setErrText('');
+              setError('');
+            }}
+          >
             Effacer tout
           </button>
           <button type="submit">OK</button>
@@ -808,12 +836,15 @@ export function ValidationDialog(props: {
 export function ListDropdown(props: {
   cell: string;
   items: string[];
+  /** The cell's value as displayed: highlighted when it is in the list. */
+  current?: string;
   onPick: (item: string) => void;
   onClose: () => void;
 }) {
   const ref = useRef<HTMLUListElement>(null);
-  const [index, setIndex] = useState(0);
+  const [index, setIndex] = useState(() => Math.max(0, props.items.indexOf(props.current ?? '')));
   const uid = useId();
+  const last = props.items.length - 1;
   useEffect(() => {
     ref.current?.focus();
   }, []);
@@ -823,13 +854,16 @@ export function ListDropdown(props: {
       role="listbox"
       tabIndex={-1}
       aria-label={`Liste de validation de ${props.cell}`}
-      aria-activedescendant={`${uid}-${index}`}
+      aria-activedescendant={last >= 0 ? `${uid}-${index}` : undefined}
       className="xl-dv-list"
       onKeyDown={(e) => {
         if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
           e.preventDefault();
           const d = e.key === 'ArrowDown' ? 1 : -1;
-          setIndex((i) => Math.max(0, Math.min(props.items.length - 1, i + d)));
+          setIndex((i) => Math.max(0, Math.min(last, i + d)));
+        } else if (e.key === 'Home' || e.key === 'End') {
+          e.preventDefault();
+          setIndex(e.key === 'Home' ? 0 : Math.max(0, last));
         } else if (e.key === 'Enter') {
           e.preventDefault();
           const item = props.items[index];
