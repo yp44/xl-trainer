@@ -97,7 +97,8 @@ xl-trainer/
 │   │   ├── dependencyGraph.ts    # Graphe de dépendances, tri topologique, cycles
 │   │   ├── recalc.ts             # Recalcul incrémental
 │   │   ├── spill.ts              # Débordement des tableaux dynamiques
-│   │   ├── refAdjust.ts          # Ajustement des références (copie, recopie, insertion)
+│   │   ├── refAdjust.ts          # Ajustement des références (copie, recopie)
+│   │   ├── structure.ts          # Insertion/suppression de lignes et colonnes, renommage de feuille
 │   │   ├── autofill.ts           # Séries (nombres, dates, jours, mois)
 │   │   ├── input.ts              # Interprétation de la saisie (« 12/03 », « 15 % »…)
 │   │   ├── commands.ts           # Commandes annulables (pattern Command)
@@ -249,7 +250,7 @@ Toute modification passe par une **commande** (`SetCellInput`, `PasteRange`, `Fi
 
 ### 5.5 Ajustement des références
 
-`refAdjust.ts` décale les références relatives lors d'une copie ou d'une recopie et laisse intactes les parties précédées de `$`. Une référence qui sortirait de la feuille devient `#REF!` (comportement Excel). Il traite aussi l'insertion/suppression de lignes et colonnes (module « Lignes, colonnes et feuilles »).
+`refAdjust.ts` décale les références relatives lors d'une copie ou d'une recopie et laisse intactes les parties précédées de `$`. Une référence qui sortirait de la feuille devient `#REF!` (comportement Excel). L'insertion et la suppression de lignes et de colonnes sont dans `structure.ts` : là, les `$` ne comptent pas, toute référence suit sa cellule (module « Lignes, colonnes et feuilles »).
 
 ## 6. Simulateur (`src/simulator`)
 
@@ -267,7 +268,7 @@ const store = new WorkbookStore({ rows: 20, cols: 8, language: 'fr', features, t
 - Édition : mode Entrer (les flèches valident, ou pointent une référence après un opérateur) et mode Modifier (F2 : les flèches déplacent le curseur) ; références colorées dans la grille ; F4 ; saisie semi-automatique des fonctions ; bulle d'erreur avec « Corriger pour moi » pour une formule écrite dans l'autre langue.
 - Les fonctionnalités désactivées sont **grisées** avec une info-bulle « Désactivé pour cet exercice ».
 - **Refus explicites** plutôt qu'un comportement approximatif : série à pas irrégulier (tendance), série de dates par mois, heure seule, texte avec chiffres non finaux, tri d'une plage avec formules, collage d'une forme différente, déplacement qui coupe une plage référencée, opérations sur des lignes masquées par un filtre (sauf Suppr et copier, documentés), copie d'une partie de plage de débordement.
-- Reporté : info-bulle de syntaxe (noms d'arguments FR à vérifier, §8.1 n° 2 de FONCTIONS.md), menu contextuel (Maj+F10), insertion/suppression de lignes, couleurs des références dans la barre de formule (elles sont affichées dans la grille).
+- Reporté : info-bulle de syntaxe (noms d'arguments FR à vérifier, §8.1 n° 2 de FONCTIONS.md), menu contextuel (Maj+F10) hors en-têtes et onglets, couleurs des références dans la barre de formule (elles sont affichées dans la grille).
 
 ## 7. Coquille (`src/shell`)
 

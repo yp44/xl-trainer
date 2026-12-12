@@ -12,6 +12,7 @@ import { EMPTY, ExcelError, isEmpty, type ErrorCode, type Scalar } from '../engi
 import { planFill } from './autofill';
 import { DISABLED_MESSAGE, resolveFeatures, type FeatureFlags, type ResolvedFeatures } from './features';
 import { parseInput } from './input';
+import { adjustArea, adjustCoord, type StructureOp } from './structure';
 import { shiftedData, Workbook, type CellData, type WorkbookState } from './workbook';
 
 export type Pos = CellAddress;
@@ -38,13 +39,17 @@ export type ActionName =
   | 'sort'
   | 'filter'
   | 'format'
-  | 'sheet';
+  | 'sheet'
+  | 'insertDelete'
+  | 'hide'
+  | 'columnWidth';
 
 export type StoreEvent =
   { type: 'selection'; range: string; active: string } | { type: 'action'; action: ActionName };
 
 export type StoreResult =
-  { ok: true } | { ok: false; message: string; hint?: string; position?: number; fix?: string };
+  | { ok: true; note?: string }
+  | { ok: false; message: string; hint?: string; position?: number; fix?: string };
 
 export interface StoreOptions {
   workbook?: Workbook;
@@ -92,8 +97,19 @@ interface Clipboard {
   rows: number[];
 }
 
+/** Hidden rows and columns and column widths of a sheet (view state, undoable as in Excel). */
+export interface SheetLayout {
+  hiddenRows: number[];
+  hiddenCols: number[];
+  /** Width in pixels of the columns that are not at the default width. */
+  widths: [number, number][];
+}
+
 interface Snapshot {
   wb: WorkbookState;
+  layouts: [string, SheetLayout][];
+  locked: Area[];
+  decorations: [string, CellDecoration][];
   filters: [string, FilterState][];
   sheet: string;
   selection: SheetSelection;
@@ -153,7 +169,24 @@ const MSG = {
   locked: 'Ces cellules sont protégées pour cet exercice.',
   decorated:
     "Cette action n'est pas disponible sur des cellules mises en forme par l'exercice (gras, note) : le simulateur ne sait pas encore déplacer leur mise en forme.",
+  hiddenManual:
+    'Des lignes ou des colonnes masquées sont dans la sélection : cette opération n’est pas disponible dans le simulateur. Affiche-les d’abord.',
+  structFilter: 'Retire le filtre avant d’insérer ou de supprimer des lignes ou des colonnes.',
+  structGrid: "Plus de place : des cellules remplies sortiraient de la feuille de l'exercice.",
+  structLocked: 'Ces lignes ou colonnes contiennent des cellules protégées pour cet exercice.',
+  hideAll: 'Impossible de masquer toutes les lignes ou toutes les colonnes de la feuille.',
+  sheetEmpty: 'Le nom de la feuille ne peut pas être vide.',
+  sheetLong: 'Le nom de la feuille ne peut pas dépasser 31 caractères.',
+  sheetChars: 'Le nom de la feuille ne peut pas contenir les caractères : \\ / ? * [ ]',
+  sheetQuote: 'Le nom de la feuille ne peut ni commencer ni finir par une apostrophe.',
+  sheetTaken: 'Ce nom est déjà pris par une autre feuille (les majuscules ne comptent pas).',
+  sheetReserved: '« Historique » est un nom réservé par Excel.',
 };
+
+/** Default column width of the simulator grid, in pixels. */
+export const DEFAULT_COLUMN_WIDTH = 110;
+
+const emptyLayout = (): SheetLayout => ({ hiddenRows: [], hiddenCols: [], widths: [] });
 
 const ok: StoreResult = { ok: true };
 const fail = (message: string): StoreResult => ({ ok: false, message });
@@ -194,6 +227,7 @@ export class WorkbookStore {
   private locked: Area[];
   private decorations: Map<string, CellDecoration>;
   private lockedSheet: string;
+  private layouts = new Map<string, SheetLayout>();
 
   constructor(opts: StoreOptions = {}) {
     this.language = opts.language ?? 'fr';
@@ -331,8 +365,15 @@ export class WorkbookStore {
   /** Row of the next visible row from `row` in direction `d` (rows hidden by a filter are skipped). */
   private stepRow(row: number, d: number): number {
     let r = row + d;
-    while (r >= 0 && r < this.rows && this.isRowHidden(r)) r += d;
+    while (r >= 0 && r < this.rows && !this.isRowVisible(r)) r += d;
     return r < 0 || r >= this.rows ? row : r;
+  }
+
+  /** Column of the next visible column from `col` in direction `d` (hidden columns are skipped). */
+  private stepCol(col: number, d: number): number {
+    let c = col + d;
+    while (c >= 0 && c < this.cols && this.isColHidden(c)) c += d;
+    return c < 0 || c >= this.cols ? col : c;
   }
 
   private nonEmpty(p: Pos): boolean {
@@ -345,8 +386,10 @@ export class WorkbookStore {
 
   private stepPos(p: Pos, dr: number, dc: number): Pos {
     let row = p.row;
+    let col = p.col;
     for (let i = 0; i < Math.abs(dr); i++) row = this.stepRow(row, Math.sign(dr));
-    return this.clamp({ row, col: p.col + dc });
+    for (let i = 0; i < Math.abs(dc); i++) col = this.stepCol(col, Math.sign(dc));
+    return this.clamp({ row, col });
   }
 
   /** Ctrl+arrow: edge of the current block of data, next block, or edge of the sheet. */
@@ -395,9 +438,9 @@ export class WorkbookStore {
     const start = { row, col };
     for (let guard = 0; guard < h * w; guard++) {
       ({ row, col } = this.nextWithin(a, { row, col }, dr, dc));
-      if (!this.isRowHidden(row)) break;
+      if (this.isRowVisible(row) && !this.isColHidden(col)) break;
     }
-    if (this.isRowHidden(row)) ({ row, col } = start);
+    if (!this.isRowVisible(row) || this.isColHidden(col)) ({ row, col } = start);
     this.setSelection({ ...this.selection, active: { row, col } });
   }
 
@@ -421,11 +464,14 @@ export class WorkbookStore {
   }
 
   home(): void {
-    this.selectCell({ row: this.selection.active.row, col: 0 });
+    this.selectCell({ row: this.selection.active.row, col: this.isColHidden(0) ? this.stepCol(0, 1) : 0 });
   }
 
   ctrlHome(): void {
-    this.selectCell({ row: this.isRowHidden(0) ? this.stepRow(0, 1) : 0, col: 0 });
+    this.selectCell({
+      row: this.isRowVisible(0) ? 0 : this.stepRow(0, 1),
+      col: this.isColHidden(0) ? this.stepCol(0, 1) : 0,
+    });
   }
 
   ctrlEnd(): void {
@@ -495,6 +541,20 @@ export class WorkbookStore {
   /** Name box: a cell, a range or a defined name. */
   goTo(text: string): StoreResult {
     const t = text.trim();
+    // Whole rows (4:6) or columns (C:D), as in Excel's Name Box: the rows or columns of the grid
+    const whole = /^\$?(\d+):\$?(\d+)$/.exec(t) ?? /^\$?([A-Za-z]{1,3}):\$?([A-Za-z]{1,3})$/.exec(t);
+    if (whole) {
+      const isRows = /^\d/.test(whole[1]!.replace('$', ''));
+      const a = isRows ? parseArea(`A${whole[1]}:A${whole[2]}`) : parseArea(`${whole[1]}1:${whole[2]}1`);
+      if (a) {
+        const full = isRows
+          ? { top: a.top, bottom: a.bottom, left: 0, right: this.cols - 1 }
+          : { top: 0, bottom: this.rows - 1, left: a.left, right: a.right };
+        if (full.bottom >= this.rows || full.right >= this.cols) return fail(MSG.outsideGrid);
+        this.selectArea(full);
+        return ok;
+      }
+    }
     const area = parseArea(t.replace(/\$/g, ''));
     if (area) {
       if (area.bottom >= this.rows || area.right >= this.cols) return fail(MSG.outsideGrid);
@@ -565,6 +625,9 @@ export class WorkbookStore {
   private snapshot(): Snapshot {
     return {
       wb: this.wb.exportState(),
+      layouts: [...this.layouts],
+      locked: this.locked,
+      decorations: [...this.decorations],
       filters: [...this.filters].map(([k, f]) => [k, cloneFilter(f)]),
       sheet: this.sheet,
       selection: this.selection,
@@ -573,6 +636,9 @@ export class WorkbookStore {
 
   private restore(s: Snapshot, rollback = false): void {
     this.filters = new Map(s.filters.map(([k, f]) => [k, cloneFilter(f)]));
+    this.layouts = new Map(s.layouts);
+    this.locked = s.locked;
+    this.decorations = new Map(s.decorations);
     this.wb.importState(s.wb);
     this.sheet = this.wb.hasSheet(s.sheet) ? s.sheet : this.wb.sheetNames()[0]!;
     if (rollback) {
@@ -655,6 +721,21 @@ export class WorkbookStore {
     return false;
   }
 
+  /**
+   * Why an operation on `area` is refused because of hidden cells, or null. Rows hidden by hand
+   * and hidden columns are refused for every operation on several cells: Excel then works on the
+   * hidden cells too, unlike rows hidden by a filter, and this is not simulated.
+   */
+  private hiddenIssue(area: Area, filterToo = true): string | null {
+    const single = area.top === area.bottom && area.left === area.right;
+    if (!single) {
+      const l = this.layout();
+      if (l.hiddenRows.some((r) => r >= area.top && r <= area.bottom)) return MSG.hiddenManual;
+      if (l.hiddenCols.some((c) => c >= area.left && c <= area.right)) return MSG.hiddenManual;
+    }
+    return filterToo && this.hasHiddenRows(area) ? MSG.hidden : null;
+  }
+
   private insideGrid(area: Area): boolean {
     return area.top >= 0 && area.left >= 0 && area.bottom < this.rows && area.right < this.cols;
   }
@@ -678,6 +759,8 @@ export class WorkbookStore {
       this.bump();
       return ok;
     }
+    const prev = this.wb.getCellAt(this.sheet, active.row, active.col);
+    const wasEmpty = !prev || prev.input.kind === 'empty';
     const result = this.mutate(opts.action ?? 'edit', () => {
       const r = this.wb.setInput(this.sheet, addr, raw, this.language);
       if (!r.ok) {
@@ -689,7 +772,7 @@ export class WorkbookStore {
       }
       if (opts.all) {
         const area = this.area();
-        if (this.hasHiddenRows(area)) return fail(MSG.hidden);
+        if (this.hiddenIssue(area)) return fail(this.hiddenIssue(area)!);
         const data = this.wb.getCellAt(this.sheet, active.row, active.col);
         for (const p of this.cellsOf(area)) {
           if (p.row === active.row && p.col === active.col) continue;
@@ -706,12 +789,53 @@ export class WorkbookStore {
       return ok;
     });
     if (result.ok) this.clipboard = null;
+    if (result.ok && !opts.all && wasEmpty) {
+      const note = this.autoExtendNote(active);
+      if (note) return { ok: true, note };
+    }
     return result;
+  }
+
+  /**
+   * Excel can extend a formula's range to a number typed just after its end (option « Étendre
+   * les formules et formats des plages de données », on by default). Its exact rules are not
+   * documented, so the simulator does not do it: it says so instead of silently differing.
+   */
+  private autoExtendNote(p: Pos): string | null {
+    if (typeof this.valueAt(p) !== 'number') return null;
+    for (let r = 0; r < this.rows; r++) {
+      for (let c = 0; c < this.cols; c++) {
+        const d = this.wb.getCellAt(this.sheet, r, c);
+        if (d?.input.kind !== 'formula') continue;
+        const tokens = d.input.tokens;
+        for (let i = 0; i + 2 < tokens.length; i++) {
+          const a = tokens[i]!;
+          const colon = tokens[i + 1]!;
+          const b = tokens[i + 2]!;
+          if (a.t !== 'ref' || b.t !== 'ref' || a.ref.kind !== 'cell' || b.ref.kind !== 'cell') continue;
+          if (colon.t !== 'op' || colon.v !== ':') continue;
+          if (a.sheet !== undefined && a.sheet.toLowerCase() !== this.sheet.toLowerCase()) continue;
+          const top = Math.min(a.ref.row, b.ref.row);
+          const bottom = Math.max(a.ref.row, b.ref.row);
+          const left = Math.min(a.ref.col, b.ref.col);
+          const right = Math.max(a.ref.col, b.ref.col);
+          const column = left === right && left === p.col && bottom === p.row - 1 && bottom - top >= 2;
+          const row = top === bottom && top === p.row && right === p.col - 1 && right - left >= 2;
+          if (column || row) {
+            const range = formatArea({ top, left, bottom, right });
+            return `Dans Excel, la formule de ${formatAddress({ row: r, col: c })} qui utilise ${range} pourrait s’étendre automatiquement à ${formatAddress(p)}. Le simulateur ne le fait pas : vérifie la plage de la formule.`;
+          }
+        }
+      }
+    }
+    return null;
   }
 
   clearSelection(): StoreResult {
     if (!this.features.edit) return fail(DISABLED_MESSAGE);
     if (this.isLocked(this.area())) return fail(MSG.locked);
+    const hidden = this.hiddenIssue(this.area(), false);
+    if (hidden) return fail(hidden);
     return this.mutate('clear', () => {
       for (const p of this.cellsOf(this.area())) {
         const d = this.wb.getCellAt(this.sheet, p.row, p.col);
@@ -746,7 +870,8 @@ export class WorkbookStore {
     if (!this.features.copyPaste) return fail(DISABLED_MESSAGE);
     const area = this.area();
     if (this.spillPartIn(area)) return fail(MSG.spillPart);
-    if (mode === 'cut' && this.hasHiddenRows(area)) return fail(MSG.hidden);
+    const hidden = this.hiddenIssue(area, mode === 'cut');
+    if (hidden) return fail(hidden);
     if (mode === 'cut' && this.isLocked(area)) return fail(MSG.locked);
     if (this.hasDecoration(area)) return fail(MSG.decorated);
     const rows: number[] = [];
@@ -794,7 +919,7 @@ export class WorkbookStore {
       return fail(MSG.pasteSize);
     }
     if (!this.insideGrid(target)) return fail(MSG.outside);
-    if (this.hasHiddenRows(target)) return fail(MSG.hidden);
+    if (this.hiddenIssue(target)) return fail(this.hiddenIssue(target)!);
     if (this.isLocked(target)) return fail(MSG.locked);
     if (this.hasDecoration(target)) return fail(MSG.decorated);
 
@@ -843,7 +968,7 @@ export class WorkbookStore {
       right: col + Math.max(...grid.map((l) => l.length)) - 1,
     };
     if (!this.insideGrid(target)) return fail(MSG.outside);
-    if (this.hasHiddenRows(target)) return fail(MSG.hidden);
+    if (this.hiddenIssue(target)) return fail(this.hiddenIssue(target)!);
     if (this.isLocked(target)) return fail(MSG.locked);
     if (this.hasDecoration(target)) return fail(MSG.decorated);
     return this.mutate('copyPaste', () => {
@@ -903,7 +1028,7 @@ export class WorkbookStore {
       dir = 'left';
     else return fail(MSG.fillShape);
     if (!this.insideGrid(target)) return fail(MSG.outside);
-    if (this.hasHiddenRows(target)) return fail(MSG.hidden);
+    if (this.hiddenIssue(target)) return fail(this.hiddenIssue(target)!);
     if (this.isLocked(target)) return fail(MSG.locked);
     if (this.hasDecoration(target)) return fail(MSG.decorated);
 
@@ -981,7 +1106,10 @@ export class WorkbookStore {
   private fillCopy(dir: 'down' | 'right'): StoreResult {
     if (!this.features.edit) return fail(DISABLED_MESSAGE);
     const s = this.area();
-    if (this.hasHiddenRows(s)) return fail(MSG.hidden);
+    const withSource =
+      dir === 'down' ? { ...s, top: Math.max(0, s.top - 1) } : { ...s, left: Math.max(0, s.left - 1) };
+    if (this.hiddenIssue(withSource, false)) return fail(this.hiddenIssue(withSource, false)!);
+    if (this.hiddenIssue(s)) return fail(this.hiddenIssue(s)!);
     if (this.isLocked(s)) return fail(MSG.locked);
     if (this.hasDecoration(s)) return fail(MSG.decorated);
     const down = dir === 'down';
@@ -1042,6 +1170,8 @@ export class WorkbookStore {
   setFormat(format: string): StoreResult {
     if (!this.features.formats) return fail(DISABLED_MESSAGE);
     if (this.isLocked(this.area())) return fail(MSG.locked);
+    const hidden = this.hiddenIssue(this.area(), false);
+    if (hidden) return fail(hidden);
     return this.mutate('format', () => {
       for (const p of this.cellsOf(this.area())) {
         const d = this.wb.getCellAt(this.sheet, p.row, p.col);
@@ -1095,7 +1225,7 @@ export class WorkbookStore {
   sort(keys: { col: number; order: 'asc' | 'desc' }[], opts: { area?: Area; header: boolean }): StoreResult {
     if (!this.features.sort || !this.features.edit) return fail(DISABLED_MESSAGE);
     const area = opts.area ?? this.currentRegion(this.selection.active);
-    if (this.hasHiddenRows(area)) return fail(MSG.hidden);
+    if (this.hiddenIssue(area)) return fail(this.hiddenIssue(area)!);
     const top = opts.header ? area.top + 1 : area.top;
     // A locked or bold header row is not moved by the sort.
     if (this.isLocked({ ...area, top })) return fail(MSG.locked);
@@ -1232,6 +1362,188 @@ export class WorkbookStore {
   }
 
   // -------------------------------------------------------------------------------------------
+  // Rows and columns: insert, delete, hide, width
+
+  private layout(sheet: string = this.sheet): SheetLayout {
+    return this.layouts.get(sheet) ?? emptyLayout();
+  }
+
+  /** Shown on screen: neither hidden by hand nor by a filter. */
+  isRowVisible(row: number): boolean {
+    return !this.isRowHidden(row) && !this.layout().hiddenRows.includes(row);
+  }
+
+  isColHidden(col: number): boolean {
+    return this.layout().hiddenCols.includes(col);
+  }
+
+  /** Rows hidden by hand (not by a filter), 0-based and sorted. */
+  hiddenRows(sheet: string = this.sheet): number[] {
+    return [...this.layout(sheet).hiddenRows].sort((a, b) => a - b);
+  }
+
+  hiddenCols(sheet: string = this.sheet): number[] {
+    return [...this.layout(sheet).hiddenCols].sort((a, b) => a - b);
+  }
+
+  columnWidth(col: number, sheet: string = this.sheet): number {
+    return new Map(this.layout(sheet).widths).get(col) ?? DEFAULT_COLUMN_WIDTH;
+  }
+
+  /** Layout of every sheet, for drafts. */
+  exportLayouts(): {
+    layouts: [string, SheetLayout][];
+    locked: Area[];
+    decorations: [string, CellDecoration][];
+  } {
+    return { layouts: [...this.layouts], locked: this.locked, decorations: [...this.decorations] };
+  }
+
+  importLayouts(l: ReturnType<WorkbookStore['exportLayouts']>): void {
+    this.layouts = new Map(l.layouts);
+    this.locked = l.locked;
+    this.decorations = new Map(l.decorations);
+    this.bump();
+  }
+
+  /** Accueil > Insérer > Insérer des lignes dans la feuille: as many rows as selected, above. */
+  insertRows(): StoreResult {
+    return this.structure('insert', 'row');
+  }
+
+  insertCols(): StoreResult {
+    return this.structure('insert', 'col');
+  }
+
+  deleteRows(): StoreResult {
+    return this.structure('delete', 'row');
+  }
+
+  deleteCols(): StoreResult {
+    return this.structure('delete', 'col');
+  }
+
+  private structure(kind: 'insert' | 'delete', axis: 'row' | 'col'): StoreResult {
+    if (!this.features.insertDelete || !this.features.edit) return fail(DISABLED_MESSAGE);
+    if (this.filters.has(this.sheet)) return fail(MSG.structFilter);
+    const a = this.area();
+    const row = axis === 'row';
+    const op: StructureOp = {
+      kind,
+      axis,
+      at: row ? a.top : a.left,
+      count: row ? a.bottom - a.top + 1 : a.right - a.left + 1,
+    };
+    const size = row ? this.rows : this.cols;
+    const other = row ? this.cols : this.rows;
+    if (kind === 'insert') {
+      // Filled cells must stay inside the grid of the exercise
+      for (let i = Math.max(op.at, size - op.count); i < size; i++) {
+        for (let j = 0; j < other; j++) {
+          const d = row ? this.wb.getCellAt(this.sheet, i, j) : this.wb.getCellAt(this.sheet, j, i);
+          if (d && d.input.kind !== 'empty') return fail(MSG.structGrid);
+        }
+      }
+    } else {
+      const band: Area = row
+        ? { top: op.at, bottom: op.at + op.count - 1, left: 0, right: Number.MAX_SAFE_INTEGER }
+        : { left: op.at, right: op.at + op.count - 1, top: 0, bottom: Number.MAX_SAFE_INTEGER };
+      if (this.isLocked(band)) return fail(MSG.structLocked);
+    }
+    return this.mutate('insertDelete', () => {
+      const r = this.wb.changeStructure(this.sheet, op);
+      if (!r.ok) return fail(r.message);
+      this.layouts.set(this.sheet, shiftLayout(this.layout(), op));
+      if (this.sheet === this.lockedSheet) {
+        this.locked = shiftLocked(this.locked, op);
+        this.decorations = shiftDecorations(this.decorations, op);
+      }
+      return ok;
+    });
+  }
+
+  private fullColumns(a: Area): boolean {
+    return a.top === 0 && a.bottom === this.rows - 1;
+  }
+
+  /** Accueil > Format > Masquer et afficher: hides the rows of the selection. */
+  hideRows(): StoreResult {
+    return this.setHidden('row', true);
+  }
+
+  unhideRows(): StoreResult {
+    return this.setHidden('row', false);
+  }
+
+  hideCols(): StoreResult {
+    return this.setHidden('col', true);
+  }
+
+  unhideCols(): StoreResult {
+    return this.setHidden('col', false);
+  }
+
+  private setHidden(axis: 'row' | 'col', hide: boolean): StoreResult {
+    if (!this.features.insertDelete) return fail(DISABLED_MESSAGE);
+    const a = this.area();
+    const [lo, hi, size] = axis === 'row' ? [a.top, a.bottom, this.rows] : [a.left, a.right, this.cols];
+    const l = this.layout();
+    const cur = new Set(axis === 'row' ? l.hiddenRows : l.hiddenCols);
+    let changed = false;
+    for (let i = lo; i <= hi; i++) {
+      if (cur.has(i) !== hide) changed = true;
+      if (hide) cur.add(i);
+      else cur.delete(i);
+    }
+    // Nothing to show or hide: nothing happens, as in Excel (no undo step)
+    if (!changed) return ok;
+    if (hide && cur.size >= size) return fail(MSG.hideAll);
+    const next = [...cur].sort((x, y) => x - y);
+    return this.mutate('hide', () => {
+      this.layouts.set(this.sheet, axis === 'row' ? { ...l, hiddenRows: next } : { ...l, hiddenCols: next });
+      return ok;
+    });
+  }
+
+  /**
+   * Width of a column dragged by its header border. When the column is part of a selection of
+   * whole columns, every selected column takes the width (Excel). A width of 0 hides the column.
+   */
+  setColumnWidth(col: number, px: number): StoreResult {
+    const a = this.area();
+    return this.fullColumns(a) && col >= a.left && col <= a.right
+      ? this.setColumnWidths(a.left, a.right, px)
+      : this.setColumnWidths(col, col, px);
+  }
+
+  /** Accueil > Format > Largeur de colonne: every column from `first` to `last`. */
+  setColumnWidths(first: number, last: number, px: number): StoreResult {
+    if (!this.features.insertDelete) return fail(DISABLED_MESSAGE);
+    const cols = Array.from({ length: last - first + 1 }, (_, i) => first + i);
+    const width = Math.max(0, Math.min(1000, Math.round(px)));
+    const l = this.layout();
+    return this.mutate(width === 0 ? 'hide' : 'columnWidth', () => {
+      if (width === 0) {
+        const hidden = new Set([...l.hiddenCols, ...cols]);
+        if (hidden.size >= this.cols) return fail(MSG.hideAll);
+        this.layouts.set(this.sheet, { ...l, hiddenCols: [...hidden].sort((x, y) => x - y) });
+      } else {
+        const widths = new Map(l.widths);
+        for (const c of cols) {
+          if (width === DEFAULT_COLUMN_WIDTH) widths.delete(c);
+          else widths.set(c, width);
+        }
+        this.layouts.set(this.sheet, {
+          ...l,
+          widths: [...widths],
+          hiddenCols: l.hiddenCols.filter((c) => !cols.includes(c)),
+        });
+      }
+      return ok;
+    });
+  }
+
+  // -------------------------------------------------------------------------------------------
   // Sheets
 
   addSheet(): StoreResult {
@@ -1250,6 +1562,66 @@ export class WorkbookStore {
     return ok;
   }
 
+  /** Excel's rules for a sheet name; null when `name` is valid for the sheet `current`. */
+  sheetNameError(name: string, current?: string): string | null {
+    if (name === '') return MSG.sheetEmpty;
+    if (name.length > 31) return MSG.sheetLong;
+    if (/[:\\/?*[\]]/.test(name)) return MSG.sheetChars;
+    if (name.startsWith("'") || name.endsWith("'")) return MSG.sheetQuote;
+    if (name.toLowerCase() === 'historique') return MSG.sheetReserved;
+    const lower = name.toLowerCase();
+    if (this.wb.sheetNames().some((n) => n !== current && n.toLowerCase() === lower)) return MSG.sheetTaken;
+    return null;
+  }
+
+  /** Renames a sheet (double-click on its tab). Formulas that name it follow. */
+  renameSheet(old: string, next: string): StoreResult {
+    if (!this.features.sheets) return fail(DISABLED_MESSAGE);
+    if (!this.wb.hasSheet(old)) return fail(MSG.outsideGrid);
+    const error = this.sheetNameError(next, old);
+    if (error) return fail(error);
+    if (next === old) return ok;
+    this.wb.renameSheet(old, next);
+    this.followRename(old, next);
+    this.afterSheetChange();
+    return ok;
+  }
+
+  /** Moves a sheet so that it ends at position `index` among the tabs. */
+  moveSheet(name: string, index: number): StoreResult {
+    if (!this.features.sheets) return fail(DISABLED_MESSAGE);
+    if (!this.wb.hasSheet(name)) return fail(MSG.outsideGrid);
+    if (this.wb.sheetNames().indexOf(name) === index) return ok;
+    this.wb.moveSheet(name, index);
+    this.afterSheetChange();
+    return ok;
+  }
+
+  /** Sheet operations are not undoable and clear the undo history (docs/FONCTIONS.md §8, n° 52). */
+  private afterSheetChange(): void {
+    this.undoStack = [];
+    this.redoStack = [];
+    this.clipboard = null;
+    this.recordAction('sheet');
+    this.bump();
+  }
+
+  /** Follows a sheet renamed directly in the workbook (draft restore): no history, no action. */
+  followRename(old: string, next: string): void {
+    const move = <T>(m: Map<string, T>) => {
+      const v = m.get(old);
+      if (v === undefined) return;
+      m.delete(old);
+      m.set(next, v);
+    };
+    move(this.filters);
+    move(this.layouts);
+    move(this.selections);
+    if (this.lockedSheet === old) this.lockedSheet = next;
+    if (this.sheet === old) this.sheet = next;
+    this.bump();
+  }
+
   setSheet(name: string): void {
     if (!this.wb.hasSheet(name) || name === this.sheet) return;
     this.selections.set(this.sheet, this.selection);
@@ -1257,4 +1629,59 @@ export class WorkbookStore {
     const p = { row: 0, col: 0 };
     this.setSelection(this.selections.get(name) ?? { anchor: p, focus: p, active: p });
   }
+}
+
+function shiftLayout(l: SheetLayout, op: StructureOp): SheetLayout {
+  const move = (list: number[]) =>
+    list.map((i) => adjustCoord(i, op)).filter((i): i is number => i !== null && Number.isFinite(i));
+  if (op.axis === 'row') return { ...l, hiddenRows: move(l.hiddenRows) };
+  const widths = new Map<number, number>();
+  for (const [c, w] of l.widths) {
+    const n = adjustCoord(c, op);
+    if (n !== null && Number.isFinite(n)) widths.set(n, w);
+  }
+  // An inserted column takes the width of the column on its left
+  const left = op.kind === 'insert' && op.at > 0 ? new Map(l.widths).get(op.at - 1) : undefined;
+  if (left !== undefined) for (let i = 0; i < op.count; i++) widths.set(op.at + i, left);
+  return { ...l, hiddenCols: move(l.hiddenCols), widths: [...widths] };
+}
+
+/** Protected areas follow their cells: rows inserted inside one are not protected. */
+function shiftLocked(locked: Area[], op: StructureOp): Area[] {
+  const out: Area[] = [];
+  for (const a of locked) {
+    const [lo, hi] = op.axis === 'row' ? [a.top, a.bottom] : [a.left, a.right];
+    if (op.kind === 'insert' && lo < op.at && op.at <= hi) {
+      const before = op.axis === 'row' ? { ...a, bottom: op.at - 1 } : { ...a, right: op.at - 1 };
+      const after =
+        op.axis === 'row'
+          ? { ...a, top: op.at + op.count, bottom: a.bottom + op.count }
+          : { ...a, left: op.at + op.count, right: a.right + op.count };
+      out.push(before, after);
+      continue;
+    }
+    const n = adjustArea(a, op);
+    if (n) out.push(n);
+  }
+  return out;
+}
+
+/** Bold and notes follow their cells; inserted cells take the bold of the cell above (left). */
+function shiftDecorations(decos: Map<string, CellDecoration>, op: StructureOp): Map<string, CellDecoration> {
+  const out = new Map<string, CellDecoration>();
+  for (const [k, d] of decos) {
+    const [r, c] = k.split(',').map(Number) as [number, number];
+    const n = adjustCoord(op.axis === 'row' ? r : c, op);
+    if (n === null || !Number.isFinite(n)) continue;
+    out.set(op.axis === 'row' ? `${n},${c}` : `${r},${n}`, d);
+  }
+  if (op.kind === 'insert' && op.at > 0) {
+    for (const [k, d] of decos) {
+      const [r, c] = k.split(',').map(Number) as [number, number];
+      if ((op.axis === 'row' ? r : c) !== op.at - 1 || !d.bold) continue;
+      for (let i = 0; i < op.count; i++)
+        out.set(op.axis === 'row' ? `${op.at + i},${c}` : `${r},${op.at + i}`, { bold: true });
+    }
+  }
+  return out;
 }

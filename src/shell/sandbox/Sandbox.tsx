@@ -1,7 +1,7 @@
 /** Sandbox (docs/UX.md §6): every feature on, optional module data, autosaved. */
 import { useEffect, useRef, useState } from 'react';
 import { KEYS } from '../../persistence/storage';
-import { createSheetStore, restoreWorkbook, serializeWorkbook, type SheetSpec } from '../../sdk/sheet';
+import { createSheetStore, restoreStore, serializeStore, type SheetSpec } from '../../sdk/sheet';
 import { Spreadsheet } from '../../simulator/Spreadsheet';
 import type { FeatureFlags } from '../../workbook/features';
 import type { WorkbookStore } from '../../workbook/store';
@@ -25,6 +25,7 @@ const ALL_FEATURES: FeatureFlags = {
   sort: true,
   filter: true,
   formats: true,
+  insertDelete: true,
   sheets: true,
   autosum: true,
   autocomplete: true,
@@ -76,7 +77,7 @@ function SandboxView({
     const s = createSheetStore(full, { language, features: ALL_FEATURES });
     if (restore) {
       const saved = storage.get(key);
-      if (saved !== undefined && !restoreWorkbook(s.wb, saved)) storage.remove(key);
+      if (saved !== undefined && !restoreStore(s, saved)) storage.remove(key);
     }
     return s;
   };
@@ -95,7 +96,7 @@ function SandboxView({
   useEffect(() => {
     const save = () => {
       timer.current = null;
-      storage.set(key, serializeWorkbook(store.wb));
+      storage.set(key, serializeStore(store));
     };
     const unsubscribe = store.wb.subscribe(() => {
       if (timer.current) clearTimeout(timer.current);

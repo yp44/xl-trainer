@@ -27,6 +27,14 @@ import { CONVENTIONS } from '../engine/locale/locale';
 import { orderGraph, reachable, type Graph } from './dependencyGraph';
 import { parseInput } from './input';
 import { shiftTokens } from './refAdjust';
+import {
+  adjustArea,
+  adjustCoord,
+  adjustTokens,
+  renameSheetTokens,
+  STRUCT_OFF_SHEET,
+  type StructureOp,
+} from './structure';
 
 export type CellInput =
   | { kind: 'empty' }
@@ -52,6 +60,8 @@ export type MoveResult = { ok: true } | { ok: false; message: string };
 const MOVE_PARTIAL =
   "Ce déplacement couperait en deux une plage utilisée par une formule : ce cas n'est pas disponible dans le simulateur.";
 const MOVE_SPILL = "Impossible de déplacer une partie d'une plage de débordement.";
+const STRUCT_NAME =
+  "Cette suppression ferait disparaître une plage nommée : ce cas n'est pas disponible dans le simulateur.";
 
 interface SpillInfo {
   sheet: string;
@@ -138,6 +148,101 @@ export class Workbook {
 
   getName(name: string): { sheet: string; area: Area } | undefined {
     return this.names.get(name.toUpperCase());
+  }
+
+  /**
+   * Renames a sheet: every reference to it, in formulas and names, takes the new name. The
+   * name must already be valid (see validSheetName in the store).
+   */
+  renameSheet(old: string, next: string): void {
+    const s = this.findSheet(old);
+    if (s === undefined) throw new Error(`Unknown sheet ${old}`);
+    const isOld = (n: string) => n.toLowerCase() === s.toLowerCase();
+    const sheets = new Map<string, Map<number, CellData>>();
+    for (const [name, map] of this.sheets) {
+      for (const [k, d] of map) {
+        if (d.input.kind !== 'formula') continue;
+        const tokens = renameSheetTokens(d.input.tokens, isOld, next);
+        if (tokens !== d.input.tokens) map.set(k, { ...d, input: formulaInput(tokens) });
+      }
+      sheets.set(name === s ? next : name, map);
+    }
+    this.sheets = sheets;
+    for (const [name, def] of this.names) if (def.sheet === s) this.names.set(name, { ...def, sheet: next });
+    this.recalc();
+  }
+
+  /** Moves a sheet so that it ends at position `index` in the tab order. */
+  moveSheet(name: string, index: number): void {
+    const s = this.findSheet(name);
+    if (s === undefined) throw new Error(`Unknown sheet ${name}`);
+    const order = [...this.sheets.keys()].filter((n) => n !== s);
+    order.splice(Math.max(0, Math.min(index, order.length)), 0, s);
+    this.sheets = new Map(order.map((n) => [n, this.sheets.get(n)!]));
+    this.notify();
+  }
+
+  /**
+   * Inserts or deletes whole rows or columns. References follow the cells (structure.ts); an
+   * inserted row (column) takes the formats of the row above (column on the left), as with
+   * Excel's default "Format Same As Above".
+   */
+  changeStructure(sheet: string, op: StructureOp): MoveResult {
+    const s = this.findSheet(sheet);
+    if (s === undefined) throw new Error(`Unknown sheet ${sheet}`);
+    const map = this.sheets.get(s)!;
+    const coordOf = (k: number) => (op.axis === 'row' ? Math.floor(k / MAX_COLS) : k % MAX_COLS);
+    const limit = op.axis === 'row' ? MAX_ROWS : MAX_COLS;
+    if (op.kind === 'insert') {
+      // Excel refuses to push non-empty cells off the sheet
+      for (const [k, d] of map)
+        if (d.input.kind !== 'empty' && coordOf(k) + op.count >= limit && coordOf(k) >= op.at)
+          return { ok: false, message: STRUCT_OFF_SHEET };
+    }
+    const rewrites: [Map<number, CellData>, number, CellData][] = [];
+    for (const [fs, m] of this.sheets) {
+      for (const [k, d] of m) {
+        if (d.input.kind !== 'formula') continue;
+        const r = adjustTokens(
+          d.input.tokens,
+          (name) => (name === undefined ? fs : (this.findSheet(name) ?? name)) === s,
+          op,
+        );
+        if (!r.ok) return r;
+        if (r.tokens !== d.input.tokens) rewrites.push([m, k, { ...d, input: formulaInput(r.tokens) }]);
+      }
+    }
+    const names = new Map(this.names);
+    for (const [name, def] of this.names) {
+      if (def.sheet !== s) continue;
+      const a = adjustArea(def.area, op);
+      if (a === null) return { ok: false, message: STRUCT_NAME };
+      if (a === undefined) return { ok: false, message: STRUCT_OFF_SHEET };
+      names.set(name, { sheet: s, area: a });
+    }
+    for (const [m, k, d] of rewrites) m.set(k, d);
+    this.names = names;
+    const next = new Map<number, CellData>();
+    for (const [k, d] of map) {
+      const v = adjustCoord(coordOf(k), op);
+      if (v === null || !Number.isFinite(v)) continue;
+      const row = op.axis === 'row' ? v : Math.floor(k / MAX_COLS);
+      const col = op.axis === 'col' ? v : k % MAX_COLS;
+      next.set(key(row, col), d);
+    }
+    if (op.kind === 'insert' && op.at > 0) {
+      for (const [k, d] of map) {
+        if (coordOf(k) !== op.at - 1 || d.format === 'general') continue;
+        for (let i = 0; i < op.count; i++) {
+          const row = op.axis === 'row' ? op.at + i : Math.floor(k / MAX_COLS);
+          const col = op.axis === 'col' ? op.at + i : k % MAX_COLS;
+          next.set(key(row, col), { input: { kind: 'empty' }, format: d.format });
+        }
+      }
+    }
+    this.sheets.set(s, next);
+    this.recalc();
+    return { ok: true };
   }
 
   // -------------------------------------------------------------------------------------------
@@ -783,6 +888,16 @@ function moveTokens(
     const t = tokens[i]!;
     if (!isCellRef(t) || !onSheet(t.sheet)) {
       out.push(t);
+      // Sheet2!A1:B2: the end of the range has no sheet name but belongs to Sheet2
+      let j = i + 1;
+      while (tokens[j]?.t === 'ws') j++;
+      let k = j + 1;
+      while (tokens[k]?.t === 'ws') k++;
+      const sep = tokens[j];
+      if (isCellRef(t) && sep?.t === 'op' && sep.v === ':' && isCellRef(tokens[k])) {
+        out.push(...tokens.slice(i + 1, k + 1));
+        i = k;
+      }
       continue;
     }
     let colon = i + 1;

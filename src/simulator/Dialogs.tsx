@@ -1,9 +1,9 @@
 /** Filter dropdown and sort dialog of the simulator. */
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { colToLetters, type Area } from '../engine/address';
 import { BLANK_LABEL } from '../workbook/store';
 
-function Dialog(props: { label: string; onClose: () => void; children: ReactNode }) {
+export function Dialog(props: { label: string; onClose: () => void; children: ReactNode }) {
   const ref = useRef<HTMLDivElement>(null);
   const onCloseRef = useRef(props.onClose);
   useEffect(() => {
@@ -205,6 +205,140 @@ export function SortDialog(props: {
           Annuler
         </button>
       </div>
+    </Dialog>
+  );
+}
+
+export interface MenuItem {
+  label: string;
+  onSelect: () => void;
+}
+
+/** Command menu (toolbar menu button or context menu): arrows move, Enter runs, Escape closes. */
+export function CommandMenu(props: {
+  label: string;
+  items: MenuItem[];
+  onClose: () => void;
+  position?: { x: number; y: number };
+}) {
+  const ref = useRef<HTMLDivElement>(null);
+  const onCloseRef = useRef(props.onClose);
+  useEffect(() => {
+    onCloseRef.current = props.onClose;
+  }, [props.onClose]);
+  useEffect(() => {
+    ref.current?.querySelector<HTMLElement>('[role="menuitem"]')?.focus();
+    const away = (e: globalThis.MouseEvent) => {
+      if (!ref.current?.contains(e.target as Node)) onCloseRef.current();
+    };
+    window.addEventListener('mousedown', away);
+    return () => window.removeEventListener('mousedown', away);
+  }, []);
+  const onKeyDown = (e: KeyboardEvent) => {
+    const items = [...(ref.current?.querySelectorAll<HTMLElement>('[role="menuitem"]') ?? [])];
+    const i = items.indexOf(document.activeElement as HTMLElement);
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      e.preventDefault();
+      const d = e.key === 'ArrowDown' ? 1 : -1;
+      items[(i + d + items.length) % items.length]?.focus();
+    } else if (e.key === 'Escape' || e.key === 'Tab') {
+      e.preventDefault();
+      e.stopPropagation();
+      props.onClose();
+    }
+  };
+  const style = props.position
+    ? { position: 'fixed' as const, left: props.position.x, top: props.position.y }
+    : {};
+  return (
+    <div
+      ref={ref}
+      role="menu"
+      tabIndex={-1}
+      aria-label={props.label}
+      className="xl-menu"
+      style={style}
+      onKeyDown={onKeyDown}
+    >
+      {props.items.map((it) => (
+        <button key={it.label} type="button" role="menuitem" tabIndex={-1} onClick={it.onSelect}>
+          {it.label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+/** Accueil > Format > Largeur de colonne : width in pixels. */
+export function WidthDialog(props: {
+  columns: string;
+  width: number;
+  onApply: (px: number) => void;
+  onClose: () => void;
+}) {
+  const [text, setText] = useState(String(props.width));
+  const n = Number(text);
+  const valid = text.trim() !== '' && Number.isInteger(n) && n >= 0 && n <= 1000;
+  return (
+    <Dialog label={`Largeur de colonne : ${props.columns}`} onClose={props.onClose}>
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (valid) props.onApply(n);
+        }}
+      >
+        <label>
+          Largeur en pixels (0 masque la colonne){' '}
+          <input type="number" min={0} max={1000} value={text} onChange={(e) => setText(e.target.value)} />
+        </label>
+        <div className="xl-dialog-actions">
+          <button type="submit" disabled={!valid}>
+            OK
+          </button>
+          <button type="button" onClick={props.onClose}>
+            Annuler
+          </button>
+        </div>
+      </form>
+    </Dialog>
+  );
+}
+
+/** Moves a sheet before another one, or to the end (the copy option of Excel is not offered). */
+export function MoveSheetDialog(props: {
+  sheet: string;
+  sheets: string[];
+  onMove: (index: number) => void;
+  onClose: () => void;
+}) {
+  const others = props.sheets.filter((s) => s !== props.sheet);
+  const [before, setBefore] = useState(others[0] ?? '');
+  return (
+    <Dialog label={`Déplacer la feuille ${props.sheet}`} onClose={props.onClose}>
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          props.onMove(before === '' ? others.length : others.indexOf(before));
+        }}
+      >
+        <label>
+          Avant la feuille :{' '}
+          <select value={before} onChange={(e) => setBefore(e.target.value)}>
+            {others.map((s) => (
+              <option key={s} value={s}>
+                {s}
+              </option>
+            ))}
+            <option value="">(en dernier)</option>
+          </select>
+        </label>
+        <div className="xl-dialog-actions">
+          <button type="submit">OK</button>
+          <button type="button" onClick={props.onClose}>
+            Annuler
+          </button>
+        </div>
+      </form>
     </Dialog>
   );
 }

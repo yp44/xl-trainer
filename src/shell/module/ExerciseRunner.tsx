@@ -14,7 +14,7 @@ import {
 import { ModuleHostContext } from '../../sdk/host';
 import { RichText } from '../../sdk/richText';
 import { applySolution as applySolutionActions } from '../../sdk/exercises/solution';
-import { createSheetStore, restoreWorkbook, serializeWorkbook } from '../../sdk/sheet';
+import { createSheetStore, restoreStore, serializeStore } from '../../sdk/sheet';
 import { Spreadsheet } from '../../simulator/Spreadsheet';
 import type { WorkbookStore } from '../../workbook/store';
 import { useShell } from '../context';
@@ -96,7 +96,7 @@ export function ExerciseRunner({ entry, exercise }: { entry: RegistryEntry; exer
     if (!spec) return null;
     const features = exercise.type === 'quiz' ? READ_ONLY : exercise.features;
     const s = createSheetStore(withToday(spec, today), { language, ...(features ? { features } : {}) });
-    if (withDraft && initialDraft && !restoreWorkbook(s.wb, initialDraft.sheet)) storage.remove(draftKey);
+    if (withDraft && initialDraft && !restoreStore(s, initialDraft.sheet)) storage.remove(draftKey);
     return s;
   };
 
@@ -142,7 +142,7 @@ export function ExerciseRunner({ entry, exercise }: { entry: RegistryEntry; exer
     if (!store || !editable) return;
     const save = () => {
       timer.current = null;
-      const draft: Draft = { moduleVersion: version, sheet: serializeWorkbook(store.wb) };
+      const draft: Draft = { moduleVersion: version, sheet: serializeStore(store) };
       if (tasksRef.current.length) draft.tasks = tasksRef.current;
       storage.set(draftKey, draft);
     };
@@ -164,7 +164,7 @@ export function ExerciseRunner({ entry, exercise }: { entry: RegistryEntry; exer
     if (tasksRef.current === tasksDone) return;
     tasksRef.current = tasksDone;
     if (!store) return;
-    storage.set(draftKey, { moduleVersion: version, sheet: serializeWorkbook(store.wb), tasks: tasksDone });
+    storage.set(draftKey, { moduleVersion: version, sheet: serializeStore(store), tasks: tasksDone });
   }, [tasksDone, store, storage, draftKey, version]);
 
   const check = () => {

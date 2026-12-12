@@ -199,9 +199,28 @@ const CellJson = z.object({
   e: z.string().optional(),
   fmt: z.string().optional(),
 });
+const AreaJson = z.object({ top: z.number(), left: z.number(), bottom: z.number(), right: z.number() });
+const LayoutJson = z.object({
+  layouts: z.array(
+    z.tuple([
+      z.string(),
+      z.object({
+        hiddenRows: z.array(z.number()),
+        hiddenCols: z.array(z.number()),
+        widths: z.array(z.tuple([z.number(), z.number()])),
+      }),
+    ]),
+  ),
+  locked: z.array(AreaJson),
+  decorations: z.array(
+    z.tuple([z.string(), z.object({ bold: z.boolean().optional(), note: z.string().optional() })]),
+  ),
+});
 const WorkbookJson = z.object({
   version: z.literal(1),
   sheets: z.record(z.string(), z.record(z.string(), CellJson)),
+  /** Hidden rows and columns, widths, and the protected cells and bold text moved by insertions. */
+  layout: LayoutJson.optional(),
 });
 export type WorkbookJson = z.infer<typeof WorkbookJson>;
 
@@ -259,4 +278,70 @@ export function restoreWorkbook(wb: Workbook, json: unknown): boolean {
     wb.importState(before);
     return false;
   }
+}
+
+/** Cells and layout of a simulator sheet, for drafts. */
+export function serializeStore(store: WorkbookStore): WorkbookJson {
+  const l = store.exportLayouts();
+  return {
+    ...serializeWorkbook(store.wb),
+    layout: {
+      layouts: l.layouts.map(([n, x]) => [n, { ...x }]),
+      locked: l.locked,
+      decorations: l.decorations.map(([k, d]) => [k, { ...d }]),
+    },
+  };
+}
+
+const DEFAULT_NAME = /^(Feuil|Sheet)\d+$/;
+
+/**
+ * Restores a draft written by serializeStore (or serializeWorkbook). Renamed and moved sheets
+ * get their saved name and place back. Returns false (and changes nothing) on invalid data.
+ */
+export function restoreStore(store: WorkbookStore, json: unknown): boolean {
+  const parsed = WorkbookJson.safeParse(json);
+  if (!parsed.success) return false;
+  const before = store.wb.exportState();
+  const names = store.wb.sheetNames();
+  const saved = Object.keys(parsed.data.sheets);
+  const wb = store.wb;
+  // Sheets matched by position get their saved name back, except default names (Feuil1/Sheet1
+  // depend on the function language).
+  // Saved sheets missing from the workbook take the names of the sheets missing from the draft,
+  // in order (renamed sheets). Default names are left alone: Feuil1/Sheet1 depend on the
+  // function language.
+  const renamed: [string, string][] = [];
+  const lowerSaved = new Set(saved.map((n) => n.toLowerCase()));
+  const freeCurrent = names.filter((n) => !lowerSaved.has(n.toLowerCase()));
+  const newSaved = saved.filter((n) => !wb.hasSheet(n));
+  newSaved.forEach((name, i) => {
+    const cur = freeCurrent[i];
+    if (cur === undefined || (DEFAULT_NAME.test(name) && DEFAULT_NAME.test(cur))) return;
+    if (store.sheetNameError(name, cur) !== null) return;
+    wb.renameSheet(cur, name);
+    renamed.push([cur, name]);
+  });
+  if (!restoreWorkbook(wb, json)) {
+    wb.importState(before);
+    return false;
+  }
+  for (const [old, next] of renamed) store.followRename(old, next);
+  saved.forEach((name, i) => {
+    if (wb.hasSheet(name)) wb.moveSheet(name, i);
+  });
+  if (parsed.data.layout) {
+    const l = parsed.data.layout;
+    store.importLayouts({
+      layouts: l.layouts.map(([n, x]) => [n, { ...x }]),
+      locked: l.locked,
+      decorations: l.decorations.map(([k, d]) => {
+        const out: CellDecoration = {};
+        if (d.bold) out.bold = true;
+        if (d.note !== undefined) out.note = d.note;
+        return [k, out];
+      }),
+    });
+  }
+  return true;
 }

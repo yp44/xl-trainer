@@ -83,11 +83,21 @@ class Checker {
     }
   }
 
-  apply(where: string, actions: SolutionAction[] | undefined, features?: { filter?: boolean }): void {
+  apply(
+    where: string,
+    actions: SolutionAction[] | undefined,
+    features?: { filter?: boolean; insertDelete?: boolean; sheets?: boolean },
+  ): void {
     for (const a of actions ?? []) {
       if ('set' in a) this.cells(`${where} solution`, a.set);
       else if ('select' in a) this.range(`${where} solution`, a.select);
-      else {
+      else if ('structure' in a || 'columnWidth' in a) {
+        if (!features?.insertDelete)
+          this.add(`${where} solution`, 'cette action demande features: { insertDelete: true }');
+      } else if ('renameSheet' in a || 'moveSheet' in a) {
+        if (!features?.sheets)
+          this.add(`${where} solution`, 'cette action demande features: { sheets: true }');
+      } else {
         const f = a.filter;
         const area = typeof f?.range === 'string' ? parseArea(f.range) : undefined;
         if (!area) {
@@ -151,7 +161,9 @@ class Checker {
       this.apply(
         where,
         ex.solution.apply,
-        'features' in ex ? (ex.features as { filter?: boolean } | undefined) : undefined,
+        'features' in ex
+          ? (ex.features as { filter?: boolean; insertDelete?: boolean; sheets?: boolean } | undefined)
+          : undefined,
       );
     switch (ex.type) {
       case 'formula':

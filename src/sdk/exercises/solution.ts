@@ -1,6 +1,6 @@
 /** Applies the official solution of an exercise to a sheet (docs/MODULE_SDK.md §6). */
 import { parseAddress, parseArea } from '../../engine/address';
-import type { WorkbookStore } from '../../workbook/store';
+import type { StoreResult, WorkbookStore } from '../../workbook/store';
 import { applyCells } from '../sheet';
 import type { SolutionAction } from './types';
 
@@ -8,7 +8,16 @@ export function applySolution(store: WorkbookStore, actions: SolutionAction[] | 
   for (const a of actions ?? []) {
     if ('set' in a) applyCells(store.wb, store.sheet, a.set);
     else if ('select' in a) store.goTo(a.select);
-    else {
+    else if ('structure' in a) {
+      store.goTo(a.range);
+      expectOk(store[a.structure](), a.structure);
+    } else if ('columnWidth' in a) {
+      expectOk(store.setColumnWidth(parseAddress(`${a.columnWidth}1`)!.col, a.px), 'columnWidth');
+    } else if ('renameSheet' in a) {
+      expectOk(store.renameSheet(a.renameSheet, a.to), 'renameSheet');
+    } else if ('moveSheet' in a) {
+      expectOk(store.moveSheet(a.moveSheet, a.index), 'moveSheet');
+    } else {
       const area = parseArea(a.filter.range)!;
       const col = parseAddress(`${a.filter.column}1`)!.col - area.left;
       // Start from a clean filter on the solution range: a filter the student set on another
@@ -30,4 +39,8 @@ export function applySolution(store: WorkbookStore, actions: SolutionAction[] | 
       store.setColumnFilter(col, a.filter.show);
     }
   }
+}
+
+function expectOk(r: StoreResult, what: string): void {
+  if (!r.ok) throw new Error(`Solution : ${what} refusé (${r.message})`);
 }
