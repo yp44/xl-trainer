@@ -44,9 +44,36 @@ const PHASE_4 = [
   'fonctions-recherche',
 ];
 
+// Second batch: the first five modules of the beginner path (docs/CATALOGUE.md D1 to D5).
+const LOT_2 = [
+  'decouvrir-interface',
+  'saisir-donnees',
+  'selectionner-naviguer',
+  'premieres-formules',
+  'recopie-series',
+];
+
 describe('delivered modules', () => {
   test('the five phase 4 modules are present', () => {
     expect(modules.map((m) => m.folder)).toEqual(expect.arrayContaining(PHASE_4));
+  });
+  test('the five modules of the second batch are present', () => {
+    expect(modules.map((m) => m.folder)).toEqual(expect.arrayContaining(LOT_2));
+  });
+  test('the beginner path starts with D1 to D7 in order', () => {
+    const order = (id: string) => modules.find((m) => m.manifest.id === id)!.manifest.order;
+    const path = [...LOT_2, 'references-relatives-absolues', 'fonctions-de-base'];
+    expect(path.map(order)).toEqual([...path.map(order)].sort((a, b) => a - b));
+  });
+  test('prerequisites follow the catalogue now that D1 to D5 exist', () => {
+    const prereq = (id: string) => modules.find((m) => m.manifest.id === id)!.manifest.prerequisites;
+    expect(prereq('decouvrir-interface')).toEqual([]);
+    expect(prereq('saisir-donnees')).toEqual(['decouvrir-interface']);
+    expect(prereq('selectionner-naviguer')).toEqual(['decouvrir-interface']);
+    expect(prereq('premieres-formules')).toEqual(['saisir-donnees', 'selectionner-naviguer']);
+    expect(prereq('recopie-series')).toEqual(['premieres-formules']);
+    expect(prereq('references-relatives-absolues')).toEqual(['recopie-series']);
+    expect(prereq('fonctions-de-base')).toEqual(['premieres-formules']);
   });
   test('together they use the four exercise types', () => {
     const types = new Set(
