@@ -329,3 +329,12 @@ Les fiches **F7 à F11** (`fonction-sierreur`, `fonction-si-conditions`, `foncti
 - Une formule qui renvoie une erreur reçoit d’abord le message sur l’erreur : le diagnostic « plages inversées » de MOYENNE.SI (qui donne `#DIV/0!`) est donc donné comme indice plutôt que comme diagnostic.
 - Les réponses en pourcentage se tapent sans le signe % (la zone de réponse lit « 75 % » comme 0,75).
 - Faits vérifiés sur le moteur : NB.SI ignore la casse ; NB.SI.ENS et SOMME.SI.ENS avec des plages de tailles différentes renvoient `#VALEUR!` ; SOMME.SI sans ligne correspondante renvoie 0, MOYENNE.SI `#DIV/0!`, MAX.SI.ENS et MIN.SI.ENS 0 ; SI.CONDITIONS sans condition vraie et SI.MULTIPLE sans défaut renvoient `#N/A`.
+
+## 11. Fiches fonctions, troisième lot
+
+Les fiches **F12 à F16** (`fonction-recherchev`, `fonction-recherchex`, `fonction-index-equiv`, `fonction-arrondi`, `fonction-concat`). Choix et limites :
+
+- RECHERCHEV : l'oubli du 4e argument sur un catalogue non trié fait l'objet d'un QCM et d'un indice, pas d'un diagnostic (le résultat contient souvent `#N/A`, dont le message passe en premier). Le cas réel montre l'usage légitime de la recherche approchée (barème trié).
+- ARRONDI : les données évitent les valeurs exactement à mi-chemin (x,xx5), dont l'arrondi dépend des corrections décimales d'Excel non vérifiées (FONCTIONS.md, question 19). PLAFOND et PLANCHER ne sont pas disponibles : les variantes équivalentes avec ces fonctions ne sont pas proposées.
+- CONCAT : la fonction TEXTE n'étant pas disponible (F19), la fiche signale seulement qu'un nombre collé à du texte perd son format.
+
