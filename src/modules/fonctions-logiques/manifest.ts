@@ -9,7 +9,7 @@ export default defineManifest({
   path: 'intermediaire',
   order: 1,
   durationMinutes: 40,
-  prerequisites: ['fonctions-de-base'],
+  prerequisites: ['fonctions-de-base', 'messages-erreur'],
   tags: ['logique', 'conditions'],
   functionsCovered: ['IF', 'AND', 'OR', 'NOT', 'IFS', 'IFERROR'],
   version: '1.0.0',

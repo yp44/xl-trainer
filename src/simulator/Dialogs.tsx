@@ -108,44 +108,97 @@ export function FilterDialog(props: {
   );
 }
 
+type SortKey = { col: number; order: 'asc' | 'desc' };
+
+/** Sort dialog: "Sort by" plus optional "Then by" levels, as Excel's "Add Level". */
 export function SortDialog(props: {
   area: Area;
   headerGuess: boolean;
   headerNames: string[];
-  onSort: (col: number, order: 'asc' | 'desc', header: boolean) => void;
+  onSort: (keys: SortKey[], header: boolean) => void;
   onClose: () => void;
 }) {
   const [header, setHeader] = useState(props.headerGuess);
-  const [col, setCol] = useState(0);
-  const [order, setOrder] = useState<'asc' | 'desc'>('asc');
-  const columns = Array.from({ length: props.area.right - props.area.left + 1 }, (_, i) =>
+  const [levels, setLevels] = useState<SortKey[]>([{ col: 0, order: 'asc' }]);
+  const [error, setError] = useState<string | null>(null);
+  const width = props.area.right - props.area.left + 1;
+  const columns = Array.from({ length: width }, (_, i) =>
     header && props.headerNames[i] ? props.headerNames[i] : `Colonne ${colToLetters(props.area.left + i)}`,
   );
+  const update = (i: number, change: Partial<SortKey>) => {
+    setError(null);
+    setLevels(levels.map((l, j) => (j === i ? { ...l, ...change } : l)));
+  };
+  const firstUnused = () => columns.findIndex((_, k) => !levels.some((l) => l.col === k));
+  const ok = () => {
+    // Excel refuses a column used by two levels.
+    const twice = levels.find((l, i) => levels.findIndex((m) => m.col === l.col) !== i);
+    if (twice)
+      setError(
+        `La colonne « ${columns[twice.col]} » est triée plusieurs fois selon les valeurs. Supprime le niveau en double et réessaie.`,
+      );
+    else props.onSort(levels, header);
+  };
   return (
     <Dialog label="Trier" onClose={props.onClose}>
       <label>
         <input type="checkbox" checked={header} onChange={(e) => setHeader(e.target.checked)} />
         Ma plage a des en-têtes
       </label>
-      <label>
-        Trier par
-        <select value={col} onChange={(e) => setCol(Number(e.target.value))}>
-          {columns.map((c, i) => (
-            <option key={i} value={i}>
-              {c}
-            </option>
-          ))}
-        </select>
-      </label>
-      <label>
-        Ordre
-        <select value={order} onChange={(e) => setOrder(e.target.value as 'asc' | 'desc')}>
-          <option value="asc">Croissant</option>
-          <option value="desc">Décroissant</option>
-        </select>
-      </label>
+      {levels.map((level, i) => (
+        <div key={i} className="xl-sort-level">
+          <label>
+            {i === 0 ? 'Trier par' : 'Puis par'}
+            <select value={level.col} onChange={(e) => update(i, { col: Number(e.target.value) })}>
+              {columns.map((c, k) => (
+                <option key={k} value={k}>
+                  {c}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label>
+            Ordre
+            <select
+              value={level.order}
+              onChange={(e) => update(i, { order: e.target.value as 'asc' | 'desc' })}
+            >
+              <option value="asc">Croissant</option>
+              <option value="desc">Décroissant</option>
+            </select>
+          </label>
+        </div>
+      ))}
       <div className="xl-dialog-actions">
-        <button type="button" onClick={() => props.onSort(col, order, header)}>
+        <button
+          type="button"
+          disabled={levels.length >= width}
+          onClick={() => {
+            setError(null);
+            setLevels([...levels, { col: firstUnused(), order: 'asc' }]);
+          }}
+        >
+          Ajouter un niveau
+        </button>
+        {levels.length > 1 && (
+          <button
+            type="button"
+            onClick={() => {
+              setError(null);
+              setLevels(levels.slice(0, -1));
+            }}
+          >
+            Supprimer un niveau
+          </button>
+        )}
+      </div>
+      {error && (
+        <p role="alert" className="xl-dialog-error">
+          {error}
+        </p>
+      )}
+      <div className="xl-dialog-actions">
+        <button type="button" onClick={ok}>
           OK
         </button>
         <button type="button" onClick={props.onClose}>

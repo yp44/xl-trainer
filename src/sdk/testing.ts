@@ -16,6 +16,7 @@ import {
   validateQuiz,
 } from './exercises/validate';
 import { applyCells, createSheetStore, type SheetSpec } from './sheet';
+import { applySolution } from './exercises/solution';
 import type { WorkbookStore } from '../workbook/store';
 
 /** The sheet store an action receives (selection, typing, autosum…). */
@@ -122,10 +123,7 @@ function run(ex: Exercise, answer: Answer | 'solution', task: number): Validatio
           ? ex.tasks.flatMap((t) => (t.kind === 'manipulation' ? t.checks : []))
           : [];
     for (const c of checks) if (c.kind === 'usedAction') store.recordAction(c.action);
-    for (const a of ex.solution.apply ?? []) {
-      if ('set' in a) applyCells(store.wb, store.sheet, a.set);
-      else store.goTo(a.select);
-    }
+    applySolution(store, ex.solution.apply);
     const t = ex.type === 'challenge' ? ex.tasks[task] : undefined;
     if (t?.kind === 'answer') text = String(t.answer);
   } else if (typeof answer === 'function') {

@@ -83,10 +83,25 @@ class Checker {
     }
   }
 
-  apply(where: string, actions: SolutionAction[] | undefined): void {
+  apply(where: string, actions: SolutionAction[] | undefined, features?: { filter?: boolean }): void {
     for (const a of actions ?? []) {
       if ('set' in a) this.cells(`${where} solution`, a.set);
-      else this.range(`${where} solution`, a.select);
+      else if ('select' in a) this.range(`${where} solution`, a.select);
+      else {
+        const f = a.filter;
+        const area = typeof f?.range === 'string' ? parseArea(f.range) : undefined;
+        if (!area) {
+          this.add(`${where} solution`, `plage de filtre invalide ${String(f?.range)}`);
+          continue;
+        }
+        const col = typeof f.column === 'string' ? parseAddress(`${f.column}1`) : undefined;
+        if (!col || col.col < area.left || col.col > area.right)
+          this.add(`${where} solution`, `colonne de filtre ${String(f.column)} hors de la plage ${f.range}`);
+        if (!Array.isArray(f.show) || f.show.length === 0)
+          this.add(`${where} solution`, 'filtre sans liste de valeurs à afficher');
+        if (!features?.filter)
+          this.add(`${where} solution`, 'un filtre dans la solution demande features: { filter: true }');
+      }
     }
   }
 
@@ -132,7 +147,12 @@ class Checker {
     if (!isObject(ex) || typeof ex.id !== 'string') return this.add(where, 'exercice invalide');
     if (!Array.isArray(ex.hints)) this.add(where, 'hints doit être une liste');
     if (!isObject(ex.solution)) this.add(where, 'solution manquante');
-    else this.apply(where, ex.solution.apply);
+    else
+      this.apply(
+        where,
+        ex.solution.apply,
+        'features' in ex ? (ex.features as { filter?: boolean } | undefined) : undefined,
+      );
     switch (ex.type) {
       case 'formula':
         this.sheet(where, ex.sheet);

@@ -176,4 +176,32 @@ describe('cell input in a locale', () => {
     wb.setInput(S, 'A1', '00123', 'en');
     expect(wb.getValue(S, 'A1')).toBe('00123');
   });
+
+  test('a formula typed in a text cell is kept as text, as in Excel', () => {
+    const wb = new Workbook();
+    wb.setInput(S, 'B1', '4', 'en');
+    wb.setFormat(S, 'A1', 'text');
+    wb.setInput(S, 'A1', '=B1*2', 'en');
+    expect(wb.getValue(S, 'A1')).toBe('=B1*2');
+    expect(wb.getFormula(S, 'A1', 'en')).toBeUndefined();
+  });
+
+  test('automatic percent entry: a number typed in a percent cell is read as a percentage', () => {
+    const wb = new Workbook();
+    for (const a of ['A1', 'A2', 'A3', 'A4', 'A5']) wb.setFormat(S, a, 'percent0');
+    wb.setInput(S, 'A1', '20', 'fr');
+    expect(wb.getValue(S, 'A1')).toBe(0.2);
+    expect(wb.getDisplay(S, 'A1', 'fr')).toBe('20%');
+    wb.setInput(S, 'A2', '0,5', 'fr'); // below 1: kept as is, shown 50%
+    expect(wb.getValue(S, 'A2')).toBe(0.5);
+    wb.setInput(S, 'A3', '1', 'fr');
+    expect(wb.getValue(S, 'A3')).toBe(0.01);
+    wb.setInput(S, 'A4', '13%', 'fr');
+    expect(wb.getValue(S, 'A4')).toBe(0.13);
+    wb.setInput(S, 'A5', '-20', 'fr'); // UNVERIFIED #56
+    expect(wb.getValue(S, 'A5')).toBe(-0.2);
+    wb.setFormat(S, 'B1', 'percent2');
+    wb.setInput(S, 'B1', '12,5', 'fr');
+    expect(wb.getValue(S, 'B1')).toBe(0.125);
+  });
 });

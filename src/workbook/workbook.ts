@@ -188,7 +188,8 @@ export class Workbook {
   /** What the student typed, interpreted like Excel (numbers, dates, formulas…). */
   setInput(sheet: string, a: string, raw: string, locale: Locale): InputResult {
     const data = this.getData(sheet, a);
-    if (data?.format === 'text' && raw !== '' && !raw.startsWith('=')) {
+    // In a Text cell, everything typed is kept as text, a formula included (Excel shows "=A1*2").
+    if (data?.format === 'text' && raw !== '') {
       this.setData(sheet, a, { kind: 'constant', value: raw });
       this.recalc();
       return { ok: true };
@@ -199,7 +200,18 @@ export class Workbook {
       this.setData(sheet, a, { kind: 'empty' });
     } else {
       const format = p.format && (!data || data.format === 'general') ? p.format : undefined;
-      this.setData(sheet, a, { kind: 'constant', value: p.value }, format);
+      let value = p.value;
+      // Automatic percent entry (Excel's default option): a plain number typed in a cell that is
+      // already formatted as a percentage is read as a percentage, except numbers below 1 in size.
+      // Negative numbers are divided too (UNVERIFIED #56).
+      if (
+        typeof value === 'number' &&
+        !p.format &&
+        (data?.format === 'percent0' || data?.format === 'percent2') &&
+        Math.abs(value) >= 1
+      )
+        value = value / 100;
+      this.setData(sheet, a, { kind: 'constant', value }, format);
     }
     this.recalc();
     return { ok: true };

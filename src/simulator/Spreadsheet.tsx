@@ -1103,8 +1103,8 @@ export function Spreadsheet({
             { length: sortArea.right - sortArea.left + 1 },
             (_, i) => store.cellInfo({ row: sortArea.top, col: sortArea.left + i }).display,
           )}
-          onSort={(col, order, header) => {
-            report(store.sort([{ col, order }], { area: sortArea, header }));
+          onSort={(keys, header) => {
+            report(store.sort(keys, { area: sortArea, header }));
             setSortArea(null);
             backToGrid();
           }}

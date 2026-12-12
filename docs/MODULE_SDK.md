@@ -144,6 +144,11 @@ interface ExerciseBase {
 }
 
 type Exercise = FormulaExercise | ManipulationExercise | ChallengeExercise | QuizExercise;
+
+type SolutionAction =
+  | { set: Record<string, CellSpec> } // écrit des cellules (valeurs, formules, formats)
+  | { select: string } // sélectionne une plage
+  | { filter: { range: string; column: string; show: string[] } }; // filtre range (en-tête compris) sur une colonne
 ```
 
 `RichText` accepte des balises légères interprétées dans la langue courante : `{f:=SUM(A1:A3)}` (formule), `{fn:SUMIF}` (nom de fonction), `{err:VALUE}`, `{bool:true}`, `{num:2.5}`, `{date:2026-03-12}` (date écrite comme l'élève la tape : 12/03/2026 en français, 3/12/2026 en anglais), `{kbd:F4}`, `{cell:F2}` (référence cliquable qui sélectionne la cellule dans la feuille de l'exercice). Les accolades sont comptées : `{f:=SUM({1,2})}` reste une seule balise. Une balise inconnue reste du texte. `{f:...}` accepte aussi un fragment (`{f:">100"}`) ; un texte qui ne se lit pas comme une formule est affiché tel quel.

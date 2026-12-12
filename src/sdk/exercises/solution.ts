@@ -1,0 +1,33 @@
+/** Applies the official solution of an exercise to a sheet (docs/MODULE_SDK.md §6). */
+import { parseAddress, parseArea } from '../../engine/address';
+import type { WorkbookStore } from '../../workbook/store';
+import { applyCells } from '../sheet';
+import type { SolutionAction } from './types';
+
+export function applySolution(store: WorkbookStore, actions: SolutionAction[] | undefined): void {
+  for (const a of actions ?? []) {
+    if ('set' in a) applyCells(store.wb, store.sheet, a.set);
+    else if ('select' in a) store.goTo(a.select);
+    else {
+      const area = parseArea(a.filter.range)!;
+      const col = parseAddress(`${a.filter.column}1`)!.col - area.left;
+      // Start from a clean filter on the solution range: a filter the student set on another
+      // range or column must not combine with the solution.
+      const f = store.filter;
+      const same =
+        f &&
+        f.area.top === area.top &&
+        f.area.left === area.left &&
+        f.area.bottom === area.bottom &&
+        f.area.right === area.right;
+      if (f && !same) store.toggleFilter();
+      if (!same) {
+        store.selectArea(area);
+        store.toggleFilter();
+      } else {
+        for (const k of [...f.columns.keys()]) if (k !== col) store.setColumnFilter(k, null);
+      }
+      store.setColumnFilter(col, a.filter.show);
+    }
+  }
+}
