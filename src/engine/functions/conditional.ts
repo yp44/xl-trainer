@@ -6,8 +6,9 @@ import type { EvalContext } from '../context';
 import type { FunctionDef } from './registry';
 import { criterionTooLong, makeMatcher, type Matcher } from '../criteria';
 import { numResult } from '../coercion';
-import { ExcelError, err, isEmpty, isRange, type Scalar, type Value } from '../values';
-import { dims, toArray, toScalar } from './args';
+import { EMPTY, ExcelError, err, isEmpty, isRange, type Scalar, type Value } from '../values';
+import { dims, hiddenCells, toArray, toScalar } from './args';
+import { maxOf, minOf } from './math';
 
 const odd = (from: number, to: number): number[] => {
   const out: number[] = [];
@@ -19,6 +20,20 @@ function matcher(c: Value, ctx: EvalContext): Matcher | ExcelError {
   const s = toScalar(c, ctx);
   if (criterionTooLong(s)) return err('VALUE');
   return makeMatcher(s, ctx.locale, ctx.today);
+}
+
+/**
+ * Blank cells of whole-column ranges that are not read (beyond the used area) and match every
+ * criterion. They only matter for counting.
+ */
+function hiddenMatches(pairs: [Value, Value][], ctx: EvalContext): number {
+  const hidden = hiddenCells(pairs[0]![0], ctx);
+  if (hidden === 0) return 0;
+  for (const [, c] of pairs) {
+    const m = matcher(c, ctx);
+    if (m instanceof ExcelError || !m(EMPTY)) return 0;
+  }
+  return hidden;
 }
 
 /** Cells of `range` (flattened) matching all criteria pairs; sizes must be equal (#VALUE!). */
@@ -64,8 +79,8 @@ type Agg = (ns: number[]) => Value;
 const sum: Agg = (ns) => numResult(ns.reduce((a, b) => a + b, 0));
 const avg: Agg = (ns) =>
   ns.length === 0 ? err('DIV0') : numResult(ns.reduce((a, b) => a + b, 0) / ns.length);
-const max: Agg = (ns) => (ns.length === 0 ? 0 : Math.max(...ns));
-const min: Agg = (ns) => (ns.length === 0 ? 0 : Math.min(...ns));
+const max: Agg = (ns) => (ns.length === 0 ? 0 : maxOf(ns));
+const min: Agg = (ns) => (ns.length === 0 ? 0 : minOf(ns));
 
 function singleIf(agg: Agg) {
   return (args: Value[], ctx: EvalContext): Value => {
@@ -97,8 +112,9 @@ export const CONDITIONAL: FunctionDef[] = [
     maxArgs: 2,
     lift: [1],
     impl: (args, ctx) => {
-      const mask = matchingMask([[args[0]!, args[1]!]], ctx);
-      return mask instanceof ExcelError ? mask : mask.filter(Boolean).length;
+      const pairs: [Value, Value][] = [[args[0]!, args[1]!]];
+      const mask = matchingMask(pairs, ctx);
+      return mask instanceof ExcelError ? mask : mask.filter(Boolean).length + hiddenMatches(pairs, ctx);
     },
   },
   {
@@ -111,7 +127,7 @@ export const CONDITIONAL: FunctionDef[] = [
       const pairs: [Value, Value][] = [];
       for (let i = 0; i + 1 < args.length; i += 2) pairs.push([args[i]!, args[i + 1]!]);
       const mask = matchingMask(pairs, ctx);
-      return mask instanceof ExcelError ? mask : mask.filter(Boolean).length;
+      return mask instanceof ExcelError ? mask : mask.filter(Boolean).length + hiddenMatches(pairs, ctx);
     },
   },
   { name: 'SUMIF', minArgs: 2, maxArgs: 3, lift: [1], impl: singleIf(sum) },

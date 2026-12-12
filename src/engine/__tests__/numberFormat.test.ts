@@ -44,7 +44,7 @@ describe('edit value (formula bar): up to 15 significant digits', () => {
     [1 / 3, '0.333333333333333', '0,333333333333333'],
     [0.1 + 0.2, '0.3', '0,3'],
     [123456789012, '123456789012', '123456789012'],
-    [1e20, '1E+20', '1E+20'],
+    [1e20, '100000000000000000000', '100000000000000000000'],
   ])('%d → %s / %s', (v, en, fr) => {
     expect(formatEditValue(v, 'en')).toBe(en);
     expect(formatEditValue(v, 'fr')).toBe(fr);

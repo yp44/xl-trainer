@@ -7,7 +7,7 @@
 import { CONVENTIONS, type Locale } from './locale/locale';
 import { ExcelError, err, isEmpty, type Scalar } from './values';
 import { parseNumericText } from './textNumber';
-import { formatEditValue } from './numberFormat';
+import { formatTextValue } from './numberFormat';
 
 export interface CoercionContext {
   locale: Locale;
@@ -26,7 +26,7 @@ export function toNumber(v: Scalar, ctx: CoercionContext): number | ExcelError {
 
 export function toText(v: Scalar, ctx: CoercionContext): string | ExcelError {
   if (typeof v === 'string') return v;
-  if (typeof v === 'number') return formatEditValue(v, ctx.locale);
+  if (typeof v === 'number') return formatTextValue(v, ctx.locale);
   if (typeof v === 'boolean') return v ? CONVENTIONS[ctx.locale].trueName : CONVENTIONS[ctx.locale].falseName;
   if (v instanceof ExcelError) return v;
   return '';

@@ -13,6 +13,27 @@ import { MAX_COLS, MAX_ROWS } from './values';
 /** Excel keeps 15 significant digits of a typed number. */
 export const to15 = (n: number): number => (n === 0 ? 0 : Number(n.toPrecision(15)));
 
+/**
+ * A typed number keeps 15 significant digits; the following digits become zeros
+ * (Microsoft: "Last digits are changed to zeros when you type long numbers in cells").
+ */
+export function truncateDigits(raw: string): string {
+  const [mant, exp] = raw.split(/[eE]/) as [string, string?];
+  let seen = 0;
+  let started = false;
+  let out = '';
+  for (const ch of mant) {
+    if (ch < '0' || ch > '9') {
+      out += ch;
+      continue;
+    }
+    if (ch !== '0') started = true;
+    if (started) seen++;
+    out += seen > 15 ? '0' : ch;
+  }
+  return exp === undefined ? out : `${out}e${exp}`;
+}
+
 const WORD_START = /[A-Za-z_\\À-ɏ]/;
 const TWO_CHAR_OPS = ['<=', '>=', '<>'];
 const ONE_CHAR_OPS = '+-*/^&=<>%:';
@@ -25,10 +46,6 @@ export function tokenize(text: string, locale: Locale): Token[] {
 
   const fail = (msg: string, hint?: string): never => {
     throw new FormulaError(msg, i, hint);
-  };
-  const lastSignificant = (): Token | undefined => {
-    for (let k = tokens.length - 1; k >= 0; k--) if (tokens[k]!.t !== 'ws') return tokens[k];
-    return undefined;
   };
 
   while (i < text.length) {
@@ -113,10 +130,10 @@ export function tokenize(text: string, locale: Locale): Token[] {
     const dec = conv.decimalSeparator === '.' ? '\\.' : ',';
     const num = new RegExp(`^(\\d+(${dec}\\d*)?|${dec}\\d+)([eE][+-]?\\d+)?`).exec(rest);
     if (num) {
-      const raw = num[0].replace(',', '.');
+      const raw = truncateDigits(num[0].replace(',', '.'));
       const v = Number(raw);
       if (!Number.isFinite(v)) fail('Ce nombre est trop grand.');
-      tokens.push({ t: 'num', v: to15(v) });
+      tokens.push({ t: 'num', v });
       i += num[0].length;
       // A decimal separator of the other locale right after a number: 2.5 in French mode
       if (locale === 'fr' && text[i] === '.' && /\d/.test(text[i + 1] ?? '')) {
@@ -252,7 +269,6 @@ export function tokenize(text: string, locale: Locale): Token[] {
     if (ch === '{' || ch === '}') {
       fail('Les constantes matricielles { } ne sont pas prises en charge par ce simulateur.');
     }
-    void lastSignificant;
     fail(`Le caractère « ${ch} » n'est pas valide dans une formule.`);
   }
   return tokens;

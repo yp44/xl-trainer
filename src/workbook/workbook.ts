@@ -220,8 +220,19 @@ export class Workbook {
     }
     let input: CellInput = src.input;
     if (input.kind === 'formula') {
-      const tokens = shiftTokens(input.tokens, q.row - p.row, q.col - p.col);
-      input = { kind: 'formula', tokens, ast: parseCanonicalTokens(tokens) };
+      let tokens = shiftTokens(input.tokens, q.row - p.row, q.col - p.col);
+      let ast;
+      try {
+        ast = parseCanonicalTokens(tokens);
+      } catch {
+        // Safety net: a copy must never throw; an unparsable result degrades to #REF!
+        tokens = [
+          { t: 'op', v: '=' },
+          { t: 'err', code: 'REF' },
+        ];
+        ast = parseCanonicalTokens(tokens);
+      }
+      input = { kind: 'formula', tokens, ast };
     }
     this.sheetMap(toSheet).set(key(q.row, q.col), { input, format: src.format });
     this.recalc();

@@ -5,6 +5,7 @@ import { toNumber, toText, numResult } from './coercion';
 import { compareScalars } from './compare';
 import { getFunction, type Thunk } from './functions/registry';
 import { mapArrays, toArray } from './functions/args';
+import { frToEnFormatCode } from './locale/formatCodes';
 import {
   EMPTY,
   ExcelError,
@@ -21,6 +22,11 @@ import {
 
 export function evaluate(ast: Ast, ctx: EvalContext): Value {
   try {
+    // Microsoft ("Floating-point arithmetic may give inaccurate results in Excel"): when the
+    // last operation of a formula is + or - and the result is very close to zero, it is 0.
+    if (ast.type === 'binary' && (ast.op === '+' || ast.op === '-')) {
+      return binaryOp(ast.op, evalNode(ast.left, ctx), evalNode(ast.right, ctx), ctx, true);
+    }
     return evalNode(ast, ctx);
   } catch (e) {
     if (e instanceof ExcelError) return e;
@@ -92,8 +98,8 @@ function liftSingle(a: ReturnType<typeof toArray>, fn: (s: Scalar) => Scalar): V
   return mapArrays([a], ([s]) => fn(s!));
 }
 
-function binaryOp(op: BinaryOp, l: Value, r: Value, ctx: EvalContext): Value {
-  const one = (a: Scalar, b: Scalar): Scalar => scalarBinary(op, a, b, ctx);
+function binaryOp(op: BinaryOp, l: Value, r: Value, ctx: EvalContext, final = false): Value {
+  const one = (a: Scalar, b: Scalar): Scalar => scalarBinary(op, a, b, ctx, final);
   if (isRange(l) || isArray(l) || isRange(r) || isArray(r)) {
     const la = toArray(l, ctx);
     const ra = toArray(r, ctx);
@@ -110,7 +116,12 @@ function binaryOp(op: BinaryOp, l: Value, r: Value, ctx: EvalContext): Value {
   return one(l, r);
 }
 
-function scalarBinary(op: BinaryOp, a: Scalar, b: Scalar, ctx: EvalContext): Scalar {
+/** Final + or - whose result is negligible next to its operands (UNVERIFIED: exact threshold). */
+function nearZero(r: number, x: number, y: number): number {
+  return r !== 0 && Math.abs(r) < Math.max(Math.abs(x), Math.abs(y)) * 1e-15 ? 0 : r;
+}
+
+function scalarBinary(op: BinaryOp, a: Scalar, b: Scalar, ctx: EvalContext, final = false): Scalar {
   if (a instanceof ExcelError) return a;
   if (b instanceof ExcelError) return b;
   switch (op) {
@@ -144,9 +155,9 @@ function scalarBinary(op: BinaryOp, a: Scalar, b: Scalar, ctx: EvalContext): Sca
       if (y instanceof ExcelError) return y;
       switch (op) {
         case '+':
-          return numResult(x + y);
+          return numResult(final ? nearZero(x + y, x, y) : x + y);
         case '-':
-          return numResult(x - y);
+          return numResult(final ? nearZero(x - y, x, y) : x - y);
         case '*':
           return numResult(x * y);
         case '/':
@@ -170,6 +181,16 @@ function callFunction(name: string, argAsts: (Ast | null)[], ctx: EvalContext): 
     return def.impl(thunks, ctx);
   }
   const args = argAsts.map(evalArg);
+  // TEXT in French: a format code that is not a literal (cell, concatenation) uses French codes
+  if (name === 'TEXT' && ctx.locale === 'fr' && args[1] !== undefined) {
+    const literal = argAsts[1]?.type === 'str' && argAsts[1].fmt === true;
+    if (!literal) {
+      const conv = (s: Scalar): Scalar => (typeof s === 'string' ? frToEnFormatCode(s) : s);
+      const a = args[1];
+      args[1] =
+        isRange(a) || isArray(a) ? mapArrays([toArray(a, ctx)], ([s]) => conv(s!)) : conv(a as Scalar);
+    }
+  }
   const liftIdx =
     def.lift === 'all' ? args.map((_, i) => i) : (def.lift ?? []).filter((i) => i < args.length);
   if (liftIdx.length === 0) return def.impl(args, ctx);

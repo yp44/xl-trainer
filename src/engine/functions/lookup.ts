@@ -18,7 +18,7 @@ import {
   type Scalar,
   type Value,
 } from '../values';
-import { dims, int, optional, toArray, toScalar } from './args';
+import { dims, int, optional, optionalLoose, pick, toArray, toScalar } from './args';
 
 /** Same type and comparable (empty cells never match). */
 const sameType = (a: Scalar, b: Scalar): boolean =>
@@ -103,9 +103,15 @@ function vector(v: Value, ctx: EvalContext): { values: Scalar[]; horizontal: boo
   return undefined;
 }
 
+/** A blank lookup value is looked up as 0 (UNVERIFIED #40). */
+function lookupValue(v: Value, ctx: EvalContext): Scalar {
+  const s = toScalar(v, ctx);
+  return isEmpty(s) ? 0 : s;
+}
+
 function vlookup(horizontal: boolean) {
   return (args: Value[], ctx: EvalContext): Value => {
-    const lookup = toScalar(args[0]!, ctx);
+    const lookup = lookupValue(args[0]!, ctx);
     if (lookup instanceof ExcelError) return lookup;
     let table = toArray(args[1]!, ctx);
     if (horizontal) table = transpose(table);
@@ -113,6 +119,7 @@ function vlookup(horizontal: boolean) {
     if (index instanceof ExcelError) return index;
     const approx = optional(args, 3, true, (v) => {
       const s = toScalar(v, ctx);
+      if (isEmpty(s)) return false; // =VLOOKUP(x,t,2,) is an exact match
       return typeof s === 'boolean' ? s : typeof s === 'number' ? s !== 0 : err('VALUE');
     });
     if (approx instanceof ExcelError) return approx;
@@ -143,7 +150,7 @@ function transpose(a: ArrayValue): ArrayValue {
 }
 
 function match(args: Value[], ctx: EvalContext): Value {
-  const lookup = toScalar(args[0]!, ctx);
+  const lookup = lookupValue(args[0]!, ctx);
   if (lookup instanceof ExcelError) return lookup;
   const vec = vector(args[1]!, ctx);
   if (!vec) return err('NA');
@@ -156,13 +163,13 @@ function match(args: Value[], ctx: EvalContext): Value {
 }
 
 function xmatch(args: Value[], ctx: EvalContext): Value {
-  const lookup = toScalar(args[0]!, ctx);
+  const lookup = lookupValue(args[0]!, ctx);
   if (lookup instanceof ExcelError) return lookup;
   const vec = vector(args[1]!, ctx);
   if (!vec) return err('VALUE');
-  const mm = optional(args, 2, 0, (v) => int(v, ctx));
+  const mm = optionalLoose(args, 2, 0, (v) => int(v, ctx));
   if (mm instanceof ExcelError) return mm;
-  const sm = optional(args, 3, 1, (v) => int(v, ctx));
+  const sm = optionalLoose(args, 3, 1, (v) => int(v, ctx));
   if (sm instanceof ExcelError) return sm;
   const i = xfind(vec.values, lookup, mm, sm);
   if (i instanceof ExcelError) return i;
@@ -170,7 +177,7 @@ function xmatch(args: Value[], ctx: EvalContext): Value {
 }
 
 function xlookup(args: Value[], ctx: EvalContext): Value {
-  const lookup = toScalar(args[0]!, ctx);
+  const lookup = lookupValue(args[0]!, ctx);
   if (lookup instanceof ExcelError) return lookup;
   const vec = vector(args[1]!, ctx);
   if (!vec) return err('VALUE');
@@ -178,9 +185,9 @@ function xlookup(args: Value[], ctx: EvalContext): Value {
   const rd = dims(ret);
   // The return array must have the same length as the lookup array along the search direction
   if (vec.horizontal ? rd.cols !== vec.values.length : rd.rows !== vec.values.length) return err('VALUE');
-  const mm = optional(args, 4, 0, (v) => int(v, ctx));
+  const mm = optionalLoose(args, 4, 0, (v) => int(v, ctx));
   if (mm instanceof ExcelError) return mm;
-  const sm = optional(args, 5, 1, (v) => int(v, ctx));
+  const sm = optionalLoose(args, 5, 1, (v) => int(v, ctx));
   if (sm instanceof ExcelError) return sm;
   const i = xfind(vec.values, lookup, mm, sm);
   if (i instanceof ExcelError) return i;
@@ -237,7 +244,23 @@ function index(args: Value[], ctx: EvalContext): Value {
 }
 
 function choose(args: Thunk[], ctx: EvalContext): Value {
-  const i = int(args[0]!(), ctx);
+  const first = args[0]!();
+  if ((isRange(first) || isArray(first)) && !(dims(first).rows === 1 && dims(first).cols === 1)) {
+    // Array index: each element chooses its value (dynamic arrays)
+    const idx = toArray(first, ctx);
+    const cache = new Map<number, ArrayValue>();
+    const out = idx.rows.map((row, r) =>
+      row.map((s, c): Scalar => {
+        const i = int(s, ctx);
+        if (i instanceof ExcelError) return i;
+        if (i < 1 || i >= args.length) return err('VALUE');
+        if (!cache.has(i)) cache.set(i, toArray(args[i]!(), ctx));
+        return pick(cache.get(i)!, r, c);
+      }),
+    );
+    return makeArray(out);
+  }
+  const i = int(first, ctx);
   if (i instanceof ExcelError) return i;
   if (i < 1 || i >= args.length) return err('VALUE');
   return args[i]!();
@@ -255,10 +278,10 @@ const size =
 export const LOOKUP: FunctionDef[] = [
   { name: 'VLOOKUP', minArgs: 3, maxArgs: 4, lift: [0], impl: vlookup(false) },
   { name: 'HLOOKUP', minArgs: 3, maxArgs: 4, lift: [0], impl: vlookup(true) },
-  { name: 'XLOOKUP', minArgs: 3, maxArgs: 6, impl: xlookup },
+  { name: 'XLOOKUP', minArgs: 3, maxArgs: 6, lift: [0], impl: xlookup },
   { name: 'MATCH', minArgs: 2, maxArgs: 3, lift: [0], impl: match },
   { name: 'XMATCH', minArgs: 2, maxArgs: 4, lift: [0], impl: xmatch },
-  { name: 'INDEX', minArgs: 2, maxArgs: 3, impl: index },
+  { name: 'INDEX', minArgs: 2, maxArgs: 3, lift: [1, 2], impl: index },
   { name: 'CHOOSE', minArgs: 2, maxArgs: 255, lazy: true, impl: choose },
   { name: 'ROWS', minArgs: 1, maxArgs: 1, impl: size('rows') },
   { name: 'COLUMNS', minArgs: 1, maxArgs: 1, impl: size('cols') },

@@ -6,6 +6,7 @@
 import type { Locale } from './locale/locale';
 import type { PresetFormat } from './numberFormat';
 import { MONTHS, MONTHS_SHORT, serialFromYmd, daysInMonth, ymdFromSerial } from './dates';
+import { truncateDigits } from './tokenizer';
 
 export interface ParsedNumber {
   value: number;
@@ -105,9 +106,24 @@ export function parseNumericText(text: string, locale: Locale, today: number): P
 
   let s = t;
   let sign = 1;
+  // Accounting negative: (100) is -100
+  const paren = /^\((.+)\)$/.exec(s);
+  if (paren) {
+    sign = -1;
+    s = paren[1]!.trim();
+  }
   if (s[0] === '-' || s[0] === '+') {
-    if (s[0] === '-') sign = -1;
+    if (s[0] === '-') sign = -sign;
     s = s.slice(1);
+  }
+  // Currency symbol of the locale: $100 (en), 100 € (fr)
+  let currency = false;
+  if (locale === 'en' && s[0] === '$') {
+    currency = true;
+    s = s.slice(1);
+  } else if (locale === 'fr' && s.endsWith('€')) {
+    currency = true;
+    s = s.slice(0, -1).replace(/[ \u00a0\u202f]+$/, '');
   }
   let percent = false;
   if (s.endsWith('%')) {
@@ -126,15 +142,15 @@ export function parseNumericText(text: string, locale: Locale, today: number): P
   if (pm) {
     if (pm[4] !== undefined) {
       decimals = pm[4];
-      value = Number(`0.${pm[4]}`);
+      value = Number(truncateDigits(`0.${pm[4]}`));
     } else {
       decimals = pm[2] ?? '';
-      value = Number(`${pm[1]}.${decimals || '0'}${pm[3] !== undefined ? `e${pm[3]}` : ''}`);
+      value = Number(truncateDigits(`${pm[1]}.${decimals || '0'}${pm[3] !== undefined ? `e${pm[3]}` : ''}`));
       if (pm[3] !== undefined) format = 'scientific';
     }
   } else if (gm) {
     decimals = gm[2] ?? '';
-    value = Number(`${gm[1]!.replace(SPACES, '').replace(/,/g, '')}.${decimals || '0'}`);
+    value = Number(truncateDigits(`${gm[1]!.replace(SPACES, '').replace(/,/g, '')}.${decimals || '0'}`));
     format = decimals ? 'number2' : 'integer';
   } else {
     return undefined;
@@ -142,8 +158,10 @@ export function parseNumericText(text: string, locale: Locale, today: number): P
   if (!Number.isFinite(value)) return undefined;
   value *= sign;
   if (percent) {
+    if (currency) return undefined;
     value /= 100;
     format = decimals ? 'percent2' : 'percent0';
   }
+  if (currency) format = 'currency';
   return format === undefined ? { value } : { value, format };
 }

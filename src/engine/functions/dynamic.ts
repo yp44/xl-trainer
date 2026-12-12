@@ -3,14 +3,15 @@ import type { EvalContext } from '../context';
 import type { FunctionDef } from './registry';
 import { toBool } from '../coercion';
 import { compareScalars, lookupEquals } from '../compare';
-import { ExcelError, err, isEmpty, makeArray, type Scalar, type Value } from '../values';
-import { dims, int, num, optional, toArray, toScalar } from './args';
+import { ExcelError, MAX_COLS, MAX_ROWS, err, isEmpty, makeArray, type Scalar, type Value } from '../values';
+import { dims, int, num, optionalLoose as optional, toArray, toScalar } from './args';
 
 function filter(args: Value[], ctx: EvalContext): Value {
   const a = toArray(args[0]!, ctx);
   const inc = toArray(args[1]!, ctx);
-  const d = dims(a);
-  const di = dims(inc);
+  // Sizes of the arguments as written (a whole column keeps its full height)
+  const d = dims(args[0]!);
+  const di = dims(args[1]!);
   let byRow: boolean;
   if (di.cols === 1 && di.rows === d.rows) byRow = true;
   else if (di.rows === 1 && di.cols === d.cols) byRow = false;
@@ -127,6 +128,8 @@ function sequence(args: Value[], ctx: EvalContext): Value {
   const step = optional(args, 3, 1, (v) => num(v, ctx));
   if (step instanceof ExcelError) return step;
   if (rows < 0 || cols < 0) return err('VALUE');
+  // Larger than a sheet: refused before allocating (UNVERIFIED: exact Excel error)
+  if (rows > MAX_ROWS || cols > MAX_COLS) return err('NUM');
   if (rows === 0 || cols === 0) return err('CALC');
   const out: Scalar[][] = [];
   for (let r = 0; r < rows; r++) {

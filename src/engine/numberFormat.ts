@@ -81,6 +81,12 @@ export function formatValue(v: Scalar, format: string, locale: Locale): string {
   return formatNumber(v, code, locale);
 }
 
+/** Formats with a format code only (TEXT): preset ids such as "percent2" are not codes. */
+export function formatWithCode(v: Scalar, code: string, locale: Locale): string {
+  if (typeof v === 'number') return formatNumber(v, code, locale);
+  return formatValue(v, 'general', locale);
+}
+
 /** Cell display in General format: at most ~11 characters, like a default-width column. */
 export function formatGeneral(n: number, locale: Locale): string {
   const dec = CONVENTIONS[locale].decimalSeparator;
@@ -107,7 +113,7 @@ export function formatGeneral(n: number, locale: Locale): string {
  * Value as shown in the formula bar and as converted to text (=A1&""): up to 15 significant
  * digits. Scientific notation from 1E+15 and below 1E-9: UNVERIFIED (docs/FONCTIONS.md §7.1).
  */
-export function formatEditValue(n: number, locale: Locale): string {
+export function formatTextValue(n: number, locale: Locale): string {
   const dec = CONVENTIONS[locale].decimalSeparator;
   if (n === 0) return '0';
   const abs = Math.abs(n);
@@ -115,6 +121,17 @@ export function formatEditValue(n: number, locale: Locale): string {
   if (abs >= 1e15 || abs < 1e-9)
     return sign + toExcelExponential(Number(abs.toPrecision(15)), 14).replace('.', dec);
   return sign + plain15(abs).replace('.', dec);
+}
+
+/**
+ * Formula bar: the stored value with 15 significant digits, written out in full
+ * (1234567890123450000), scientific notation only from 1E+21 or below 1E-9 (UNVERIFIED #36).
+ */
+export function formatEditValue(n: number, locale: Locale): string {
+  const abs = Math.abs(n);
+  if (abs !== 0 && (abs >= 1e21 || abs < 1e-9)) return formatTextValue(n, locale);
+  const sign = n < 0 ? '-' : '';
+  return sign + plain15(abs).replace('.', CONVENTIONS[locale].decimalSeparator);
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -192,10 +209,29 @@ function formatNumber(n: number, code: string, locale: Locale): string {
   }
   const parts = parseCode(code);
   if (parts.some((p) => p.k === 'date' || p.k === 'ampm')) return formatDate(n, parts, locale);
-  return formatDecimal(n, parts, locale);
+  return formatDecimal(n, parts, locale, code);
 }
 
-function formatDecimal(n: number, parts: Part[], locale: Locale): string {
+/**
+ * Layouts not supported (refused rather than shown wrongly): text between digit placeholders
+ * ("00-00") and the scaling comma ("#,##0," divides by 1000).
+ */
+function checkLayout(parts: Part[], code: string): void {
+  const digitIdx = parts.map((p, k) => (p.k === 'digit' ? k : -1)).filter((k) => k >= 0);
+  if (digitIdx.length === 0) return;
+  const first = digitIdx[0]!;
+  const last = digitIdx[digitIdx.length - 1]!;
+  for (let k = first; k <= last; k++) {
+    const p = parts[k]!;
+    if (p.k === 'lit' || p.k === 'percent') throw new UnsupportedFormatError(code);
+    if (p.k === 'comma' && parts[k + 1]?.k !== 'digit') throw new UnsupportedFormatError(code);
+    if (p.k === 'exp') break;
+  }
+  if (parts[last + 1]?.k === 'comma') throw new UnsupportedFormatError(code);
+}
+
+function formatDecimal(n: number, parts: Part[], locale: Locale, code = ''): string {
+  checkLayout(parts, code);
   const conv = CONVENTIONS[locale];
   const pointIdx = parts.findIndex((p) => p.k === 'point');
   const expIdx = parts.findIndex((p) => p.k === 'exp');
@@ -230,7 +266,9 @@ function formatDecimal(n: number, parts: Part[], locale: Locale): string {
   const rounded = roundHalfAway(value, maxDec);
   const negative = rounded < 0;
   const abs = Math.abs(rounded);
-  let [intStr, decStr = ''] = abs.toFixed(maxDec).split('.') as [string, string?];
+  // plain15 instead of toFixed, which switches to exponent notation from 1e21
+  let [intStr, decStr = ''] = plain15(abs).split('.') as [string, string?];
+  decStr = decStr.padEnd(maxDec, '0').slice(0, maxDec);
   if (intStr === '0' && minInt === 0) intStr = '';
   intStr = intStr.padStart(minInt, '0');
   // Trim optional (#) decimals
@@ -276,10 +314,15 @@ function formatDecimal(n: number, parts: Part[], locale: Locale): string {
 
 function formatDate(n: number, parts: Part[], locale: Locale): string {
   if (n < 0 || n >= MAX_SERIAL + 1) return '####';
-  const { year, month, day } = ymdFromSerial(n);
-  const { hour, minute, second } = hmsFromSerial(n);
+  // With a time part, the display rounds to the second and may roll over to the next day
+  const hasTime = parts.some(
+    (p) => p.k === 'ampm' || (p.k === 'date' && (p.code[0] === 'h' || p.code[0] === 's')),
+  );
+  const t = hasTime ? Math.round(n * 86400) / 86400 : n;
+  const { year, month, day } = ymdFromSerial(t);
+  const { hour, minute, second } = hmsFromSerial(t);
   const ampm = parts.some((p) => p.k === 'ampm');
-  const wd = (((Math.floor(n) - 1) % 7) + 7) % 7;
+  const wd = (((Math.floor(t) - 1) % 7) + 7) % 7;
   let out = '';
   for (let k = 0; k < parts.length; k++) {
     const p = parts[k]!;

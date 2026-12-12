@@ -2,7 +2,7 @@
 import type { EvalContext } from '../context';
 import type { FunctionDef } from './registry';
 import { toNumber, toText } from '../coercion';
-import { formatValue, UnsupportedFormatError } from '../numberFormat';
+import { formatWithCode, UnsupportedFormatError } from '../numberFormat';
 import { wildcardToRegExp } from '../compare';
 import { ExcelError, err, isArray, isEmpty, isRange, MAX_TEXT, type Value } from '../values';
 import { flatValues, int, num, optional, text } from './args';
@@ -55,7 +55,8 @@ const onText =
     return s instanceof ExcelError ? s : f(s, args, ctx);
   };
 
-const chars = (s: string): string[] => Array.from(s);
+/** Excel counts text in UTF-16 units (LEN("😀") = 2). */
+const chars = (s: string): string[] => s.split('');
 
 const left = onText((s, args, ctx) => {
   const n = optional(args, 1, 1, (v) => int(v, ctx));
@@ -171,7 +172,7 @@ function textFn(args: Value[], ctx: EvalContext): Value {
   const fmt = text(args[1]!, ctx);
   if (fmt instanceof ExcelError) return fmt;
   const raw = args[0]!;
-  let v = raw instanceof ExcelError ? raw : raw;
+  let v = raw;
   if (v instanceof ExcelError) return v;
   if (typeof v === 'string') {
     const n = toNumber(v, ctx);
@@ -180,7 +181,7 @@ function textFn(args: Value[], ctx: EvalContext): Value {
   }
   if (typeof v === 'boolean' || isEmpty(v)) v = isEmpty(v) ? 0 : v;
   try {
-    return formatValue(v as never, fmt, ctx.locale);
+    return formatWithCode(v as never, fmt, ctx.locale);
   } catch (e) {
     if (e instanceof UnsupportedFormatError) return err('VALUE');
     throw e;
@@ -204,7 +205,13 @@ export const TEXT: FunctionDef[] = [
   { name: 'MID', minArgs: 3, maxArgs: 3, lift: 'all', impl: mid },
   { name: 'LEN', minArgs: 1, maxArgs: 1, lift: 'all', impl: onText((s) => chars(s).length) },
   { name: 'TRIM', minArgs: 1, maxArgs: 1, lift: 'all', impl: trim },
-  { name: 'UPPER', minArgs: 1, maxArgs: 1, lift: 'all', impl: onText((s) => s.toUpperCase()) },
+  {
+    name: 'UPPER',
+    minArgs: 1,
+    maxArgs: 1,
+    lift: 'all',
+    impl: onText((s) => s.replace(/[^ß]+/g, (m) => m.toUpperCase())),
+  }, // Excel keeps ß
   { name: 'LOWER', minArgs: 1, maxArgs: 1, lift: 'all', impl: onText((s) => s.toLowerCase()) },
   { name: 'PROPER', minArgs: 1, maxArgs: 1, lift: 'all', impl: proper },
   { name: 'FIND', minArgs: 2, maxArgs: 3, lift: 'all', impl: find(true) },

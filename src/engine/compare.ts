@@ -17,7 +17,12 @@ export function compareScalars(a: Scalar, b: Scalar): number {
   const ra = rank(a);
   const rb = rank(b);
   if (ra !== rb) return ra - rb;
-  if (typeof a === 'number' && typeof b === 'number') return a === b ? 0 : a < b ? -1 : 1;
+  if (typeof a === 'number' && typeof b === 'number') {
+    // Numbers are compared on 15 significant digits (UNVERIFIED #20: =0.1+0.2=0.3 is TRUE)
+    const x = a === 0 ? 0 : Number(a.toPrecision(15));
+    const y = b === 0 ? 0 : Number(b.toPrecision(15));
+    return x === y ? 0 : x < y ? -1 : 1;
+  }
   if (typeof a === 'string' && typeof b === 'string') return compareText(a, b);
   return Number(a) - Number(b);
 }

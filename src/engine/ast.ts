@@ -2,7 +2,7 @@ import type { ErrorCode } from './values';
 
 export type Ast =
   | { type: 'num'; value: number }
-  | { type: 'str'; value: string }
+  | { type: 'str'; value: string; fmt?: boolean } // fmt: literal format code of TEXT, stored in English
   | { type: 'bool'; value: boolean }
   | { type: 'err'; code: ErrorCode }
   | { type: 'cell'; sheet?: string; row: number; col: number }

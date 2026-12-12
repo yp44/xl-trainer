@@ -79,8 +79,9 @@ describe('criteria variants', () => {
     expect(m('<>a*')('xyz')).toBe(true);
   });
   test('empty criterion cell and other operators with empty value', () => {
-    expect(m(EMPTY)(EMPTY)).toBe(true);
-    expect(m(EMPTY)('')).toBe(true);
+    // Microsoft docs (COUNTIFS): a reference to an empty cell is treated as 0
+    expect(m(EMPTY)(EMPTY)).toBe(false);
+    expect(m(EMPTY)(0)).toBe(true);
     expect(m('>')(1)).toBe(false);
     expect(m('>=5')(5)).toBe(true);
     expect(m('<=5')(6)).toBe(false);
@@ -141,7 +142,7 @@ describe('arrays in logical and dynamic functions', () => {
     ['=SUM(IF(A1:A3>2,A1:A3,0))', 15, 'IF with an array condition'],
     ['=SUM(IF(A1:A3>2,1))', 2],
     ['=SUM(IFERROR(1/C1:C2,0))', 0.5, 'IFERROR element-wise'],
-    ['=SUM(IFNA(XLOOKUP(B1:B3,B1:B2,A1:A2),100))', E.VALUE, 'XLOOKUP does not lift'],
+    ['=SUM(IFNA(XLOOKUP(B1:B3,B1:B2,A1:A2),100))', 106, 'XLOOKUP lifts over an array lookup value'],
     ['=INDEX(SORT(A1:B3,1,-1,FALSE),1,2)', 'c'],
     ['=INDEX(SORT(A1:A3,1,1,TRUE),1)', 1],
     ['=SORT(A1:A3,3)', E.VALUE],

@@ -11,7 +11,33 @@ import { getFunction } from './functions/registry';
 import { CONVENTIONS, type Locale } from './locale/locale';
 import { localizeFunction } from './locale/functions';
 import { frToEnFormatCode } from './locale/formatCodes';
-import { formatValue, UnsupportedFormatError } from './numberFormat';
+import { formatWithCode, UnsupportedFormatError } from './numberFormat';
+
+/** Argument positions that must be references, per function. */
+const RANGE_ARGS: Record<string, (k: number) => boolean> = {
+  COUNTIF: (k) => k === 0,
+  SUMIF: (k) => k === 0 || k === 2,
+  AVERAGEIF: (k) => k === 0 || k === 2,
+  COUNTIFS: (k) => k % 2 === 0,
+  SUMIFS: (k) => k === 0 || k % 2 === 1,
+  AVERAGEIFS: (k) => k === 0 || k % 2 === 1,
+  MAXIFS: (k) => k === 0 || k % 2 === 1,
+  MINIFS: (k) => k === 0 || k % 2 === 1,
+  COUNTBLANK: (k) => k === 0,
+};
+
+/** Functions that can return a reference. */
+const REFERENCE_FUNCTIONS = new Set(['INDEX', 'CHOOSE', 'IF', 'IFS', 'SWITCH', 'XLOOKUP']);
+
+function isReference(a: Ast): boolean {
+  return (
+    a.type === 'cell' ||
+    a.type === 'area' ||
+    a.type === 'spill' ||
+    a.type === 'name' ||
+    (a.type === 'call' && REFERENCE_FUNCTIONS.has(a.name))
+  );
+}
 
 export function parseTokens(tokens: Token[], locale: Locale): Ast {
   // Indices of significant (non-whitespace) tokens
@@ -195,19 +221,30 @@ export function parseTokens(tokens: Token[], locale: Locale): Ast {
       const tok = tokens[strTokenIndex[1]] as Extract<Token, { t: 'str' }>;
       if (!tok.fmt) {
         tok.fmt = true;
-        if (locale === 'fr') {
-          tok.v = frToEnFormatCode(tok.v);
-          (args[1] as Extract<Ast, { type: 'str' }>).value = tok.v;
-        }
+        if (locale === 'fr') tok.v = frToEnFormatCode(tok.v);
       }
+      const node = args[1] as Extract<Ast, { type: 'str' }>;
+      node.value = tok.v;
+      node.fmt = true;
     }
     if (t.name === 'TEXT' && args[1]?.type === 'str') {
       try {
-        formatValue(0, args[1].value, 'en');
+        formatWithCode(0, args[1].value, 'en');
       } catch (e) {
         if (e instanceof UnsupportedFormatError) fail(e.message);
         throw e;
       }
+    }
+    // The range arguments of COUNTIF & co must be references (Excel refuses the formula otherwise)
+    const rangeArgs = RANGE_ARGS[t.name];
+    if (rangeArgs) {
+      args.forEach((a, k) => {
+        if (a && rangeArgs(k) && !isReference(a)) {
+          fail(
+            `Dans la fonction ${localizeFunction(t.name, locale)}, cet argument doit être une plage de cellules.`,
+          );
+        }
+      });
     }
     if (t.name === 'DATEDIF' && args[2]?.type === 'str' && args[2].value.toUpperCase() === 'MD') {
       fail(

@@ -73,8 +73,23 @@ export function int(v: Value, ctx: EvalContext): number | ExcelError {
   return n instanceof ExcelError ? n : Math.trunc(n);
 }
 
-/** Optional argument: missing (or empty literal) → default. */
+/**
+ * Optional argument of a classic function: only an omitted argument takes the default. An
+ * argument left empty after a separator (=VLOOKUP(2,A1:B3,2,)) is 0 / FALSE / "".
+ */
 export function optional<T>(
+  args: Value[],
+  i: number,
+  def: T,
+  conv: (v: Value) => T | ExcelError,
+): T | ExcelError {
+  const a = args[i];
+  if (a === undefined) return def;
+  return conv(a);
+}
+
+/** Optional argument of a newer function (XLOOKUP, SORT…): an empty argument is also omitted. */
+export function optionalLoose<T>(
   args: Value[],
   i: number,
   def: T,
@@ -83,6 +98,14 @@ export function optional<T>(
   const a = args[i];
   if (a === undefined || isEmpty(a)) return def;
   return conv(a);
+}
+
+/** Cells of a whole-column/row range that readRange() leaves out (they are all empty). */
+export function hiddenCells(v: Value, ctx: EvalContext): number {
+  if (!isRange(v)) return 0;
+  const full = (v.bottom - v.top + 1) * (v.right - v.left + 1);
+  const read = readRange(v, ctx);
+  return full - read.length * (read[0]?.length ?? 0);
 }
 
 /** Element of an array at (r, c) with broadcasting of single rows/columns; #N/A outside. */

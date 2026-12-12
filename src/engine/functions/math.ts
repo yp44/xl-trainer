@@ -9,7 +9,7 @@ import type { FunctionDef } from './registry';
 import { toNumber, numResult } from '../coercion';
 import { roundDirected, roundHalfAway } from '../numbers';
 import { ExcelError, err, isArray, isEmpty, isRange, type Scalar, type Value } from '../values';
-import { dims, flatValues, int, num, toArray } from './args';
+import { dims, flatValues, hiddenCells, int, num, toArray } from './args';
 
 const SRC = 'https://support.microsoft.com/office/';
 
@@ -59,8 +59,12 @@ function counta(args: Value[], ctx: EvalContext): Value {
   return n;
 }
 
+/** Loops instead of Math.min(...ns), which overflows the stack on large ranges. */
+export const minOf = (ns: number[]): number => ns.reduce((a, b) => (b < a ? b : a), Infinity);
+export const maxOf = (ns: number[]): number => ns.reduce((a, b) => (b > a ? b : a), -Infinity);
+
 function countblank(args: Value[], ctx: EvalContext): Value {
-  let n = 0;
+  let n = hiddenCells(args[0]!, ctx); // empty cells of a whole column beyond the used area
   for (const s of flatValues(args[0]!, ctx)) if (isEmpty(s) || s === '') n++;
   return n;
 }
@@ -134,13 +138,13 @@ export const MATH: FunctionDef[] = [
     name: 'MIN',
     minArgs: 1,
     maxArgs: 255,
-    impl: withNumbers((ns) => (ns.length === 0 ? 0 : Math.min(...ns))),
+    impl: withNumbers((ns) => (ns.length === 0 ? 0 : minOf(ns))),
   },
   {
     name: 'MAX',
     minArgs: 1,
     maxArgs: 255,
-    impl: withNumbers((ns) => (ns.length === 0 ? 0 : Math.max(...ns))),
+    impl: withNumbers((ns) => (ns.length === 0 ? 0 : maxOf(ns))),
   },
   { name: 'LARGE', minArgs: 2, maxArgs: 2, lift: [1], impl: kth(true) },
   { name: 'SMALL', minArgs: 2, maxArgs: 2, lift: [1], impl: kth(false) },

@@ -35,10 +35,8 @@ export function makeMatcher(criterion: Scalar, locale: Locale, today: number): M
   if (typeof criterion === 'number') return numberMatcher('=', criterion, locale, today);
   if (typeof criterion === 'boolean') return (c) => c === criterion;
   if (criterion instanceof ExcelError) return (c) => c instanceof ExcelError && c.code === criterion.code;
-  if (isEmpty(criterion)) {
-    // An empty criterion cell behaves like the criterion "" … but Excel matches 0? Use "".
-    return (c) => isEmpty(c) || c === '';
-  }
+  // Microsoft (COUNTIFS): a criterion that refers to an empty cell is treated as 0.
+  if (isEmpty(criterion)) return numberMatcher('=', 0, locale, today);
 
   const text = criterion;
   const m = /^(<=|>=|<>|=|<|>)?([\s\S]*)$/.exec(text)!;
