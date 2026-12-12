@@ -16,13 +16,29 @@ function Dialog(props: { label: string; onClose: () => void; children: ReactNode
       if (e.key === 'Escape') {
         e.stopPropagation();
         onCloseRef.current();
+        return;
+      }
+      if (e.key === 'Tab' && el) {
+        // Modal: the focus stays inside the dialog
+        const items = [...el.querySelectorAll<HTMLElement>('input, select, button')].filter(
+          (x) => !(x as HTMLButtonElement).disabled,
+        );
+        const first = items[0];
+        const last = items[items.length - 1];
+        if (e.shiftKey && document.activeElement === first) {
+          e.preventDefault();
+          last?.focus();
+        } else if (!e.shiftKey && document.activeElement === last) {
+          e.preventDefault();
+          first?.focus();
+        }
       }
     };
     el?.addEventListener('keydown', onKeyDown);
     return () => el?.removeEventListener('keydown', onKeyDown);
   }, []);
   return (
-    <div ref={ref} role="dialog" aria-label={props.label} className="xl-dialog">
+    <div ref={ref} role="dialog" aria-modal="true" aria-label={props.label} className="xl-dialog">
       {props.children}
     </div>
   );

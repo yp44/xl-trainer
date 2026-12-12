@@ -34,13 +34,15 @@ const MSG = {
   mixed:
     'La sélection mélange plusieurs types de valeurs : cette série n’est pas disponible dans le simulateur.',
   negative: 'La série passerait sous zéro : ce cas n’est pas disponible dans le simulateur.',
+  quarter:
+    'Les séries de trimestres (Q1 à Q4) reviennent à 1 après 4 dans Excel : elles ne sont pas disponibles dans le simulateur.',
   textSteps:
     'Ces textes ne forment pas une série régulière : ce cas n’est pas disponible dans le simulateur.',
 };
 
 type Kind =
   | { kind: 'copy' }
-  | { kind: 'unsupported' }
+  | { kind: 'unsupported'; message?: string }
   | { kind: 'num'; value: number }
   | { kind: 'date'; value: number }
   | { kind: 'time'; value: number }
@@ -84,6 +86,8 @@ function classify(d: CellData | undefined, locale: Locale): Kind {
     const index = all[list]!.findIndex((x) => x.toLowerCase() === v.toLowerCase());
     if (index >= 0) return { kind: 'list', list, index, style: caseStyle(v) };
   }
+  if (/^(q|qtr|quarter|t|trim|trimestre)\s*\d+$/i.test(v.trim()))
+    return { kind: 'unsupported', message: MSG.quarter };
   const m = /^(\D*?)(\d+)$/.exec(v);
   if (m) return { kind: 'textnum', prefix: m[1]!, n: Number(m[2]), width: m[2]!.length };
   if (/\d/.test(v)) return { kind: 'unsupported' };
@@ -124,7 +128,8 @@ function linear(xs: number[], step: number, count: number, backward: boolean): F
 export function planFill(source: (CellData | undefined)[], count: number, opts: FillOptions): FillPlan {
   const n = source.length;
   const kinds = source.map((d) => classify(d, opts.locale));
-  if (kinds.some((k) => k.kind === 'unsupported')) return { ok: false, message: MSG.digits };
+  const unsupported = kinds.find((k) => k.kind === 'unsupported') as { message?: string } | undefined;
+  if (unsupported) return { ok: false, message: unsupported.message ?? MSG.digits };
   if (kinds.every((k) => k.kind === 'copy')) return { ok: true, items: copies(n, count, opts.backward) };
   const first = kinds[0]!.kind;
   if (!kinds.every((k) => k.kind === first)) return { ok: false, message: MSG.mixed };

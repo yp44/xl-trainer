@@ -478,6 +478,10 @@ Je n'ai pas pu confirmer ces comportements dans une source Microsoft. Le moteur 
 47. Saisie de `#SPILL!` / `#PROPAGATION!` ou `#CALC!` au clavier : stockée en texte (supposé).
 48. Détection de l'en-tête dans la boîte de dialogue Trier (règle simple : première ligne en texte au-dessus de données non textuelles).
 49. Ctrl+Entrée sur une plage filtrée : refusé en attendant.
+50. Séries de trimestres (`Q1`…`Q4`, `T1`, `Trim 1`, `Trimestre 1`) : Excel revient à 1 après 4 ; libellés FR à vérifier. Refusées en attendant.
+51. Ctrl+A depuis une cellule vide voisine de données : feuille entière (supposé) ou zone de données ?
+52. Insertion d'une feuille : non annulable et vide l'historique d'annulation (supposé).
+53. Somme automatique avec une plage de nombres sélectionnée (Excel écrit le total à côté) : refusée en attendant.
 
 ## 9. Stratégie de tests de référence
 

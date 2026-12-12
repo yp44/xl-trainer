@@ -315,11 +315,12 @@ export function Spreadsheet({
     if (arrow && edit.mode === 'enter' && edit.origin === 'cell') {
       e.preventDefault();
       const [dr, dc] = arrow;
+      const move = (from: Pos) => (isCtrl(e) ? store.jumpFrom(from, dr, dc) : step(from, dr, dc));
       if (edit.point) {
-        const focus = step(edit.point.focus, dr, dc);
+        const focus = move(edit.point.focus);
         setEdit(applyPoint(edit, { ...edit.point, focus, anchor: e.shiftKey ? edit.point.anchor : focus }));
       } else if (canInsertReference(edit.text, caret, lang)) {
-        const p = step(active, dr, dc);
+        const p = move(active);
         setEdit(applyPoint(edit, { start: caret, end: caret, anchor: p, focus: p }));
       } else {
         commitEdit({ move: [dr, dc] });
@@ -336,10 +337,18 @@ export function Spreadsheet({
       if (!(e.target as HTMLElement).matches('[role="gridcell"]')) return;
     }
     const key = e.key;
-    const ctrl = isCtrl(e);
+    // AltGr is reported as Ctrl+Alt on Windows: it types characters, it is not a shortcut
+    const ctrl = isCtrl(e) && !e.altKey;
     const lower = key.toLowerCase();
     if (key !== 'Tab') releaseTab.current = false;
     const handled = () => e.preventDefault();
+    if (e.altKey && key === 'ArrowDown') {
+      handled();
+      const fa = store.filter?.area;
+      if (fa && active.row === fa.top && active.col >= fa.left && active.col <= fa.right)
+        setFilterCol(active.col - fa.left);
+      return;
+    }
     const arrow = ARROWS[key];
     if (arrow) {
       handled();
@@ -409,10 +418,11 @@ export function Spreadsheet({
       releaseTab.current = true;
       return;
     }
-    if (e.altKey && key === '=') {
+    if (e.altKey && !isCtrl(e) && key === '=') {
       handled();
-      if (!f.autosum) {
-        setMessage(DISABLED_MESSAGE);
+      const check = store.autosumCheck();
+      if (!check.ok) {
+        setMessage(check.message);
         return;
       }
       const text = store.autosumText();
@@ -449,11 +459,13 @@ export function Spreadsheet({
           store.selectAll();
           return;
         case 'c':
-          report(store.copy()); // the native copy event fills the system clipboard
+        case 'x': {
+          // On success the native copy/cut event fills the system clipboard
+          const r = lower === 'c' ? store.copy() : store.cut();
+          if (!r.ok) handled();
+          report(r);
           return;
-        case 'x':
-          report(store.cut());
-          return;
+        }
         case 'v':
           if (store.clipboard) {
             handled();
@@ -483,7 +495,7 @@ export function Spreadsheet({
       }
       return;
     }
-    if (key.length === 1 && !e.altKey) {
+    if (key.length === 1 && (!e.altKey || isCtrl(e))) {
       handled();
       startEdit(key, 'enter');
     }
@@ -540,6 +552,7 @@ export function Spreadsheet({
 
   const onHeaderMouseDown = (kind: 'row' | 'col', index: number, e: MouseEvent) => {
     if (e.button !== 0) return;
+    e.preventDefault(); // the focus stays on the active cell
     if (edit && !commitEdit({})) return;
     gridFocus.current = true;
     const full: Area =
@@ -726,10 +739,18 @@ export function Spreadsheet({
   return (
     <div className="xl-spreadsheet" style={style}>
       <div role="toolbar" aria-label="Outils de la feuille" className="xl-toolbar">
-        <button type="button" disabled={!store.canUndo()} onClick={() => run(() => store.undo())}>
+        <button
+          type="button"
+          disabled={!store.canUndo() || edit !== null}
+          onClick={() => run(() => store.undo())}
+        >
           Annuler
         </button>
-        <button type="button" disabled={!store.canRedo()} onClick={() => run(() => store.redo())}>
+        <button
+          type="button"
+          disabled={!store.canRedo() || edit !== null}
+          onClick={() => run(() => store.redo())}
+        >
           Rétablir
         </button>
         <button
@@ -759,9 +780,15 @@ export function Spreadsheet({
         <button
           type="button"
           aria-label="Somme automatique"
-          disabled={!f.autosum || !f.edit}
+          disabled={!f.autosum || !f.edit || edit !== null}
           title={f.autosum && f.edit ? 'Somme automatique (Alt+=)' : DISABLED_MESSAGE}
           onClick={() => {
+            const check = store.autosumCheck();
+            if (!check.ok) {
+              report(check);
+              backToGrid();
+              return;
+            }
             const text = store.autosumText();
             const a = store.autosumArea();
             const open = text.indexOf('(') + 1;
@@ -807,10 +834,12 @@ export function Spreadsheet({
           title={disabledTitle(f.sort && f.edit)}
           onClick={() => {
             if (edit && !commitEdit({})) return;
-            const a = store.area();
-            setSortArea(
-              a.top === a.bottom && a.left === a.right ? store.currentRegion(store.selection.active) : a,
-            );
+            const r = store.sortArea();
+            if (r.ok) setSortArea(r.area);
+            else {
+              report(r);
+              backToGrid();
+            }
           }}
         >
           Trier…
@@ -940,6 +969,7 @@ export function Spreadsheet({
       </p>
       <div
         ref={gridRef}
+        onCut={onCopy}
         role="grid"
         tabIndex={-1}
         aria-label={label}
@@ -965,7 +995,9 @@ export function Spreadsheet({
             aria-colindex={1}
             className="xl-corner"
             onMouseDown={(e) => {
-              if (e.button === 0 && (!edit || commitEdit({}))) {
+              if (e.button !== 0) return;
+              e.preventDefault();
+              if (!edit || commitEdit({})) {
                 backToGrid();
                 store.selectArea({ top: 0, left: 0, bottom: store.rows - 1, right: store.cols - 1 });
               }

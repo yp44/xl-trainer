@@ -241,8 +241,12 @@ export class WorkbookStore {
   private setSelection(sel: SheetSelection): void {
     this.selection = sel;
     this.bump();
-    this.emit({ type: 'selection', range: this.rangeText(), active: this.activeAddress() });
+    if (this.mutating > 0) this.selectionChanged = true;
+    else this.emit({ type: 'selection', range: this.rangeText(), active: this.activeAddress() });
   }
+
+  private mutating = 0;
+  private selectionChanged = false;
 
   selectCell(pos: Pos, extend = false): void {
     const p = this.clamp(pos);
@@ -298,6 +302,11 @@ export class WorkbookStore {
     return cur;
   }
 
+  /** Ctrl+arrow target from any cell (also used by the pointing mode of the editor). */
+  jumpFrom(from: Pos, dr: number, dc: number): Pos {
+    return this.jump(from, Math.sign(dr), Math.sign(dc));
+  }
+
   move(dr: number, dc: number, opts: { extend?: boolean; jump?: boolean } = {}): void {
     const base = opts.extend ? this.selection.focus : this.selection.active;
     const next = opts.jump ? this.jump(base, Math.sign(dr), Math.sign(dc)) : this.stepPos(base, dr, dc);
@@ -315,6 +324,19 @@ export class WorkbookStore {
     let { row, col } = this.selection.active;
     const h = a.bottom - a.top + 1;
     const w = a.right - a.left + 1;
+    const start = { row, col };
+    for (let guard = 0; guard < h * w; guard++) {
+      ({ row, col } = this.nextWithin(a, { row, col }, dr, dc));
+      if (!this.isRowHidden(row)) break;
+    }
+    if (this.isRowHidden(row)) ({ row, col } = start);
+    this.setSelection({ ...this.selection, active: { row, col } });
+  }
+
+  private nextWithin(a: Area, from: Pos, dr: number, dc: number): Pos {
+    let { row, col } = from;
+    const h = a.bottom - a.top + 1;
+    const w = a.right - a.left + 1;
     // Linear index: column-major for Enter, row-major for Tab
     if (dr !== 0) {
       let i = (col - a.left) * h + (row - a.top) + dr;
@@ -327,7 +349,7 @@ export class WorkbookStore {
       row = a.top + Math.floor(i / w);
       col = a.left + (i % w);
     }
-    this.setSelection({ ...this.selection, active: { row, col } });
+    return { row, col };
   }
 
   home(): void {
@@ -481,10 +503,16 @@ export class WorkbookStore {
     };
   }
 
-  private restore(s: Snapshot): void {
+  private restore(s: Snapshot, rollback = false): void {
     this.filters = new Map(s.filters.map(([k, f]) => [k, cloneFilter(f)]));
     this.wb.importState(s.wb);
     this.sheet = this.wb.hasSheet(s.sheet) ? s.sheet : this.wb.sheetNames()[0]!;
+    if (rollback) {
+      // A refused change leaves no trace: same selection, same clipboard, no event
+      this.selection = s.selection;
+      this.bump();
+      return;
+    }
     this.clipboard = null;
     this.setSelection(s.selection);
   }
@@ -493,16 +521,24 @@ export class WorkbookStore {
   private mutate(action: ActionName, fn: () => StoreResult): StoreResult {
     const before = this.snapshot();
     let result: StoreResult;
+    this.mutating++;
+    this.selectionChanged = false;
     try {
       result = this.wb.batch(fn);
     } catch (e) {
-      this.restore(before);
+      this.mutating--;
+      this.restore(before, true);
       throw e;
     }
+    this.mutating--;
     if (!result.ok) {
-      this.restore(before);
+      this.restore(before, true);
       return result;
     }
+    if (this.selectionChanged)
+      this.emit({ type: 'selection', range: this.rangeText(), active: this.activeAddress() });
+    // Like Excel, any other change cancels cut/copy mode; pasting a copy keeps it
+    if (action !== 'copyPaste') this.clipboard = null;
     this.undoStack.push({ action, before, after: this.snapshot() });
     this.redoStack = [];
     this.recordAction(action);
@@ -901,6 +937,17 @@ export class WorkbookStore {
     return null;
   }
 
+  /** AutoSum on a selected block (Excel writes the totals next to it): not available yet. */
+  autosumCheck(): StoreResult {
+    if (!this.features.autosum || !this.features.edit) return fail(DISABLED_MESSAGE);
+    const a = this.area();
+    if (a.top !== a.bottom || a.left !== a.right)
+      return fail(
+        'La somme automatique sur une plage sélectionnée n’est pas disponible dans le simulateur : sélectionne la cellule où écrire le total.',
+      );
+    return ok;
+  }
+
   autosumText(): string {
     const a = this.autosumArea();
     return `=${localizeFunction('SUM', this.language)}(${a ? formatArea(a) : ''})`;
@@ -926,6 +973,24 @@ export class WorkbookStore {
 
   // -------------------------------------------------------------------------------------------
   // Sort
+
+  /** Area the sort dialog works on, or a refusal when the selection cuts a table in two. */
+  sortArea(): { ok: true; area: Area } | { ok: false; message: string } {
+    if (!this.features.sort || !this.features.edit) return { ok: false, message: DISABLED_MESSAGE };
+    const a = this.area();
+    if (a.top === a.bottom && a.left === a.right)
+      return { ok: true, area: this.currentRegion(this.selection.active) };
+    const region = this.currentRegion(this.selection.active);
+    const inside =
+      region.top >= a.top && region.left >= a.left && region.bottom <= a.bottom && region.right <= a.right;
+    if (!inside)
+      return {
+        ok: false,
+        message:
+          'La sélection ne contient qu’une partie du tableau : trier seulement ces colonnes séparerait les lignes. Sélectionne une seule cellule du tableau, ou tout le tableau.',
+      };
+    return { ok: true, area: a };
+  }
 
   /** Header guess for the sort dialog: a first row of text above data that is not all text. */
   guessHeader(area: Area): boolean {
@@ -1050,7 +1115,10 @@ export class WorkbookStore {
     if (!f) return [];
     const c = f.area.left + col;
     const seen = new Map<string, Scalar>();
+    const others = [...f.columns].filter(([k]) => k !== col);
     for (let r = f.area.top + 1; r <= f.area.bottom; r++) {
+      if (others.some(([k, labels]) => !labels.includes(this.label({ row: r, col: f.area.left + k }))))
+        continue;
       const l = this.label({ row: r, col: c });
       if (!seen.has(l)) seen.set(l, this.valueAt({ row: r, col: c }));
     }
@@ -1105,11 +1173,14 @@ export class WorkbookStore {
     let n = this.wb.sheetNames().length + 1;
     while (this.wb.hasSheet(`${base}${n}`)) n++;
     const name = `${base}${n}`;
-    return this.mutate('sheet', () => {
-      this.wb.addSheet(name);
-      this.setSheet(name);
-      return ok;
-    });
+    // Excel cannot undo inserting a sheet, and the undo history is lost
+    this.wb.addSheet(name);
+    this.setSheet(name);
+    this.undoStack = [];
+    this.redoStack = [];
+    this.clipboard = null;
+    this.recordAction('sheet');
+    return ok;
   }
 
   setSheet(name: string): void {
