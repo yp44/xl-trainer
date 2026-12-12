@@ -184,7 +184,7 @@ interface Perturbation {
 }
 ```
 
-Principe de validation : **on compare les valeurs calculées, pas le texte**. Toute formule équivalente est acceptée. Avec `expected.formula`, le résultat attendu est recalculé dans chaque scénario de perturbation : une formule juste « par hasard » (ex. `=150` ou une plage décalée qui donne le même total) est détectée.
+Principe de validation : **on compare les valeurs calculées, pas le texte**. Toute formule équivalente est acceptée. Avec `expected.formula`, le résultat attendu est recalculé dans chaque scénario de perturbation : une formule juste « par hasard » (ex. `=150` ou une plage décalée qui donne le même total) est détectée. Un résultat qui déborde (`=UNIQUE(B2:B11)` en F2) est comparé sur toute sa plage de débordement : même taille, mêmes valeurs.
 
 ### 6.3 Type 2 : manipulation de feuille
 
@@ -500,7 +500,9 @@ test('total Nord', () => {
 
 Pour un exercice de formule, `testExercise` (comme l'application) refuse aussi une réponse obtenue en modifiant les données de départ, et une formule sans référence alors que la formule attendue en a (`=150`) donne le diagnostic `hardcoded-value`, même sans perturbation. Une valeur d'erreur Excel est acceptée si c'est le résultat attendu. Avec `expected.values`, chaque cellule de la cible doit avoir une valeur attendue.
 
-Pour une tâche d'un défi, les autres tâches sont d'abord remplies avec la solution officielle (les tâches s'enchaînent). L'option `message` est comparée au texte tel que l'élève le lit avec les fonctions en français (`{err:REF}` devient `#REF!`, `{fn:SUM}` devient `SOMME`) et au texte brut. La solution officielle d'une manipulation compte comme ayant utilisé les actions demandées (`usedAction`).
+Pour une tâche d'un défi, les autres tâches sont d'abord remplies avec la solution officielle (les tâches s'enchaînent). L'option `message` est comparée au texte tel que l'élève le lit avec les fonctions en français (`{err:REF}` devient `#REF!`, `{fn:SUM}` devient `SOMME`) et au texte brut. La solution officielle d'une manipulation compte comme ayant utilisé les actions demandées (`usedAction`). Avant une tâche de manipulation, les cellules des tâches précédentes sont remplies sans leurs formats : la mise en forme peut être ce que la tâche demande.
+
+Dans une `CellSpec`, une formule peut porter un format (`{ v: '=EOMONTH(A2,0)', format: 'date' }`), et la chaîne vide `''` vide la cellule (utile dans `solution.apply`).
 
 Une saisie refusée par le simulateur (syntaxe invalide) compte comme rejetée, sauf si un diagnostic ou un message est attendu.
 

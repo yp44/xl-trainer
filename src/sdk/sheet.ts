@@ -95,6 +95,7 @@ export function specRaw(spec: CellSpec, language: Locale = 'fr'): string | numbe
 export function specScalar(spec: CellSpec, language: Locale = 'fr'): string | number | boolean {
   const obj: CellSpecObject = typeof spec === 'object' ? spec : { v: spec };
   const v = specRaw(spec, language);
+  if (typeof v === 'string' && v.startsWith('=')) return v;
   if (typeof v === 'string' && (obj.format === 'date' || obj.format === 'longDate')) return isoToSerial(v);
   if (typeof v === 'string' && obj.format === 'time') return timeToFraction(v);
   return v;
@@ -107,9 +108,15 @@ export function applyCells(wb: Workbook, sheet: string, cells: Record<string, Ce
       if (!parseAddress(addr)) throw new Error(`Adresse invalide : ${addr}`);
       const obj: CellSpecObject = typeof spec === 'object' ? spec : { v: spec };
       let v = specRaw(spec, wb.locale);
-      if (typeof v === 'string' && (obj.format === 'date' || obj.format === 'longDate')) v = isoToSerial(v);
-      else if (typeof v === 'string' && obj.format === 'time') v = timeToFraction(v);
-      if (typeof v === 'string' && v.startsWith('=')) {
+      // A formula with a date format ({ v: '=EOMONTH(A2,0)', format: 'date' }) stays a formula.
+      const formula = typeof v === 'string' && v.startsWith('=');
+      if (!formula && typeof v === 'string' && (obj.format === 'date' || obj.format === 'longDate'))
+        v = isoToSerial(v);
+      else if (!formula && typeof v === 'string' && obj.format === 'time') v = timeToFraction(v);
+      if (v === '') {
+        // An empty string clears the cell, as Delete does (a solution that empties a cell).
+        wb.clear(sheet, addr);
+      } else if (typeof v === 'string' && v.startsWith('=')) {
         const r = wb.setFormula(sheet, addr, v, 'en');
         if (!r.ok) throw new Error(`Formule canonique invalide en ${addr} : ${v} (${r.error.message})`);
       } else {

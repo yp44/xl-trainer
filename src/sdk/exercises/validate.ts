@@ -147,7 +147,17 @@ function compareTargets(
   targets: string[],
   tolerance?: number,
 ): string[] {
-  return targets.filter((t) => !sameValue(a.getValue(sheet, t), b.getValue(sheet, t), tolerance));
+  return targets.filter((t) => {
+    if (!sameValue(a.getValue(sheet, t), b.getValue(sheet, t), tolerance)) return true;
+    // A dynamic array result is compared on its whole spill range.
+    const ra = a.spillRange(sheet, t);
+    const rb = b.spillRange(sheet, t);
+    if (ra !== rb) return true;
+    if (!ra) return false;
+    return cellsOf(parseArea(ra)!).some(
+      (c) => !sameValue(a.getValue(sheet, c), b.getValue(sheet, c), tolerance),
+    );
+  });
 }
 
 /** Areas of two formulas with the same structure, paired; null when the structure differs. */
