@@ -11,7 +11,23 @@ export type SolutionAction =
   | { set: Record<string, CellSpec> }
   | { select: string }
   /** Filters `range` (header row included) to the rows whose `column` shows one of `show`. */
-  | { filter: { range: string; column: string; show: string[] } };
+  | { filter: { range: string; column: string; show: string[] } }
+  /** Selects `range` then runs the command, e.g. { structure: 'insertRows', range: '4:4' }. */
+  | {
+      structure:
+        | 'insertRows'
+        | 'deleteRows'
+        | 'insertCols'
+        | 'deleteCols'
+        | 'hideRows'
+        | 'unhideRows'
+        | 'hideCols'
+        | 'unhideCols';
+      range: string;
+    }
+  | { columnWidth: string; px: number }
+  | { renameSheet: string; to: string }
+  | { moveSheet: string; index: number };
 
 export interface ExerciseBase {
   /** Unique in the module and stable: it is the progress key. */
@@ -71,6 +87,16 @@ export interface SheetSnapshot {
   display(address: string): string;
   format(address: string): string;
   selection: string;
+  /** Sheet names in tab order. */
+  sheetNames: string[];
+  /** Name of the sheet shown. */
+  sheet: string;
+  /** Rows hidden by hand on the sheet shown, 1-based. */
+  hiddenRows: number[];
+  /** Columns hidden on the sheet shown, as letters. */
+  hiddenCols: string[];
+  /** Column width in pixels (110 by default). */
+  columnWidth(col: string): number;
 }
 
 export interface History {
@@ -91,9 +117,24 @@ export type SheetCheck = WithMessage<
   | { kind: 'format'; range: string; format: NumberFormatSpec }
   | { kind: 'sorted'; range: string; by: { col: string; order: 'asc' | 'desc' }[]; header?: boolean }
   | { kind: 'filtered'; range: string; visibleRows: number[] }
+  /** Exactly these rows (1-based) and columns are hidden by hand on the sheet shown. */
+  | { kind: 'hidden'; rows?: number[]; cols?: string[] }
+  /** The sheets, in tab order. */
+  | { kind: 'sheets'; names: string[] }
   | {
       kind: 'usedAction';
-      action: 'fillHandle' | 'f4' | 'copyPaste' | 'autosum' | 'sort' | 'filter' | 'format';
+      action:
+        | 'fillHandle'
+        | 'f4'
+        | 'copyPaste'
+        | 'autosum'
+        | 'sort'
+        | 'filter'
+        | 'format'
+        | 'insertDelete'
+        | 'hide'
+        | 'columnWidth'
+        | 'sheet';
     }
   | { kind: 'custom'; id: string; check: (s: SheetSnapshot, h: History) => CheckResult }
 >;

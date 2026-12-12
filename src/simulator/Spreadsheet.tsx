@@ -21,7 +21,14 @@ import { colToLetters, formatArea, type Area } from '../engine/address';
 import { formatValue } from '../engine/numberFormat';
 import { DISABLED_MESSAGE } from '../workbook/features';
 import type { ActionName, Pos, StoreEvent, StoreResult, WorkbookStore } from '../workbook/store';
-import { FilterDialog, SortDialog } from './Dialogs';
+import {
+  CommandMenu,
+  FilterDialog,
+  MoveSheetDialog,
+  SortDialog,
+  WidthDialog,
+  type MenuItem,
+} from './Dialogs';
 import { explainError } from './errorHelp';
 import { FORMAT_CHOICES } from './formats';
 import {
@@ -71,7 +78,18 @@ interface EditState {
   action?: ActionName;
 }
 
-type Drag = { kind: 'select' } | { kind: 'point' } | { kind: 'fill'; source: Area; target: Area } | null;
+type Drag =
+  | { kind: 'select' }
+  | { kind: 'point' }
+  | { kind: 'fill'; source: Area; target: Area }
+  | { kind: 'resize'; col: number; startX: number; startWidth: number; width: number }
+  | null;
+
+type Menu =
+  | { kind: 'toolbar' }
+  | { kind: 'row' | 'col'; x: number; y: number }
+  | { kind: 'tab'; sheet: string; x: number; y: number }
+  | null;
 
 const ARROWS: Record<string, [number, number]> = {
   ArrowUp: [-1, 0],
@@ -120,10 +138,16 @@ export function Spreadsheet({
   const [drag, setDrag] = useState<Drag>(null);
   const [filterCol, setFilterCol] = useState<number | null>(null);
   const [sortArea, setSortArea] = useState<Area | null>(null);
+  const [menu, setMenu] = useState<Menu>(null);
+  const [widthOpen, setWidthOpen] = useState(false);
+  const [renaming, setRenaming] = useState<{ sheet: string; text: string } | null>(null);
+  const [moving, setMoving] = useState<string | null>(null);
 
   const gridRef = useRef<HTMLDivElement>(null);
   const editorRef = useRef<HTMLInputElement>(null);
   const barRef = useRef<HTMLInputElement>(null);
+  const renameRef = useRef<HTMLInputElement>(null);
+  const menuButtonRef = useRef<HTMLButtonElement>(null);
   const gridFocus = useRef(false);
   const releaseTab = useRef(false);
   const pendingCaret = useRef<number | null>(null);
@@ -154,13 +178,41 @@ export function Spreadsheet({
       const cell = gridRef.current?.querySelector<HTMLElement>('[role="gridcell"][tabindex="0"]');
       if (cell && document.activeElement !== cell) cell.focus();
     }
-  }, [edit, version, filterCol, sortArea]);
+  }, [edit, version, filterCol, sortArea, menu, widthOpen, moving, renaming]);
+
+  // The tab being renamed gets the focus, its name selected (as in Excel).
+  const renamingSheet = renaming?.sheet;
+  useEffect(() => {
+    if (renamingSheet === undefined) return;
+    renameRef.current?.focus();
+    renameRef.current?.select();
+  }, [renamingSheet]);
 
   // Drags end anywhere in the page.
+  useEffect(() => {
+    if (drag?.kind !== 'resize') return;
+    const moveResize = (e: globalThis.MouseEvent) =>
+      setDrag((d) =>
+        d?.kind === 'resize'
+          ? { ...d, width: Math.max(0, Math.round(d.startWidth + e.clientX - d.startX)) }
+          : d,
+      );
+    window.addEventListener('mousemove', moveResize);
+    return () => window.removeEventListener('mousemove', moveResize);
+  }, [drag?.kind]);
+
   useEffect(() => {
     if (!drag) return;
     const up = (e: globalThis.MouseEvent) => {
       setDrag(null);
+      if (drag.kind === 'resize') {
+        if (drag.width !== drag.startWidth) {
+          const r = store.setColumnWidth(drag.col, drag.width);
+          setMessage(r.ok ? '' : r.message);
+        }
+        gridFocus.current = true;
+        return;
+      }
       if (drag.kind === 'fill') {
         const r = store.fill(drag.target, { ctrl: isCtrl(e) });
         setMessage(r.ok ? '' : r.message);
@@ -234,7 +286,7 @@ export function Spreadsheet({
       return false;
     }
     setEdit(null);
-    setMessage('');
+    setMessage(r.note ?? '');
     backToGrid();
     if (after.within) store.moveWithin(after.within[0], after.within[1]);
     if (after.move) store.move(after.move[0], after.move[1]);
@@ -579,6 +631,25 @@ export function Spreadsheet({
     }
   };
 
+  /** Right-click on a header: selects the row or column unless it is already selected, then the menu. */
+  const onHeaderContextMenu = (kind: 'row' | 'col', index: number, e: MouseEvent) => {
+    if (!f.insertDelete) return;
+    e.preventDefault();
+    if (edit && !commitEdit({})) return;
+    const a = store.area();
+    const inside =
+      kind === 'col'
+        ? a.top === 0 && a.bottom === store.rows - 1 && index >= a.left && index <= a.right
+        : a.left === 0 && a.right === store.cols - 1 && index >= a.top && index <= a.bottom;
+    if (!inside)
+      store.selectArea(
+        kind === 'col'
+          ? { top: 0, left: index, bottom: store.rows - 1, right: index }
+          : { top: index, left: 0, bottom: index, right: store.cols - 1 },
+      );
+    setMenu({ kind, x: e.clientX, y: e.clientY });
+  };
+
   // -------------------------------------------------------------------------------------------
   // Toolbar actions
 
@@ -615,8 +686,68 @@ export function Spreadsheet({
 
   const markedSet = new Set(marked ?? []);
   const visibleRows: number[] = [];
-  for (let r = 0; r < store.rows; r++) if (!store.isRowHidden(r)) visibleRows.push(r);
+  for (let r = 0; r < store.rows; r++) if (store.isRowVisible(r)) visibleRows.push(r);
+  const visibleCols: number[] = [];
+  for (let c = 0; c < store.cols; c++) if (!store.isColHidden(c)) visibleCols.push(c);
+  const widthOf = (c: number) =>
+    drag?.kind === 'resize' && drag.col === c ? drag.width : store.columnWidth(c);
   const style = { ...themeCssVariables(), '--xl-cols': store.cols } as CSSProperties;
+  const gridStyle: CSSProperties = {
+    gridTemplateColumns: `44px ${visibleCols.map((c) => `${widthOf(c)}px`).join(' ')}`,
+  };
+
+  const closeMenu = () => {
+    const fromToolbar = menu?.kind === 'toolbar';
+    setMenu(null);
+    if (fromToolbar) {
+      gridFocus.current = false;
+      menuButtonRef.current?.focus();
+    } else backToGrid();
+  };
+  const pick = (fn: () => StoreResult) => {
+    setMenu(null);
+    run(fn);
+  };
+  const openWidth = () => {
+    if (edit && !commitEdit({})) return;
+    setMenu(null);
+    setWidthOpen(true);
+  };
+  // Ribbon labels (Accueil > Insérer, Supprimer, Format) in the toolbar menu…
+  const ribbonItems: MenuItem[] = [
+    { label: 'Insérer des lignes dans la feuille', onSelect: () => pick(() => store.insertRows()) },
+    { label: 'Insérer des colonnes dans la feuille', onSelect: () => pick(() => store.insertCols()) },
+    { label: 'Supprimer des lignes dans la feuille', onSelect: () => pick(() => store.deleteRows()) },
+    { label: 'Supprimer des colonnes dans la feuille', onSelect: () => pick(() => store.deleteCols()) },
+    { label: 'Masquer les lignes', onSelect: () => pick(() => store.hideRows()) },
+    { label: 'Masquer les colonnes', onSelect: () => pick(() => store.hideCols()) },
+    { label: 'Afficher les lignes', onSelect: () => pick(() => store.unhideRows()) },
+    { label: 'Afficher les colonnes', onSelect: () => pick(() => store.unhideCols()) },
+    { label: 'Largeur de colonne…', onSelect: openWidth },
+  ];
+  // …and the short labels of Excel's right-click menu on the headers
+  const rowItems: MenuItem[] = [
+    { label: 'Insérer', onSelect: () => pick(() => store.insertRows()) },
+    { label: 'Supprimer', onSelect: () => pick(() => store.deleteRows()) },
+    { label: 'Masquer', onSelect: () => pick(() => store.hideRows()) },
+    { label: 'Afficher', onSelect: () => pick(() => store.unhideRows()) },
+  ];
+  const colItems: MenuItem[] = [
+    { label: 'Insérer', onSelect: () => pick(() => store.insertCols()) },
+    { label: 'Supprimer', onSelect: () => pick(() => store.deleteCols()) },
+    { label: 'Masquer', onSelect: () => pick(() => store.hideCols()) },
+    { label: 'Afficher', onSelect: () => pick(() => store.unhideCols()) },
+    { label: 'Largeur de colonne…', onSelect: openWidth },
+  ];
+  const commitRename = (keepOnError: boolean) => {
+    if (!renaming) return;
+    const r = store.renameSheet(renaming.sheet, renaming.text);
+    report(r);
+    if (r.ok || !keepOnError) {
+      setRenaming(null);
+      backToGrid();
+    }
+  };
 
   const cell = (r: number, c: number) => {
     const p = { row: r, col: c };
@@ -865,6 +996,28 @@ export function Spreadsheet({
         >
           Filtrer
         </button>
+        <button
+          ref={menuButtonRef}
+          type="button"
+          aria-haspopup="menu"
+          aria-expanded={menu?.kind === 'toolbar'}
+          disabled={!f.insertDelete}
+          title={disabledTitle(f.insertDelete)}
+          onClick={() => {
+            if (edit && !commitEdit({})) return;
+            setMenu(menu?.kind === 'toolbar' ? null : { kind: 'toolbar' });
+          }}
+        >
+          Lignes et colonnes ▾
+        </button>
+        {menu?.kind === 'toolbar' && (
+          <CommandMenu
+            label="Lignes et colonnes"
+            items={ribbonItems}
+            onClose={closeMenu}
+            anchor={menuButtonRef}
+          />
+        )}
       </div>
 
       <div className="xl-formula-row">
@@ -990,6 +1143,7 @@ export function Spreadsheet({
         aria-colcount={store.cols + 1}
         aria-multiselectable="true"
         className="xl-grid"
+        style={gridStyle}
         onKeyDown={onGridKeyDown}
         onCopy={onCopy}
         onPaste={onPaste}
@@ -1017,16 +1171,34 @@ export function Spreadsheet({
           >
             <span className="xl-visually-hidden">Tout sélectionner</span>
           </div>
-          {Array.from({ length: store.cols }, (_, c) => (
+          {visibleCols.map((c) => (
             <div
               key={c}
               role="columnheader"
               tabIndex={-1}
               aria-colindex={c + 2}
-              className={`xl-col-header${c >= area.left && c <= area.right ? ' xl-header-selected' : ''}`}
+              className={`xl-col-header${c >= area.left && c <= area.right ? ' xl-header-selected' : ''}${c > 0 && store.isColHidden(c - 1) ? ' xl-hidden-before' : ''}`}
               onMouseDown={(e) => onHeaderMouseDown('col', c, e)}
+              onContextMenu={(e) => onHeaderContextMenu('col', c, e)}
             >
               {colToLetters(c)}
+              {f.insertDelete && (
+                // Mouse only, hidden from assistive technologies: the keyboard alternative is
+                // « Largeur de colonne… » in the menus
+                <span
+                  aria-hidden="true"
+                  data-resize={colToLetters(c)}
+                  className="xl-col-resize"
+                  onMouseDown={(e) => {
+                    if (e.button !== 0) return;
+                    e.preventDefault();
+                    e.stopPropagation();
+                    if (edit && !commitEdit({})) return;
+                    const w = store.columnWidth(c);
+                    setDrag({ kind: 'resize', col: c, startX: e.clientX, startWidth: w, width: w });
+                  }}
+                />
+              )}
             </div>
           ))}
         </div>
@@ -1036,12 +1208,13 @@ export function Spreadsheet({
               role="rowheader"
               tabIndex={-1}
               aria-colindex={1}
-              className={`xl-row-header${r >= area.top && r <= area.bottom ? ' xl-header-selected' : ''}${filter && store.isRowHidden(r + 1) ? ' xl-hidden-after' : ''}`}
+              className={`xl-row-header${r >= area.top && r <= area.bottom ? ' xl-header-selected' : ''}${r + 1 < store.rows && !store.isRowVisible(r + 1) ? ' xl-hidden-after' : ''}${r > 0 && !store.isRowVisible(r - 1) && visibleRows[0] === r ? ' xl-hidden-before' : ''}`}
               onMouseDown={(e) => onHeaderMouseDown('row', r, e)}
+              onContextMenu={(e) => onHeaderContextMenu('row', r, e)}
             >
               {r + 1}
             </div>
-            {Array.from({ length: store.cols }, (_, c) => cell(r, c))}
+            {visibleCols.map((c) => cell(r, c))}
           </div>
         ))}
       </div>
@@ -1049,19 +1222,79 @@ export function Spreadsheet({
       {f.sheets && (
         <div className="xl-tabs">
           <div role="tablist" aria-label="Feuilles">
-            {store.wb.sheetNames().map((name) => (
-              <button
-                key={name}
-                type="button"
-                role="tab"
-                aria-selected={name === store.sheet}
-                onClick={() => run(() => store.setSheet(name))}
-              >
-                {name}
-              </button>
-            ))}
+            {store.wb.sheetNames().map((name) =>
+              renaming?.sheet === name ? (
+                <input
+                  key={name}
+                  ref={renameRef}
+                  aria-label={`Nouveau nom de la feuille ${name}`}
+                  className="xl-tab-rename"
+                  value={renaming.text}
+                  maxLength={40}
+                  onChange={(e) => setRenaming({ sheet: name, text: e.target.value })}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      e.preventDefault();
+                      commitRename(true);
+                    } else if (e.key === 'Escape') {
+                      e.preventDefault();
+                      setRenaming(null);
+                      backToGrid();
+                    }
+                  }}
+                  onBlur={() => commitRename(false)}
+                />
+              ) : (
+                <button
+                  key={name}
+                  type="button"
+                  role="tab"
+                  aria-selected={name === store.sheet}
+                  draggable
+                  onClick={() => run(() => store.setSheet(name))}
+                  onDoubleClick={() => {
+                    if (edit && !commitEdit({})) return;
+                    setRenaming({ sheet: name, text: name });
+                  }}
+                  onContextMenu={(e) => {
+                    e.preventDefault();
+                    setMenu({ kind: 'tab', sheet: name, x: e.clientX, y: e.clientY });
+                  }}
+                  onKeyDown={(e) => {
+                    // Maj+F10 or the menu key: the tab's menu, below the tab
+                    if (e.key === 'ContextMenu' || (e.shiftKey && e.key === 'F10')) {
+                      e.preventDefault();
+                      const r = e.currentTarget.getBoundingClientRect();
+                      setMenu({ kind: 'tab', sheet: name, x: r.left, y: r.bottom });
+                    }
+                  }}
+                  onDragStart={(e) => e.dataTransfer.setData('text/x-xl-sheet', name)}
+                  onDragOver={(e) => e.preventDefault()}
+                  onDrop={(e) => {
+                    e.preventDefault();
+                    const moved = e.dataTransfer.getData('text/x-xl-sheet');
+                    if (!moved || moved === name) return;
+                    const others = store.wb.sheetNames().filter((n) => n !== moved);
+                    run(() => store.moveSheet(moved, others.indexOf(name)));
+                  }}
+                >
+                  {name}
+                </button>
+              ),
+            )}
           </div>
-          <button type="button" aria-label="Nouvelle feuille" onClick={() => run(() => store.addSheet())}>
+          <button
+            type="button"
+            aria-label="Nouvelle feuille"
+            onClick={() => run(() => store.addSheet())}
+            // A tab dropped on « + » goes last
+            onDragOver={(e) => e.preventDefault()}
+            onDrop={(e) => {
+              e.preventDefault();
+              const moved = e.dataTransfer.getData('text/x-xl-sheet');
+              if (moved) run(() => store.moveSheet(moved, store.wb.sheetNames().length - 1));
+            }}
+          >
             +
           </button>
         </div>
@@ -1091,6 +1324,70 @@ export function Spreadsheet({
           }}
           onClose={() => {
             setFilterCol(null);
+            backToGrid();
+          }}
+        />
+      )}
+      {(menu?.kind === 'row' || menu?.kind === 'col') && (
+        <CommandMenu
+          label={menu.kind === 'row' ? 'Lignes' : 'Colonnes'}
+          items={menu.kind === 'row' ? rowItems : colItems}
+          position={{ x: menu.x, y: menu.y }}
+          onClose={closeMenu}
+        />
+      )}
+      {menu?.kind === 'tab' && (
+        <CommandMenu
+          label={`Feuille ${menu.sheet}`}
+          position={{ x: menu.x, y: menu.y }}
+          onClose={closeMenu}
+          items={[
+            {
+              label: 'Renommer',
+              onSelect: () => {
+                setMenu(null);
+                setRenaming({ sheet: menu.sheet, text: menu.sheet });
+              },
+            },
+            {
+              label: 'Déplacer…',
+              onSelect: () => {
+                setMenu(null);
+                setMoving(menu.sheet);
+              },
+            },
+          ]}
+        />
+      )}
+      {widthOpen && (
+        <WidthDialog
+          columns={
+            area.left === area.right
+              ? colToLetters(area.left)
+              : `${colToLetters(area.left)}:${colToLetters(area.right)}`
+          }
+          width={store.columnWidth(area.left)}
+          onApply={(px) => {
+            setWidthOpen(false);
+            // The dialog applies to every column of the selection, as in Excel
+            run(() => store.setColumnWidths(area.left, area.right, px));
+          }}
+          onClose={() => {
+            setWidthOpen(false);
+            backToGrid();
+          }}
+        />
+      )}
+      {moving && (
+        <MoveSheetDialog
+          sheet={moving}
+          sheets={store.wb.sheetNames()}
+          onMove={(index) => {
+            setMoving(null);
+            run(() => store.moveSheet(moving, index));
+          }}
+          onClose={() => {
+            setMoving(null);
             backToGrid();
           }}
         />

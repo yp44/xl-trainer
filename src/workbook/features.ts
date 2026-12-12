@@ -10,7 +10,7 @@ export interface FeatureFlags {
   sort?: boolean;
   filter?: boolean;
   formats?: boolean;
-  /** Insert/delete rows and columns: not available in the simulator yet. */
+  /** Insert, delete and hide rows and columns, column widths. */
   insertDelete?: boolean;
   sheets?: boolean;
   autosum?: boolean;

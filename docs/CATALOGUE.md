@@ -356,3 +356,13 @@ Les fiches **F23 à F27** (`fonction-filtre-trier-unique`, `fonction-trouve-cher
 - NOMPROPRE : le QCM utilise l’apostrophe droite ('), celle que produit le clavier dans une formule.
 - Une cellule au format Texte garde une formule comme texte, comme dans Excel : les résultats de SUBSTITUE ne sont donc pas pré-formatés en Texte.
 
+## 14. Lignes, colonnes et feuilles (D9)
+
+Le module **D9** (`lignes-colonnes-feuilles`) complète le parcours débutant. Le simulateur sait maintenant insérer et supprimer des lignes et des colonnes (références ajustées comme dans Excel, voir FONCTIONS.md §7.6), les masquer et les afficher, régler la largeur des colonnes, et renommer ou déplacer les onglets. Choix et limites :
+
+- Les commandes sont dans le menu « Lignes et colonnes » de la barre d'outils (libellés du ruban d'Excel) et dans le clic droit sur les en-têtes (libellés courts du menu contextuel : « Insérer », « Supprimer », « Masquer », « Afficher ») ; la largeur se règle en faisant glisser le bord d'un en-tête ou avec « Largeur de colonne… », en pixels (Excel compte en caractères, ce que la leçon signale).
+- L'extension automatique d'une plage à un nombre saisi juste après sa fin n'est pas simulée : le simulateur affiche une note à la place, et la leçon la mentionne sans l'exercer.
+- Les opérations sur plusieurs cellules (copier, couper, coller, effacer, mettre en forme, recopier, trier, Ctrl+Entrée) sont refusées quand la sélection contient des cellules masquées à la main, car Excel agit aussi sur elles. Masquer des lignes d'un tableau filtré, ou filtrer un tableau qui en contient, est aussi refusé.
+- La suppression d'une feuille n'est pas proposée (les formules qui lisent la feuille supprimée deviennent `#REF!` d'une façon que le modèle de formule ne représente pas encore à l'identique). Elle n'est pas dans les objectifs du module.
+- Les brouillons gardent les lignes et colonnes masquées, les largeurs, les noms définis, et le nom et l'ordre des feuilles (chaque feuille de l'exercice est retrouvée par sa position d'origine).
+- Les largeurs `columnWidths` des feuilles des modules sont maintenant appliquées (elles étaient ignorées jusqu'ici).

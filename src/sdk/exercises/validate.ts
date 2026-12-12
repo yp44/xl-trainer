@@ -4,7 +4,7 @@
  * the formula on a copy of the workbook with changed data; the student's sheet is never modified.
  */
 import { walk, type Ast } from '../../engine/ast';
-import { formatAddress, parseAddress, parseArea, type Area } from '../../engine/address';
+import { colToLetters, formatAddress, parseAddress, parseArea, type Area } from '../../engine/address';
 import { parseFormula, printFormula } from '../../engine/formula';
 import { CONVENTIONS, type Locale } from '../../engine/locale/locale';
 import { parseNumericText } from '../../engine/textNumber';
@@ -617,6 +617,11 @@ export function snapshotOf(store: WorkbookStore): SheetSnapshot {
     display: (a) => wb.getDisplay(sheet, a, store.language),
     format: (a) => wb.getFormat(sheet, a),
     selection: store.rangeText(),
+    sheetNames: wb.sheetNames(),
+    sheet,
+    hiddenRows: store.hiddenRows().map((r) => r + 1),
+    hiddenCols: store.hiddenCols().map(colToLetters),
+    columnWidth: (c) => store.columnWidth(parseAddress(`${c}1`)!.col),
   };
 }
 
@@ -744,6 +749,34 @@ function checkOne(
       const same = visible.length === c.visibleRows.length && visible.every((v, i) => v === c.visibleRows[i]);
       return same ? pass : fail('Les lignes affichées ne sont pas celles attendues : vérifie ton filtre.');
     }
+    case 'hidden': {
+      const rows = store.hiddenRows().map((r) => r + 1);
+      const cols = store.hiddenCols().map(colToLetters);
+      const wantRows = [...(c.rows ?? [])].sort((x, y) => x - y);
+      const wantCols = (c.cols ?? [])
+        .map((l) => parseAddress(`${l}1`)!.col)
+        .sort((x, y) => x - y)
+        .map(colToLetters);
+      const same = (x: unknown[], y: unknown[]) => x.length === y.length && x.every((v, i) => v === y[i]);
+      if (!same(cols, wantCols))
+        return fail(
+          wantCols.length
+            ? `Les colonnes masquées doivent être : ${wantCols.join(', ')}.`
+            : 'Aucune colonne ne doit être masquée.',
+        );
+      if (!same(rows, wantRows))
+        return fail(
+          wantRows.length
+            ? `Les lignes masquées doivent être : ${wantRows.join(', ')}.`
+            : 'Aucune ligne ne doit être masquée.',
+        );
+      return pass;
+    }
+    case 'sheets': {
+      const names = wb.sheetNames();
+      const same = names.length === c.names.length && names.every((n, i) => n === c.names[i]);
+      return same ? pass : fail(`Les onglets doivent être, dans l'ordre : ${c.names.join(', ')}.`);
+    }
     case 'usedAction': {
       const labels: Record<string, string> = {
         fillHandle: 'la poignée de recopie',
@@ -753,6 +786,10 @@ function checkOne(
         sort: 'le tri',
         filter: 'le filtre',
         format: 'le menu des formats',
+        insertDelete: "l'insertion ou la suppression de lignes ou de colonnes",
+        hide: 'la commande Masquer',
+        columnWidth: 'le redimensionnement des colonnes',
+        sheet: 'les onglets des feuilles',
       };
       return store.usedActions().includes(c.action)
         ? pass

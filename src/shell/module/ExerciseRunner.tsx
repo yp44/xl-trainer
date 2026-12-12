@@ -14,7 +14,7 @@ import {
 import { ModuleHostContext } from '../../sdk/host';
 import { RichText } from '../../sdk/richText';
 import { applySolution as applySolutionActions } from '../../sdk/exercises/solution';
-import { createSheetStore, restoreWorkbook, serializeWorkbook } from '../../sdk/sheet';
+import { createSheetStore, restoreStore, serializeStore } from '../../sdk/sheet';
 import { Spreadsheet } from '../../simulator/Spreadsheet';
 import type { WorkbookStore } from '../../workbook/store';
 import { useShell } from '../context';
@@ -96,7 +96,7 @@ export function ExerciseRunner({ entry, exercise }: { entry: RegistryEntry; exer
     if (!spec) return null;
     const features = exercise.type === 'quiz' ? READ_ONLY : exercise.features;
     const s = createSheetStore(withToday(spec, today), { language, ...(features ? { features } : {}) });
-    if (withDraft && initialDraft && !restoreWorkbook(s.wb, initialDraft.sheet)) storage.remove(draftKey);
+    if (withDraft && initialDraft && !restoreStore(s, initialDraft.sheet)) storage.remove(draftKey);
     return s;
   };
 
@@ -142,11 +142,11 @@ export function ExerciseRunner({ entry, exercise }: { entry: RegistryEntry; exer
     if (!store || !editable) return;
     const save = () => {
       timer.current = null;
-      const draft: Draft = { moduleVersion: version, sheet: serializeWorkbook(store.wb) };
+      const draft: Draft = { moduleVersion: version, sheet: serializeStore(store) };
       if (tasksRef.current.length) draft.tasks = tasksRef.current;
       storage.set(draftKey, draft);
     };
-    const unsubscribe = store.wb.subscribe(() => {
+    const unsubscribe = store.subscribeContent(() => {
       if (timer.current) clearTimeout(timer.current);
       timer.current = setTimeout(save, DRAFT_DELAY);
     });
@@ -164,7 +164,7 @@ export function ExerciseRunner({ entry, exercise }: { entry: RegistryEntry; exer
     if (tasksRef.current === tasksDone) return;
     tasksRef.current = tasksDone;
     if (!store) return;
-    storage.set(draftKey, { moduleVersion: version, sheet: serializeWorkbook(store.wb), tasks: tasksDone });
+    storage.set(draftKey, { moduleVersion: version, sheet: serializeStore(store), tasks: tasksDone });
   }, [tasksDone, store, storage, draftKey, version]);
 
   const check = () => {
@@ -210,7 +210,19 @@ export function ExerciseRunner({ entry, exercise }: { entry: RegistryEntry; exer
 
   const applySolution = () => {
     if (!store) return;
-    applySolutionActions(store, exercise.solution.apply);
+    const actions = exercise.solution.apply ?? [];
+    // Inserting rows or renaming sheets cannot be replayed over the student's own changes: the
+    // solution then starts from the exercise's sheet.
+    const structural = actions.some((a) => !('set' in a) && !('select' in a) && !('filter' in a));
+    const target = structural ? makeStore(false) : store;
+    if (!target) return;
+    try {
+      applySolutionActions(target, actions);
+    } catch (e) {
+      console.error('Solution', e);
+      return;
+    }
+    if (target !== store) setStore(target);
     if (exercise.type === 'quiz') setSelected(exercise.correct);
   };
 

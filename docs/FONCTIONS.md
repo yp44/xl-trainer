@@ -410,6 +410,21 @@ Curseur sur une référence (ou juste après) pendant l'édition : cycle `A1 →
 ### 7.6 Copier/coller et ajustement des références
 Coller une formule décale les références relatives du vecteur de déplacement ✅ ; couper/coller **ne modifie pas** les références de la formule déplacée, et les formules qui pointaient vers les cellules coupées suivent le déplacement ✅. Insertion de lignes au milieu d'une plage référencée : la plage s'étend ✅ ; suppression d'une cellule référencée → `#REF!` ✅.
 
+**Insertion et suppression de lignes et de colonnes** (`workbook/structure.ts`) :
+- Les `$` ne jouent aucun rôle : toute référence vers une cellule qui bouge la suit ✅.
+- Insertion avant la ligne *n* : une coordonnée ≥ *n* augmente du nombre de lignes insérées. Une plage qui commence au-dessus et finit à *n* ou plus s'étend ; insérée sur sa première ligne, la plage se décale ; insérée juste sous sa dernière ligne, elle ne change pas ✅.
+- Suppression : référence à une cellule supprimée → `#REF!` (avec le `#` d'une référence de débordement) ; une plage rétrécit ; une plage dont toutes les lignes sont supprimées → `#REF!` ✅. Une référence d'une autre feuille garde le nom de la feuille : `=Feuil2!#REF!` ✅ (le texte se ressaisit tel quel).
+- `A:C` ne bouge qu'avec les colonnes, `2:5` qu'avec les lignes ✅. Les références d'une autre feuille vers la feuille modifiée suivent ; une plage `Feuil2!A1:B2` ne bouge pas quand on modifie Feuil1 ✅.
+- Les noms définis suivent ; supprimer toutes les cellules d'un nom est refusé (Excel le fait pointer sur `#REF!`, non simulé).
+- Une ligne insérée prend les formats de nombre (et le gras) de la ligne du dessus, une colonne ceux de la colonne de gauche et sa largeur (option par défaut « Format identique à celui du dessus ») ✅ pour les formats ; 🔎 pour la largeur. Insérée au-dessus de la ligne 1 (à gauche de A), elle prend ceux de la ligne du dessous (colonne de droite) 🔎.
+- Excel refuse de pousser des cellules non vides hors de la feuille ✅. Le simulateur refuse aussi de les pousser hors de la grille de l'exercice, et refuse une insertion qui pousserait une référence hors de la feuille (`B1:B1048576`), cas qu'Excel accepte (non simulé).
+- **Non simulé** : Excel peut étendre une plage à un nombre saisi juste après sa fin (option « Étendre les formules et formats des plages de données » ; plage d'au moins 3 cellules selon des sources tierces 🔎). Les règles exactes ne sont pas documentées par Microsoft ; le simulateur ne l'imite pas et affiche une note quand un nombre est saisi dans une cellule vide juste après une plage d'au moins 3 cellules.
+- Refusé dans le simulateur : insertion ou suppression avec un filtre actif, suppression de cellules protégées par l'exercice.
+
+**Masquer** : une ligne ou une colonne masquée reste dans tous les calculs (SOMME la compte) ✅ ; les flèches la sautent ✅. Excel agit aussi sur les cellules masquées à la main (contrairement aux lignes masquées par un filtre) : copier, couper, coller, effacer, mettre en forme, recopier, trier et Ctrl+Entrée sur plusieurs cellules sont refusés dans le simulateur quand la sélection en contient. Excel n'a qu'un seul état « masqué » par ligne, partagé avec le filtre : le simulateur refuse de masquer ou d'afficher à la main des lignes d'un tableau filtré, et de filtrer un tableau qui contient des lignes masquées à la main. Une largeur de 0 masque la colonne ✅.
+
+**Feuilles** : renommer met à jour toutes les formules et les noms ✅. Nom de feuille : 31 caractères au plus, sans `: \ / ? * [ ]`, ni apostrophe au début ou à la fin, unique sans tenir compte de la casse, « Historique » réservé ✅. Renommer ou déplacer une feuille : non annulable (supposé, voir n° 52). Le menu de l'onglet propose « Déplacer… » sans l'option de copie d'Excel (« Déplacer ou copier… »).
+
 ### 7.7 Tri
 Ordre croissant documenté : nombres, texte (insensible à la casse), FAUX puis VRAI, erreurs, **vides toujours en dernier** (y compris en décroissant) ✅. Ordre exact des caractères spéciaux, accents et apostrophes : 🔎 → les jeux de données des exercices évitent ces cas.
 
@@ -480,7 +495,7 @@ Je n'ai pas pu confirmer ces comportements dans une source Microsoft. Le moteur 
 49. Ctrl+Entrée sur une plage filtrée : refusé en attendant.
 50. Séries de trimestres (`Q1`…`Q4`, `T1`, `Trim 1`, `Trimestre 1`) : Excel revient à 1 après 4 ; libellés FR à vérifier. Refusées en attendant.
 51. Ctrl+A depuis une cellule vide voisine de données : feuille entière (supposé) ou zone de données ?
-52. Insertion d'une feuille : non annulable et vide l'historique d'annulation (supposé).
+52. Insertion, renommage et déplacement d'une feuille : non annulables et vident l'historique d'annulation (supposé).
 53. Somme automatique avec une plage de nombres sélectionnée (Excel écrit le total à côté) : refusée en attendant.
 
 ### 8.6 Ajouts de la phase 3 (coquille)
