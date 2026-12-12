@@ -436,6 +436,16 @@ Un nom désigne une plage absolue d'une feuille, avec la portée Classeur ✅. I
 
 **Apostrophes** : un nom de feuille est mis entre apostrophes s'il contient autre chose que des lettres (accentuées comprises), chiffres, `_` et `.`, s'il commence par un chiffre ou s'il ressemble à une référence (`A1`, `R1C1`) ✅. `=Février!B5` s'écrit donc sans apostrophes ; une apostrophe tapée en trop (`='Février'!B5`) est acceptée et retirée à l'affichage 🔎.
 
+### 7.10 Mise en forme conditionnelle
+Chaque règle est une formule de condition écrite pour la cellule active de la sélection, comme dans les boîtes de dialogue d'Excel, puis décalée sur chaque cellule de la plage (références relatives et `$` comme une recopie) ✅. Règles proposées : Supérieur à (`=A1>(v)`), Inférieur à, Égal à, Entre (`=AND(A1>=(v1),A1<=(v2))`, bornes comprises), Texte qui contient (`=NOT(ISERROR(SEARCH("x",A1)))`, la formule qu'Excel enregistre : majuscules ignorées, jokers `*` `?` actifs, un nombre est lu comme texte), formule libre ✅. Une valeur tapée dans la boîte est un nombre (dans les conventions de l'élève), VRAI ou FAUX, un texte, ou une formule commençant par `=` ✅. Le gestionnaire affiche les formules telles qu'écrites pour la cellule active au moment de la création ; Excel les réécrit pour la cellule active du moment.
+- Les comparaisons sont celles des formules (§5.1) : une cellule vide vaut 0, donc elle est « inférieure à 10 » et « égale à 0 » ✅ ; un texte est « supérieur » à tout nombre (n° 58) ; une erreur ne déclenche aucune règle ✅.
+- Une formule de règle s'applique quand elle renvoie VRAI ou un nombre différent de 0 ; un texte ou une erreur : non ✅. Un résultat matriciel donne sa valeur en haut à gauche 🔎.
+- Priorité : la nouvelle règle passe en tête ✅ ; pour chaque cellule, le remplissage vient de la première règle vraie qui en a un, la couleur du texte de la première règle vraie qui en a une ✅. « Interrompre si vrai » n'est pas proposé.
+- Mises en forme : les préréglages des règles de surbrillance d'Excel (remplissage et couleur de police) ; la bordure rouge et le format personnalisé ne sont pas proposés. Barres de données, nuances de couleurs, jeux d'icônes, doublons, 10 premiers… : non proposés.
+- Créer, supprimer, réordonner ou effacer des règles s'annule ✅. Une règle ne peut pas contenir de nom de feuille, même celui de sa propre feuille (refusé avec un message).
+- Excel déplace ou copie les règles avec les cellules ; le simulateur ne le fait pas encore. Copier depuis, coller dans, recopier ou trier une plage qui a des règles est donc refusé, comme insérer ou supprimer des lignes et colonnes ou couper-coller sur une feuille qui en a (Excel mettrait à jour les références des règles ; message explicite). Saisir et effacer des valeurs garde les règles, comme Excel ✅.
+- « Entre » avec une première valeur plus grande que la seconde est refusé quand ce sont deux nombres (n° 60).
+
 ## 8. Cas incertains à vérifier manuellement
 
 Je n'ai pas pu confirmer ces comportements dans une source Microsoft. Le moteur implémentera le comportement indiqué « supposé », avec un test marqué `@unverified`, jusqu'à confirmation. Chaque cas indique sa formule de test, prête à être tapée dans Excel.
@@ -503,6 +513,9 @@ Je n'ai pas pu confirmer ces comportements dans une source Microsoft. Le moteur 
 52. Insertion, renommage et déplacement d'une feuille : non annulables et vident l'historique d'annulation (supposé).
 53. Somme automatique avec une plage de nombres sélectionnée (Excel écrit le total à côté) : refusée en attendant.
 57. Création et suppression d'un nom défini (zone Nom, gestionnaire) : non annulables et vident l'historique d'annulation (supposé).
+58. Mise en forme conditionnelle « Supérieur à 10 » sur une cellule qui contient du texte : colorée (comparaison des formules, texte > nombre). Test : `abc` en A1, règle « Supérieur à 10 » sur A1.
+59. Règle dont une référence relative sort de la feuille quand elle est décalée (règle `=$C2="x"` écrite pour A4 sur A2:C4) : Excel revient par l'autre bout de la feuille (C1048575…) ; le simulateur donne `#REF!` et la règle ne s'applique pas. Résultat identique sauf si la condition est vraie pour une cellule vide.
+60. « Entre 12 et 10 » : refusé par le simulateur ; Excel l'accepte peut-être en prenant le min et le max.
 
 ### 8.6 Ajouts de la phase 3 (coquille)
 

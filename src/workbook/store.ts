@@ -5,6 +5,16 @@
  * only translate DOM events into calls to this store.
  */
 import {
+  buildRule,
+  cellStyle,
+  CF_STYLES,
+  describeRule,
+  intersects as cfIntersects,
+  type CfKind,
+  type CfRule,
+  type CfStyleId,
+} from './conditional';
+import {
   formatAddress,
   formatArea,
   parseArea,
@@ -51,7 +61,8 @@ export type ActionName =
   | 'insertDelete'
   | 'hide'
   | 'columnWidth'
-  | 'name';
+  | 'name'
+  | 'conditional';
 
 export type StoreEvent =
   { type: 'selection'; range: string; active: string } | { type: 'action'; action: ActionName };
@@ -112,6 +123,8 @@ export interface SheetLayout {
   hiddenCols: number[];
   /** Width in pixels of the columns that are not at the default width. */
   widths: [number, number][];
+  /** Conditional formatting rules, highest priority first. */
+  rules?: CfRule[];
 }
 
 interface Snapshot {
@@ -176,6 +189,12 @@ const MSG = {
   noCol: 'Il n’y a rien à gauche à recopier.',
   emptyFilter: 'Sélectionne une cellule du tableau à filtrer.',
   locked: 'Ces cellules sont protégées pour cet exercice.',
+  conditional:
+    'Cette action n’est pas disponible sur des cellules qui ont une mise en forme conditionnelle : Excel déplacerait aussi leurs règles, ce que le simulateur ne fait pas encore.',
+  structConditional:
+    'Supprime d’abord les règles de mise en forme conditionnelle de la feuille : le simulateur ne sait pas encore les déplacer avec les lignes et les colonnes.',
+  cutConditional:
+    'Couper et coller n’est pas disponible sur une feuille qui a des règles de mise en forme conditionnelle : Excel mettrait à jour les références des règles, ce que le simulateur ne fait pas encore. Utilise Copier.',
   decorated:
     "Cette action n'est pas disponible sur des cellules mises en forme par l'exercice (gras, note) : le simulateur ne sait pas encore déplacer leur mise en forme.",
   hiddenManual:
@@ -190,6 +209,7 @@ const MSG = {
   unknownSheet: 'Cette feuille n’existe pas.',
   nameInvalid: `Tape une référence (B1, A1:C5) ou un nom valide. ${NAME_RULES}`,
   nameTaken: 'Ce nom existe déjà (les majuscules ne comptent pas).',
+  unknownRule: 'Cette règle n’existe pas.',
   refersTo:
     'La référence doit être une cellule ou une plage absolue, avec des $ : par exemple =Feuil1!$B$1 ou =$B$2:$B$9. Le simulateur ne propose pas les noms relatifs.',
   unknownName: 'Ce nom n’existe pas.',
@@ -249,6 +269,12 @@ export class WorkbookStore {
   private layouts = new Map<string, SheetLayout>();
   /** Position of each sheet of the exercise at creation, by current name (drafts match on it). */
   private origins = new Map<string, number>();
+  private cfCache: {
+    version: number;
+    rules: CfRule[] | null;
+    sheet: string;
+    styles: Map<number, { fill?: string; color?: string }>;
+  } = { version: -1, rules: null, sheet: '', styles: new Map() };
   /** Sheet names when the store was created, by origin index. */
   private originalNames: string[] = [];
 
@@ -329,6 +355,10 @@ export class WorkbookStore {
       if (r >= area.top && r <= area.bottom && c >= area.left && c <= area.right) return true;
     }
     return false;
+  }
+
+  hasConditional(area: Area): boolean {
+    return this.conditionalRules().some((r) => cfIntersects(r.area, area));
   }
 
   isLocked(area: Area): boolean {
@@ -927,6 +957,9 @@ export class WorkbookStore {
     if (hidden) return fail(hidden);
     if (mode === 'cut' && this.isLocked(area)) return fail(MSG.locked);
     if (this.hasDecoration(area)) return fail(MSG.decorated);
+    if (this.hasConditional(area)) return fail(MSG.conditional);
+    // Excel adjusts the rules that read cells being moved; the simulator does not yet
+    if (mode === 'cut' && this.conditionalRules().length) return fail(MSG.cutConditional);
     const rows: number[] = [];
     for (let r = area.top; r <= area.bottom; r++) if (!this.isRowHidden(r)) rows.push(r);
     this.clipboard = { mode, sheet: this.sheet, area, rows };
@@ -958,6 +991,7 @@ export class WorkbookStore {
     if (!this.features.copyPaste || !this.features.edit) return fail(DISABLED_MESSAGE);
     const c = this.clipboard;
     if (!c) return fail(MSG.noClipboard);
+    if (c.mode === 'cut' && this.conditionalRules().length) return fail(MSG.cutConditional);
     const h = c.rows.length;
     const w = c.area.right - c.area.left + 1;
     const d = this.area();
@@ -975,6 +1009,7 @@ export class WorkbookStore {
     if (this.hiddenIssue(target)) return fail(this.hiddenIssue(target)!);
     if (this.isLocked(target)) return fail(MSG.locked);
     if (this.hasDecoration(target)) return fail(MSG.decorated);
+    if (this.hasConditional(target)) return fail(MSG.conditional);
 
     if (c.mode === 'cut') {
       if (c.sheet !== this.sheet) return fail(MSG.cutSheet);
@@ -1084,6 +1119,7 @@ export class WorkbookStore {
     if (this.hiddenIssue(target)) return fail(this.hiddenIssue(target)!);
     if (this.isLocked(target)) return fail(MSG.locked);
     if (this.hasDecoration(target)) return fail(MSG.decorated);
+    if (this.hasConditional(target)) return fail(MSG.conditional);
 
     const vertical = dir === 'down' || dir === 'up';
     const backward = dir === 'up' || dir === 'left';
@@ -1165,6 +1201,7 @@ export class WorkbookStore {
     if (this.hiddenIssue(s)) return fail(this.hiddenIssue(s)!);
     if (this.isLocked(s)) return fail(MSG.locked);
     if (this.hasDecoration(s)) return fail(MSG.decorated);
+    if (this.hasConditional(s)) return fail(MSG.conditional);
     const down = dir === 'down';
     const single = down ? s.top === s.bottom : s.left === s.right;
     const srcIndex = down ? (single ? s.top - 1 : s.top) : single ? s.left - 1 : s.left;
@@ -1283,6 +1320,7 @@ export class WorkbookStore {
     // A locked or bold header row is not moved by the sort.
     if (this.isLocked({ ...area, top })) return fail(MSG.locked);
     if (this.hasDecoration({ ...area, top })) return fail(MSG.decorated);
+    if (this.hasConditional({ ...area, top })) return fail(MSG.conditional);
     for (const p of this.cellsOf({ ...area, top }, false)) {
       const d = this.wb.getCellAt(this.sheet, p.row, p.col);
       if (d?.input.kind === 'formula' || this.wb.spillGhostAnchor(this.sheet, p.row, p.col))
@@ -1498,6 +1536,95 @@ export class WorkbookStore {
   }
 
   // -------------------------------------------------------------------------------------------
+  // Conditional formatting (docs/FONCTIONS.md §7.10)
+
+  /** Rules of the sheet shown, highest priority first. */
+  conditionalRules(sheet: string = this.sheet): CfRule[] {
+    return this.layout(sheet).rules ?? [];
+  }
+
+  private setRules(rules: CfRule[]): void {
+    this.layouts.set(this.sheet, { ...this.layout(), rules });
+  }
+
+  /**
+   * New rule on the selection; like Excel, it takes the highest priority. Values are typed in
+   * the student's conventions, or canonical (English, 9.5) with `canonical` (module solutions).
+   */
+  addConditionalRule(
+    input: { kind: CfKind; values: string[]; style: CfStyleId },
+    opts: { canonical?: boolean } = {},
+  ): StoreResult {
+    if (!this.features.conditional) return fail(DISABLED_MESSAGE);
+    const lang = opts.canonical ? 'en' : this.language;
+    const r = buildRule(input, this.area(), this.selection.active, lang, this.wb.today);
+    if (!r.ok) return fail(r.message);
+    return this.mutate('conditional', () => {
+      this.setRules([r.rule, ...this.conditionalRules()]);
+      return ok;
+    });
+  }
+
+  deleteConditionalRule(index: number): StoreResult {
+    if (!this.features.conditional) return fail(DISABLED_MESSAGE);
+    const rules = this.conditionalRules();
+    if (!rules[index]) return fail(MSG.unknownRule);
+    return this.mutate('conditional', () => {
+      this.setRules(rules.filter((_, i) => i !== index));
+      return ok;
+    });
+  }
+
+  /** Moves a rule up (-1, higher priority) or down (+1). */
+  moveConditionalRule(index: number, delta: -1 | 1): StoreResult {
+    if (!this.features.conditional) return fail(DISABLED_MESSAGE);
+    const rules = [...this.conditionalRules()];
+    const to = index + delta;
+    if (!rules[index] || to < 0 || to >= rules.length) return fail(MSG.unknownRule);
+    [rules[index], rules[to]] = [rules[to]!, rules[index]!];
+    return this.mutate('conditional', () => {
+      this.setRules(rules);
+      return ok;
+    });
+  }
+
+  /** "Clear Rules from Entire Sheet". */
+  clearConditionalRules(): StoreResult {
+    if (!this.features.conditional) return fail(DISABLED_MESSAGE);
+    if (!this.conditionalRules().length) return ok;
+    return this.mutate('conditional', () => {
+      this.setRules([]);
+      return ok;
+    });
+  }
+
+  /** Fill and font colour given to a cell by the conditional formatting rules. */
+  conditionalStyle(pos: Pos, sheet: string = this.sheet): { fill?: string; color?: string } {
+    const rules = this.conditionalRules(sheet);
+    if (!rules.length) return {};
+    // Computed once per workbook version and rule list (every cell is drawn on each render)
+    const version = this.wb.getVersion();
+    if (this.cfCache.version !== version || this.cfCache.rules !== rules || this.cfCache.sheet !== sheet)
+      this.cfCache = { version, rules, sheet, styles: new Map() };
+    const key = pos.row * 100000 + pos.col;
+    let s = this.cfCache.styles.get(key);
+    if (!s) {
+      s = cellStyle(this.wb, sheet, rules, pos);
+      this.cfCache.styles.set(key, s);
+    }
+    return s;
+  }
+
+  /** Rules as the manager lists them. */
+  describeConditionalRules(): { rule: string; format: string; appliesTo: string }[] {
+    return this.conditionalRules().map((r) => ({
+      rule: describeRule(r, this.language),
+      format: CF_STYLES[r.style].label,
+      appliesTo: `=${absArea(r.area)}`,
+    }));
+  }
+
+  // -------------------------------------------------------------------------------------------
   // Rows and columns: insert, delete, hide, width
 
   private layout(sheet: string = this.sheet): SheetLayout {
@@ -1580,6 +1707,7 @@ export class WorkbookStore {
   private structure(kind: 'insert' | 'delete', axis: 'row' | 'col'): StoreResult {
     if (!this.features.insertDelete || !this.features.edit) return fail(DISABLED_MESSAGE);
     if (this.filters.has(this.sheet)) return fail(MSG.structFilter);
+    if (this.conditionalRules().length) return fail(MSG.structConditional);
     const a = this.area();
     const row = axis === 'row';
     const op: StructureOp = {

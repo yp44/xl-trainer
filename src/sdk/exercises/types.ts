@@ -1,4 +1,5 @@
 /** Declarative exercises (docs/MODULE_SDK.md §6). Formulas are canonical (English syntax). */
+import type { CfKind, CfStyleId } from '../../workbook/conditional';
 import type { Scalar } from '../../engine/values';
 import type { FeatureFlags } from '../../workbook/features';
 import type { ActionName } from '../../workbook/store';
@@ -29,7 +30,25 @@ export type SolutionAction =
   | { renameSheet: string; to: string }
   | { moveSheet: string; index: number }
   /** Defines a name: { defineName: 'TauxTVA', refersTo: 'Feuil1!$B$1' } (features: { names: true }). */
-  | { defineName: string; refersTo: string };
+  | { defineName: string; refersTo: string }
+  /**
+   * Conditional formatting rule on `range` (active cell: its top-left cell), values canonical:
+   * { conditional: { range: 'A2:C9', kind: 'formula', values: ['=$C2="En retard"'], style: 'rougeClair' } }
+   * (features: { conditional: true }).
+   */
+  | { conditional: ConditionalSpec }
+  /** Moves a conditional rule of the main sheet up (-1) or down (+1) in priority. */
+  | { moveRule: number; delta: -1 | 1 };
+
+export type ConditionalLike = Omit<ConditionalSpec, 'range' | 'style'> & { style?: CfStyleId };
+
+export interface ConditionalSpec {
+  range: string;
+  kind: CfKind;
+  /** Canonical values written for the top-left cell of the range: '10', '=$B$1', '=$C2="x"'. */
+  values: string[];
+  style: CfStyleId;
+}
 
 export interface ExerciseBase {
   /** Unique in the module and stable: it is the progress key. */
@@ -103,6 +122,10 @@ export interface SheetSnapshot {
   hiddenCols: string[];
   /** Column width in pixels (110 by default). */
   columnWidth(col: string): number;
+  /** Conditional formatting rules of the main sheet, as the rules manager lists them. */
+  conditionalRules: string[];
+  /** For each rule: its position in the spec's `conditional`, or undefined for a rule the student made. */
+  conditionalRuleOrigins: (number | undefined)[];
 }
 
 export interface History {
@@ -127,6 +150,18 @@ export type SheetCheck = WithMessage<
   | { kind: 'hidden'; rows?: number[]; cols?: string[] }
   /** The sheets, in tab order. */
   | { kind: 'sheets'; names: string[] }
+  /**
+   * The cells of `range` on the main sheet look as `like` would make them, now and after each
+   * perturbation: any rule (or set of rules) with the same effect passes. Without `like.style`,
+   * only "highlighted or not" is compared.
+   */
+  | {
+      kind: 'conditionalFormat';
+      range: string;
+      /** One rule, or several in priority order (first = highest). */
+      like: ConditionalLike | ConditionalLike[];
+      perturb?: Perturbation[];
+    }
   /** A defined name refers to this range of the main sheet (or of `sheet`). */
   | { kind: 'definedName'; name: string; range: string; sheet?: string }
   | {

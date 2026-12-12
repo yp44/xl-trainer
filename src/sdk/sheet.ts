@@ -3,6 +3,16 @@
  * sandbox. Formulas in a SheetSpec are canonical (English syntax); an invalid one throws, which
  * makes the module invalid.
  */
+import {
+  buildRule,
+  CF_KINDS,
+  CF_STYLE_IDS,
+  ruleIsReadable,
+  type CfKind,
+  type CfRule,
+  type CfStyleId,
+} from '../workbook/conditional';
+import type { ConditionalSpec } from './exercises/types';
 import { z } from 'zod';
 import { formatAddress, parseAddress, parseArea, type Area } from '../engine/address';
 import { serialFromYmd } from '../engine/dates';
@@ -65,6 +75,8 @@ export interface SheetSpec {
   /** Defined names: { TauxTVA: 'Feuil1!$B$1' } or { TauxTVA: '$B$1' }. */
   names?: Record<string, string>;
   columnWidths?: Record<string, number>;
+  /** Conditional formatting rules of the main sheet, highest priority first (canonical values). */
+  conditional?: ConditionalSpec[];
   /** Ranges the student cannot change, e.g. ['A1:D10']. */
   locked?: string[];
   /** Number formats of empty cells the student fills in: { 'C6:C10': 'percent' }. */
@@ -201,6 +213,19 @@ export function createSheetStore(
   ]
     .filter(([, w]) => w.length > 0)
     .map(([name, widths]) => [name, { hiddenRows: [], hiddenCols: [], widths }] as [string, SheetLayout]);
+  // Conditional formatting rules given by the spec, first = highest priority
+  const rules = (spec.conditional ?? []).map((c, i) => {
+    const area = parseArea(c.range.replace(/\$/g, ''));
+    if (!area) throw new Error(`Plage invalide dans conditional : ${c.range}`);
+    const r = buildRule(c, area, { row: area.top, col: area.left }, 'en', wb.today);
+    if (!r.ok) throw new Error(`Règle invalide dans conditional : ${r.message}`);
+    return { ...r.rule, origin: i };
+  });
+  if (rules.length) {
+    const i = layouts.findIndex(([n]) => n === main);
+    if (i >= 0) layouts[i] = [main, { ...layouts[i]![1], rules }];
+    else layouts.push([main, { hiddenRows: [], hiddenCols: [], widths: [], rules }]);
+  }
   if (layouts.length) store.importLayouts({ ...store.exportLayouts(), layouts });
   return store;
 }
@@ -225,6 +250,20 @@ const LayoutJson = z.object({
         hiddenRows: z.array(z.number()),
         hiddenCols: z.array(z.number()),
         widths: z.array(z.tuple([z.number(), z.number()])),
+        rules: z
+          .array(
+            z.object({
+              kind: z.enum(CF_KINDS.map((k) => k.kind) as [CfKind, ...CfKind[]]),
+              area: AreaJson,
+              anchor: z.object({ row: z.number(), col: z.number() }),
+              style: z.enum(CF_STYLE_IDS as [CfStyleId, ...CfStyleId[]]),
+              origin: z.number().optional(),
+              // Canonical tokens: a damaged formula evaluates to an error, the rule then never applies
+              operands: z.array(z.array(z.any())),
+              condition: z.array(z.any()),
+            }),
+          )
+          .optional(),
       }),
     ]),
   ),
@@ -373,7 +412,15 @@ export function restoreStore(store: WorkbookStore, json: unknown): boolean {
   renames.forEach(([cur], i) => store.followRename(cur, `\u0000${i}`));
   renames.forEach(([, name], i) => store.followRename(`\u0000${i}`, name));
   store.importLayouts({
-    layouts: layout.layouts.map(([n, x]) => [map(n), { ...x }]),
+    layouts: layout.layouts.map(([n, x]) => {
+      const { rules, ...rest } = x;
+      const kept = (rules ?? []).filter((r) => {
+        const inGrid =
+          r.area.bottom < store.rows && r.area.right < store.cols && r.area.top >= 0 && r.area.left >= 0;
+        return inGrid && ruleIsReadable(r as CfRule);
+      }) as CfRule[];
+      return [map(n), kept.length ? { ...rest, rules: kept } : rest];
+    }),
     locked: layout.locked,
     decorations: layout.decorations.map(([k, d]) => {
       const out: CellDecoration = {};

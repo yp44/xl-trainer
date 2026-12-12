@@ -2,6 +2,7 @@
  * Checks a module definition when the module is loaded (docs/MODULE_SDK.md §7, step 5). Every
  * canonical formula of the module is parsed: one error makes the whole module invalid.
  */
+import { buildRule, CF_KINDS, CF_STYLES, type CfKind, type CfStyleId } from '../workbook/conditional';
 import { formatAddress, parseAddress, parseArea } from '../engine/address';
 import { parseFormula } from '../engine/formula';
 import { lookupFunction } from '../engine/locale/functions';
@@ -86,7 +87,13 @@ class Checker {
   apply(
     where: string,
     actions: SolutionAction[] | undefined,
-    features?: { filter?: boolean; insertDelete?: boolean; sheets?: boolean; names?: boolean },
+    features?: {
+      filter?: boolean;
+      insertDelete?: boolean;
+      sheets?: boolean;
+      names?: boolean;
+      conditional?: boolean;
+    },
     sheetName?: string,
   ): void {
     for (const a of actions ?? []) {
@@ -98,6 +105,13 @@ class Checker {
         if ('structure' in a && !WHOLE.test(String(a.range)))
           this.add(`${where} solution`, `plage de lignes ou de colonnes invalide ${String(a.range)}`);
         if ('columnWidth' in a) this.column(`${where} solution`, a.columnWidth);
+      } else if ('conditional' in a) {
+        if (!features?.conditional)
+          this.add(`${where} solution`, 'cette action demande features: { conditional: true }');
+        this.conditional(`${where} solution`, a.conditional.range, a.conditional);
+      } else if ('moveRule' in a) {
+        if (!features?.conditional)
+          this.add(`${where} solution`, 'cette action demande features: { conditional: true }');
       } else if ('defineName' in a) {
         if (!features?.names) this.add(`${where} solution`, 'cette action demande features: { names: true }');
       } else if ('renameSheet' in a || 'moveSheet' in a) {
@@ -162,7 +176,29 @@ class Checker {
       if (c.kind === 'values') this.cells(`${where} check`, c.cells);
       if (c.kind === 'formulaShape') this.formula(`${where} check`, c.like);
       if (c.kind === 'hidden') for (const l of c.cols ?? []) this.column(`${where} check`, l);
+      if (c.kind === 'conditionalFormat') {
+        for (const l of Array.isArray(c.like) ? c.like : [c.like])
+          this.conditional(`${where} check`, c.range, { ...l, style: l.style ?? 'rougeClair' });
+        for (const p of c.perturb ?? []) this.cells(`${where} check perturb`, p.set);
+      }
     }
+  }
+
+  /** A conditional rule spec builds, with canonical values. */
+  conditional(
+    where: string,
+    range: unknown,
+    spec: { kind: CfKind; values: string[]; style: CfStyleId },
+  ): void {
+    const area = typeof range === 'string' ? parseArea(range.replace(/\$/g, '')) : undefined;
+    if (!area) return this.add(where, `plage invalide ${String(range)}`);
+    const kind = CF_KINDS.find((k) => k.kind === spec.kind);
+    if (!kind) return this.add(where, `règle inconnue ${String(spec.kind)}`);
+    if (!(spec.style in CF_STYLES)) this.add(where, `mise en forme inconnue ${String(spec.style)}`);
+    if (!Array.isArray(spec.values) || spec.values.length !== kind.operands)
+      return this.add(where, `la règle ${spec.kind} demande ${kind.operands} valeur(s)`);
+    const r = buildRule(spec, area, { row: area.top, col: area.left }, 'en', 0);
+    if (!r.ok) this.add(where, `règle invalide : ${r.message}`);
   }
 
   column(where: string, letters: unknown): void {
@@ -180,7 +216,14 @@ class Checker {
         ex.solution.apply,
         'features' in ex
           ? (ex.features as
-              { filter?: boolean; insertDelete?: boolean; sheets?: boolean; names?: boolean } | undefined)
+              | {
+                  filter?: boolean;
+                  insertDelete?: boolean;
+                  sheets?: boolean;
+                  names?: boolean;
+                  conditional?: boolean;
+                }
+              | undefined)
           : undefined,
         'sheet' in ex && isObject(ex.sheet) ? (ex.sheet as { name?: string }).name : undefined,
       );
@@ -214,6 +257,15 @@ class Checker {
         this.add(where, `type d'exercice inconnu ${String((ex as { type?: unknown }).type)}`);
     }
     if (ex.type !== 'quiz' && isObject(ex.sheet)) this.sheetNames(where, ex);
+    if (ex.type === 'manipulation' || ex.type === 'challenge') {
+      const checks =
+        ex.type === 'manipulation'
+          ? ex.checks
+          : (ex.tasks ?? []).flatMap((t) => (t.kind === 'manipulation' ? t.checks : []));
+      const f = ex.features as { conditional?: boolean } | undefined;
+      if (checks.some((c) => c.kind === 'conditionalFormat') && !f?.conditional)
+        this.add(where, 'la vérification conditionalFormat demande features: { conditional: true }');
+    }
   }
 
   /** Sheets named by perturbations and definedName checks exist in the exercise's sheet. */

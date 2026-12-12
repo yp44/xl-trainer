@@ -3,6 +3,7 @@
  * never the text of the formula, so any equivalent formula is accepted. Perturbations re-check
  * the formula on a copy of the workbook with changed data; the student's sheet is never modified.
  */
+import { buildRule, cellStyle, CF_STYLES, describeRule } from '../../workbook/conditional';
 import { walk, type Ast } from '../../engine/ast';
 import { colToLetters, formatAddress, parseAddress, parseArea, type Area } from '../../engine/address';
 import { parseFormula, printFormula } from '../../engine/formula';
@@ -664,6 +665,8 @@ export function snapshotOf(store: WorkbookStore): SheetSnapshot {
     hiddenRows: store.hiddenRows(sheet).map((r) => r + 1),
     hiddenCols: store.hiddenCols(sheet).map(colToLetters),
     columnWidth: (c) => store.columnWidth(parseAddress(`${c}1`)!.col, sheet),
+    conditionalRules: store.conditionalRules(sheet).map((r) => describeRule(r, store.language)),
+    conditionalRuleOrigins: store.conditionalRules(sheet).map((r) => r.origin),
   };
 }
 
@@ -819,6 +822,75 @@ function checkOne(
       const names = wb.sheetNames();
       const same = names.length === c.names.length && names.every((n, i) => n === c.names[i]);
       return same ? pass : fail(`Les onglets doivent être, dans l'ordre : ${c.names.join(', ')}.`);
+    }
+    case 'conditionalFormat': {
+      const area = parseArea(c.range.replace(/\$/g, ''));
+      if (!area) throw new Error(`Plage invalide dans conditionalFormat : ${c.range}`);
+      const likes = Array.isArray(c.like) ? c.like : [c.like];
+      const withStyle = likes.every((l) => l.style !== undefined);
+      const expected = likes.map((l) => {
+        const b = buildRule(
+          { ...l, style: l.style ?? 'rougeClair' },
+          area,
+          { row: area.top, col: area.left },
+          'en',
+          wb.today,
+        );
+        if (!b.ok) throw new Error(`Règle invalide dans conditionalFormat : ${b.message}`);
+        return b.rule;
+      });
+      const mine = store.conditionalRules(sheet);
+      if (!mine.length)
+        return fail('Ajoute une règle de mise en forme conditionnelle sur {cell:' + c.range + '}.');
+      const scenarios: { wb: Workbook; label?: string }[] = [{ wb }];
+      for (const p of c.perturb ?? []) {
+        const copy = cloneWorkbook(wb);
+        applyCells(copy, p.sheet ?? sheet, p.set);
+        scenarios.push({ wb: copy, ...(p.label !== undefined ? { label: p.label } : {}) });
+      }
+      // Cells the student's rules cover outside the range must not be highlighted
+      const outside = new Set<string>();
+      for (const r of mine)
+        for (const a of cellsOf(r.area)) {
+          const p = parseAddress(a)!;
+          if (p.row < area.top || p.row > area.bottom || p.col < area.left || p.col > area.right)
+            outside.add(a);
+        }
+      for (const sc of scenarios) {
+        const over = [...outside].filter((a) => {
+          const st = cellStyle(sc.wb, sheet, mine, parseAddress(a)!);
+          return !!(st.fill || st.color);
+        });
+        if (over.length)
+          return fail(
+            `Ta règle déborde : {cell:${over[0]}} est mise en évidence alors qu'elle est en dehors de {cell:${c.range}}.`,
+            over,
+          );
+        const wrong: string[] = [];
+        let styleOnly = true;
+        for (const a of cellsOf(area)) {
+          const pos = parseAddress(a)!;
+          const got = cellStyle(sc.wb, sheet, mine, pos);
+          const want = cellStyle(sc.wb, sheet, expected, pos);
+          const gotOn = !!(got.fill || got.color);
+          const wantOn = !!(want.fill || want.color);
+          if (gotOn !== wantOn) {
+            wrong.push(a);
+            styleOnly = false;
+          } else if (withStyle && (got.fill !== want.fill || got.color !== want.color)) wrong.push(a);
+        }
+        if (!wrong.length) continue;
+        if (styleOnly)
+          return fail(
+            likes.length === 1
+              ? `Les bonnes cellules sont mises en évidence, mais pas avec la mise en forme demandée : « ${CF_STYLES[likes[0]!.style!].label} ».`
+              : `Les bonnes cellules sont mises en évidence, mais la mise en forme de {cell:${wrong[0]}} n'est pas la bonne : vérifie l'ordre des règles.`,
+            wrong,
+          );
+        const when = sc.label ? ` ${sc.label}` : sc.wb === wb ? '' : ' quand les données changent';
+        return fail(`La mise en forme de {cell:${wrong[0]}} n'est pas la bonne${when}.`, wrong);
+      }
+      return pass;
     }
     case 'definedName': {
       const def = wb.getName(c.name);

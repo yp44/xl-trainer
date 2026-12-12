@@ -1,7 +1,16 @@
 /** Filter dropdown and sort dialog of the simulator. */
-import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from 'react';
+import {
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  type KeyboardEvent,
+  type ReactNode,
+  type RefObject,
+} from 'react';
 import { colToLetters, type Area } from '../engine/address';
 import { BLANK_LABEL } from '../workbook/store';
+import { CF_KINDS, CF_STYLE_IDS, CF_STYLES, type CfKind, type CfStyleId } from '../workbook/conditional';
 
 export function Dialog(props: {
   label: string;
@@ -476,6 +485,178 @@ export function NameManagerDialog(props: {
       )}
       <div className="xl-dialog-actions">
         <button type="button" onClick={props.onClose}>
+          Fermer
+        </button>
+      </div>
+    </Dialog>
+  );
+}
+
+const CF_PROMPTS: Record<CfKind, string> = {
+  greaterThan: 'Appliquer une mise en forme aux cellules qui sont SUPÉRIEURES À :',
+  lessThan: 'Appliquer une mise en forme aux cellules qui sont INFÉRIEURES À :',
+  between: 'Appliquer une mise en forme aux cellules qui se situent ENTRE :',
+  equal: 'Appliquer une mise en forme aux cellules qui sont ÉGALES À :',
+  textContains: 'Appliquer une mise en forme aux cellules qui contiennent le texte :',
+  formula: 'Appliquer une mise en forme aux valeurs pour lesquelles cette formule est vraie :',
+};
+
+/** One highlight rule (Excel: Accueil > Mise en forme conditionnelle > Règles de mise en surbrillance). */
+export function ConditionalRuleDialog(props: {
+  kind: CfKind;
+  range: string;
+  onApply: (values: string[], style: CfStyleId) => string | null;
+  onClose: () => void;
+}) {
+  const two = props.kind === 'between';
+  const [values, setValues] = useState(['', '']);
+  const [style, setStyle] = useState<CfStyleId>('rougeClair');
+  const [error, setError] = useState('');
+  const uid = useId();
+  const promptId = `${uid}-prompt`;
+  const errorId = `${uid}-error`;
+  const title = CF_KINDS.find((k) => k.kind === props.kind)!.label.replace('…', '');
+  const field = (i: number, label: string) => (
+    <input
+      aria-label={label}
+      value={values[i]}
+      spellCheck={false}
+      autoComplete="off"
+      aria-invalid={error ? true : undefined}
+      aria-describedby={error ? `${promptId} ${errorId}` : promptId}
+      onChange={(e) => setValues((v) => v.map((x, j) => (j === i ? e.target.value : x)))}
+    />
+  );
+  return (
+    <Dialog label={`${title} (${props.range})`} onClose={props.onClose}>
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          const err = props.onApply(two ? values : [values[0]!], style);
+          setError(err ?? '');
+        }}
+      >
+        <p id={promptId}>{CF_PROMPTS[props.kind]}</p>
+        <div className="xl-cf-values">
+          {field(0, two ? 'Valeur minimale' : props.kind === 'formula' ? 'Formule' : 'Valeur')}
+          {two && (
+            <>
+              {' et '}
+              {field(1, 'Valeur maximale')}
+            </>
+          )}
+        </div>
+        <label>
+          avec{' '}
+          <select value={style} onChange={(e) => setStyle(e.target.value as CfStyleId)}>
+            {CF_STYLE_IDS.map((id) => (
+              <option key={id} value={id}>
+                {CF_STYLES[id].label}
+              </option>
+            ))}
+          </select>
+        </label>
+        {error && (
+          <p id={errorId} role="alert" className="xl-dialog-error">
+            {error}
+          </p>
+        )}
+        <div className="xl-dialog-actions">
+          <button type="submit">OK</button>
+          <button type="button" onClick={props.onClose}>
+            Annuler
+          </button>
+        </div>
+      </form>
+    </Dialog>
+  );
+}
+
+/** Rules manager of the sheet shown: priority order, delete (Excel: Gérer les règles…). */
+export function ConditionalRulesDialog(props: {
+  rules: { rule: string; format: string; appliesTo: string }[];
+  onMove: (index: number, delta: -1 | 1) => void;
+  onDelete: (index: number) => void;
+  onClose: () => void;
+}) {
+  const n = props.rules.length;
+  const closeRef = useRef<HTMLButtonElement>(null);
+  const tableRef = useRef<HTMLTableElement>(null);
+  const [announce, setAnnounce] = useState('');
+  const move = (i: number, d: -1 | 1) => {
+    props.onMove(i, d);
+    const to = i + d;
+    setAnnounce(`Règle déplacée en position ${to + 1} sur ${n}.`);
+    // The focus follows the rule that moved: same arrow, or the other one at either end
+    const same = d < 0 ? to > 0 : to < n - 1;
+    const label = `${d < 0 === same ? 'Monter' : 'Descendre'} la règle ${to + 1}`;
+    requestAnimationFrame(() =>
+      tableRef.current?.querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`)?.focus(),
+    );
+  };
+  return (
+    <Dialog label="Gestionnaire des règles de mise en forme conditionnelle" onClose={props.onClose}>
+      {n === 0 ? (
+        <p>Aucune règle sur cette feuille.</p>
+      ) : (
+        <table ref={tableRef} className="xl-names">
+          <caption className="xl-visually-hidden">
+            Règles, de la plus prioritaire à la moins prioritaire
+          </caption>
+          <thead>
+            <tr>
+              <th scope="col">Règle (dans l’ordre de priorité)</th>
+              <th scope="col">Mise en forme</th>
+              <th scope="col">S’applique à</th>
+              <th scope="col">
+                <span className="xl-visually-hidden">Actions</span>
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            {props.rules.map((r, i) => (
+              <tr key={i}>
+                <td>{r.rule}</td>
+                <td>{r.format}</td>
+                <td>{r.appliesTo}</td>
+                <td>
+                  <button
+                    type="button"
+                    aria-label={`Monter la règle ${i + 1}`}
+                    disabled={i === 0}
+                    onClick={() => move(i, -1)}
+                  >
+                    ▲
+                  </button>{' '}
+                  <button
+                    type="button"
+                    aria-label={`Descendre la règle ${i + 1}`}
+                    disabled={i === n - 1}
+                    onClick={() => move(i, 1)}
+                  >
+                    ▼
+                  </button>{' '}
+                  <button
+                    type="button"
+                    aria-label={`Supprimer la règle ${i + 1}`}
+                    onClick={() => {
+                      props.onDelete(i);
+                      closeRef.current?.focus();
+                    }}
+                  >
+                    Supprimer
+                  </button>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+      <p role="status" className="xl-visually-hidden">
+        {announce}
+      </p>
+      <div className="xl-dialog-actions">
+        <button ref={closeRef} type="button" onClick={props.onClose}>
           Fermer
         </button>
       </div>

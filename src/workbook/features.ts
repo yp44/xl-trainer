@@ -15,6 +15,8 @@ export interface FeatureFlags {
   sheets?: boolean;
   /** Defined names: Name Box and Name Manager. */
   names?: boolean;
+  /** Conditional formatting: highlight rules and the rules manager. */
+  conditional?: boolean;
   autosum?: boolean;
   /** Function name autocomplete while typing a formula. */
   autocomplete?: boolean;
@@ -33,6 +35,7 @@ export const DEFAULT_FEATURES: ResolvedFeatures = {
   insertDelete: false,
   sheets: false,
   names: false,
+  conditional: false,
   autosum: true,
   autocomplete: true,
 };

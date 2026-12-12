@@ -17,6 +17,14 @@ export function applySolution(store: WorkbookStore, actions: SolutionAction[] | 
       expectOk(store.renameSheet(a.renameSheet, a.to), 'renameSheet');
     } else if ('defineName' in a) {
       expectOk(store.defineName(a.defineName, a.refersTo), 'defineName');
+    } else if ('conditional' in a) {
+      if (store.sheet !== store.mainSheet) store.setSheet(store.mainSheet);
+      expectOk(store.goTo(a.conditional.range), `select ${a.conditional.range}`);
+      const { kind, values, style } = a.conditional;
+      expectOk(store.addConditionalRule({ kind, values, style }, { canonical: true }), 'conditional');
+    } else if ('moveRule' in a) {
+      if (store.sheet !== store.mainSheet) store.setSheet(store.mainSheet);
+      expectOk(store.moveConditionalRule(a.moveRule, a.delta), 'moveRule');
     } else if ('moveSheet' in a) {
       expectOk(store.moveSheet(a.moveSheet, a.index), 'moveSheet');
     } else {

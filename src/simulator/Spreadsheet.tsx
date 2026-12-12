@@ -4,6 +4,7 @@
  * turns keyboard and mouse events into store calls and keeps the editing state (text being
  * typed, pointing mode, autocomplete, error bubble).
  */
+import { CF_KINDS, styleText, type CfKind } from '../workbook/conditional';
 import {
   useCallback,
   useEffect,
@@ -26,6 +27,8 @@ import {
   FilterDialog,
   MoveSheetDialog,
   NameManagerDialog,
+  ConditionalRuleDialog,
+  ConditionalRulesDialog,
   SortDialog,
   WidthDialog,
   type MenuItem,
@@ -88,6 +91,7 @@ type Drag =
 
 type Menu =
   | { kind: 'toolbar' }
+  | { kind: 'cf' }
   | { kind: 'row' | 'col'; x: number; y: number }
   | { kind: 'tab'; sheet: string; x: number; y: number }
   | null;
@@ -144,6 +148,9 @@ export function Spreadsheet({
   const [renaming, setRenaming] = useState<{ sheet: string; text: string } | null>(null);
   const [moving, setMoving] = useState<string | null>(null);
   const [namesOpen, setNamesOpen] = useState(false);
+  const [cfDialog, setCfDialog] = useState<CfKind | null>(null);
+  const [cfManager, setCfManager] = useState(false);
+  const cfButtonRef = useRef<HTMLButtonElement>(null);
 
   const gridRef = useRef<HTMLDivElement>(null);
   const editorRef = useRef<HTMLInputElement>(null);
@@ -180,7 +187,7 @@ export function Spreadsheet({
       const cell = gridRef.current?.querySelector<HTMLElement>('[role="gridcell"][tabindex="0"]');
       if (cell && document.activeElement !== cell) cell.focus();
     }
-  }, [edit, version, filterCol, sortArea, menu, widthOpen, moving, renaming, namesOpen]);
+  }, [edit, version, filterCol, sortArea, menu, widthOpen, moving, renaming, namesOpen, cfDialog, cfManager]);
 
   // The tab being renamed gets the focus, its name selected (as in Excel).
   const renamingSheet = renaming?.sheet;
@@ -714,11 +721,12 @@ export function Spreadsheet({
   };
 
   const closeMenu = () => {
-    const fromToolbar = menu?.kind === 'toolbar';
+    const fromToolbar = menu?.kind === 'toolbar' || menu?.kind === 'cf';
+    const button = menu?.kind === 'cf' ? cfButtonRef : menuButtonRef;
     setMenu(null);
     if (fromToolbar) {
       gridFocus.current = false;
-      menuButtonRef.current?.focus();
+      button.current?.focus();
     } else backToGrid();
   };
   const pick = (fn: () => StoreResult) => {
@@ -741,6 +749,30 @@ export function Spreadsheet({
     { label: 'Afficher les lignes', onSelect: () => pick(() => store.unhideRows()) },
     { label: 'Afficher les colonnes', onSelect: () => pick(() => store.unhideCols()) },
     { label: 'Largeur de colonne…', onSelect: openWidth },
+  ];
+  // Accueil > Mise en forme conditionnelle
+  const openCf = (kind: CfKind) => {
+    if (edit && !commitEdit({})) return;
+    setMenu(null);
+    setCfDialog(kind);
+  };
+  const cfItems: MenuItem[] = [
+    ...CF_KINDS.map((k) => ({
+      label: k.kind === 'formula' ? 'Nouvelle règle : utiliser une formule…' : k.label,
+      onSelect: () => openCf(k.kind),
+    })),
+    {
+      label: 'Gérer les règles…',
+      onSelect: () => {
+        if (edit && !commitEdit({})) return;
+        setMenu(null);
+        setCfManager(true);
+      },
+    },
+    {
+      label: 'Effacer les règles de la feuille entière',
+      onSelect: () => pick(() => store.clearConditionalRules()),
+    },
   ];
   // …and the short labels of Excel's right-click menu on the headers
   const rowItems: MenuItem[] = [
@@ -777,6 +809,8 @@ export function Spreadsheet({
     if (info.error) parts.push(explainError(info.error, lang));
     const deco = store.decoration(p);
     if (deco?.note) parts.push(`note : ${deco.note}`);
+    const cf = store.conditionalStyle(p);
+    if (cf.fill || cf.color) parts.push(`mise en forme conditionnelle : ${styleText(cf)}`);
     const wrong = markedSet.has(info.address);
     if (wrong) parts.push('à corriger');
     const editingHere = isActive && edit && edit.origin === 'cell';
@@ -792,6 +826,11 @@ export function Spreadsheet({
     if (wrong) classes.push('xl-wrong');
     const cellStyle: CSSProperties = {};
     if (ref !== undefined) cellStyle.outlineColor = THEME[REF_COLORS[ref % REF_COLORS.length]!];
+    if (cf.fill) cellStyle.backgroundColor = cf.fill;
+    // The selection stays visible over a conditional fill, as Excel shades it
+    if (cf.fill && selected)
+      cellStyle.backgroundImage = 'linear-gradient(rgba(0, 0, 0, 0.12), rgba(0, 0, 0, 0.12))';
+    if (cf.color) cellStyle.color = cf.color;
     return (
       <div
         key={c}
@@ -1039,6 +1078,28 @@ export function Spreadsheet({
         >
           Noms…
         </button>
+        <button
+          ref={cfButtonRef}
+          type="button"
+          aria-haspopup="menu"
+          aria-expanded={menu?.kind === 'cf'}
+          disabled={!f.conditional}
+          title={disabledTitle(f.conditional)}
+          onClick={() => {
+            if (edit && !commitEdit({})) return;
+            setMenu(menu?.kind === 'cf' ? null : { kind: 'cf' });
+          }}
+        >
+          Mise en forme conditionnelle ▾
+        </button>
+        {menu?.kind === 'cf' && (
+          <CommandMenu
+            label="Mise en forme conditionnelle"
+            items={cfItems}
+            onClose={closeMenu}
+            anchor={cfButtonRef}
+          />
+        )}
         {menu?.kind === 'toolbar' && (
           <CommandMenu
             label="Lignes et colonnes"
@@ -1403,6 +1464,34 @@ export function Spreadsheet({
           }}
           onClose={() => {
             setWidthOpen(false);
+            backToGrid();
+          }}
+        />
+      )}
+      {cfDialog && (
+        <ConditionalRuleDialog
+          kind={cfDialog}
+          range={store.rangeText()}
+          onApply={(values, style) => {
+            const r = store.addConditionalRule({ kind: cfDialog, values, style });
+            if (!r.ok) return r.message;
+            setCfDialog(null);
+            backToGrid();
+            return null;
+          }}
+          onClose={() => {
+            setCfDialog(null);
+            backToGrid();
+          }}
+        />
+      )}
+      {cfManager && (
+        <ConditionalRulesDialog
+          rules={store.describeConditionalRules()}
+          onMove={(i, d) => report(store.moveConditionalRule(i, d))}
+          onDelete={(i) => report(store.deleteConditionalRule(i))}
+          onClose={() => {
+            setCfManager(false);
             backToGrid();
           }}
         />

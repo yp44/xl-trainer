@@ -792,6 +792,20 @@ export class Workbook {
     };
   }
 
+  /**
+   * Value of a canonical formula as if it were in (row, col) of `sheet`, without storing it
+   * (conditional formatting). An array result gives its top-left value.
+   */
+  evaluateAt(sheet: string, tokens: Token[]): Scalar {
+    try {
+      const ctx = this.context(sheet);
+      const r = finalizeResult(evaluate(parseCanonicalTokens(tokens), ctx), ctx);
+      return Array.isArray(r) ? r[0]![0]! : r;
+    } catch {
+      return err('REF');
+    }
+  }
+
   private usedSize(sheet: string): { rows: number; cols: number } {
     let rows = 0;
     let cols = 0;

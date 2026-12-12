@@ -194,6 +194,12 @@ describe('delivered modules', () => {
     expect(i7.manifest.order).toBe(7);
     expect(i7.manifest.prerequisites).toEqual(['references-relatives-absolues', 'lignes-colonnes-feuilles']);
   });
+  test('I8 comes after I7, with I1 as prerequisite', () => {
+    const i8 = modules.find((x) => x.manifest.id === 'mise-en-forme-conditionnelle')!;
+    expect(i8.manifest.path).toBe('intermediaire');
+    expect(i8.manifest.order).toBe(8);
+    expect(i8.manifest.prerequisites).toEqual(['fonctions-logiques']);
+  });
   test('the intermediate path is in catalogue order', () => {
     const order = (id: string) => modules.find((m) => m.manifest.id === id)!.manifest.order;
     const path = [
@@ -204,6 +210,7 @@ describe('delivered modules', () => {
       'fonctions-recherche',
       'arrondir',
       'feuilles-et-noms',
+      'mise-en-forme-conditionnelle',
       'tableaux-dynamiques',
       'projet-final',
     ];
