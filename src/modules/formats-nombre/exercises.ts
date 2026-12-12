@@ -7,7 +7,7 @@ const prixAuFormat = () =>
 export const prixEnEuros: Exercise = {
   type: 'manipulation',
   id: 'prix-en-euros',
-  title: 'Des prix en euros',
+  title: 'Des prix au format Monétaire',
   instructions:
     'Les prix de {cell:B2:B7} sont affichés sans symbole. Sélectionne-les et applique le format Monétaire.',
   sheet: catalogue(),
@@ -41,13 +41,13 @@ export const queContient: Exercise = {
   type: 'quiz',
   id: 'que-contient',
   title: 'Que contient la cellule ?',
-  question: 'Une cellule au format Pourcentage affiche 13 %. Quelle valeur contient-elle ?',
+  question: 'Une cellule au format Pourcentage affiche 13%. Quelle valeur contient-elle ?',
   choices: [
-    { id: 'a', label: '{num:13}', feedback: 'Avec 13, le format Pourcentage afficherait 1300 %.' },
+    { id: 'a', label: '{num:13}', feedback: 'Avec 13, le format Pourcentage afficherait 1300%.' },
     { id: 'b', label: '{num:0.13}' },
     {
       id: 'c',
-      label: 'Le texte « 13 % »',
+      label: 'Le texte « 13% »',
       feedback: 'Un pourcentage est un nombre : on peut calculer avec.',
     },
   ],
@@ -55,7 +55,7 @@ export const queContient: Exercise = {
   hints: ['Pour cent veut dire « divisé par cent ».'],
   solution: {
     explanation:
-      '13 % est le nombre {num:0.13} : le format Pourcentage le multiplie par 100 à l’affichage seulement.',
+      '13% est le nombre {num:0.13} : le format Pourcentage le multiplie par 100 à l’affichage seulement.',
   },
 };
 
@@ -115,7 +115,7 @@ export const tauxTva: Exercise = {
   id: 'taux-tva',
   title: 'Le piège du pourcentage',
   instructions:
-    'Quelqu’un a tapé 20 en {cell:B1} pour un taux de TVA de 20 %. Fais en sorte que B1 affiche 20 % et contienne bien {num:0.2}.',
+    'Quelqu’un a tapé 20 en {cell:B1} pour un taux de TVA de 20%. Fais en sorte que B1 affiche 20% et contienne bien {num:0.2}.',
   sheet: {
     rows: 4,
     cols: 3,
@@ -130,16 +130,16 @@ export const tauxTva: Exercise = {
       kind: 'values',
       cells: { B1: 0.2 },
       message:
-        'B1 doit contenir 0,2. Si elle affiche 2000 %, retape 20 maintenant que la cellule est au format Pourcentage.',
+        'B1 doit contenir 0,2. Si elle affiche 2000%, retape 20 maintenant que la cellule est au format Pourcentage.',
     },
   ],
   hints: [
-    'Applique le format Pourcentage à B1 : tu obtiens 2000 %, car B1 contient 20.',
-    'Dans une cellule déjà au format Pourcentage, tape de nouveau 20 : Excel comprend 20 %.',
+    'Applique le format Pourcentage à B1 : tu obtiens 2000%, car B1 contient 20.',
+    'Dans une cellule déjà au format Pourcentage, tape de nouveau 20 : Excel comprend 20%.',
   ],
   solution: {
     explanation:
-      'Format Pourcentage, puis saisie de 20 : Excel enregistre {num:0.2} et affiche 20 %. Taper 20 % directement donne le même résultat.',
+      'Format Pourcentage, puis saisie de 20 : Excel enregistre {num:0.2} et affiche 20%. Taper 20% directement donne le même résultat.',
     apply: [{ set: { B1: { v: 0.2, format: 'percent' } } }],
   },
 };
@@ -242,7 +242,7 @@ export const fiche: Exercise = {
         {
           kind: 'values',
           cells: Object.fromEntries(LIGNES.map(([, , , r], i) => [`D${i + 2}`, r])),
-          message: 'Les remises ne doivent pas changer : 0,1 doit s’afficher 10 %.',
+          message: 'Les remises ne doivent pas changer : 0,1 doit s’afficher 10%.',
         },
       ],
       hints: ['Les remises contiennent déjà 0,1, 0,15… : il suffit d’appliquer le format Pourcentage.'],
@@ -251,7 +251,7 @@ export const fiche: Exercise = {
   hints: ['Un format ne change jamais la valeur : seul l’affichage change.'],
   solution: {
     explanation:
-      'Prix : Monétaire. Dates : Date longue. Remises : Pourcentage, ce qui affiche 10 %, 15 %, 5 % et 20 % sans retaper les valeurs.',
+      'Prix : Monétaire. Dates : Date longue. Remises : Pourcentage, ce qui affiche 10%, 15%, 5% et 20% sans retaper les valeurs.',
     apply: [
       {
         set: Object.fromEntries(

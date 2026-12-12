@@ -7,7 +7,8 @@ export const quelleErreur: Exercise = {
   type: 'quiz',
   id: 'quelle-erreur',
   title: 'Une faute de frappe',
-  question: 'Tu tapes {f:=SUMM(A1:A3)}, avec un M en trop. Quelle erreur affiche Excel ?',
+  question:
+    'Tu tapes {f:=SUMM(A1:A3)} : le nom de la fonction est mal orthographié. Quelle erreur affiche Excel ?',
   choices: [
     { id: 'a', label: '{err:NAME}' },
     {
@@ -63,7 +64,7 @@ export const reparerNom: Exercise = {
   rules: { requireFunctions: ['SUM'], forbidHardcodedNumbers: true },
   hints: ['Regarde bien le nom de la fonction.', 'La formule est {f:=SUM(B2:B6)}.'],
   solution: {
-    explanation: 'Le nom de la fonction avait un M en trop. {f:=SUM(B2:B6)} donne 1 430.',
+    explanation: 'Le nom de la fonction était mal orthographié. {f:=SUM(B2:B6)} donne 1 430.',
     apply: [{ set: { B7: '=SUM(B2:B6)' } }],
   },
 };

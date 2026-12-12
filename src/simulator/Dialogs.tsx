@@ -120,12 +120,25 @@ export function SortDialog(props: {
 }) {
   const [header, setHeader] = useState(props.headerGuess);
   const [levels, setLevels] = useState<SortKey[]>([{ col: 0, order: 'asc' }]);
+  const [error, setError] = useState<string | null>(null);
   const width = props.area.right - props.area.left + 1;
   const columns = Array.from({ length: width }, (_, i) =>
     header && props.headerNames[i] ? props.headerNames[i] : `Colonne ${colToLetters(props.area.left + i)}`,
   );
-  const update = (i: number, change: Partial<SortKey>) =>
+  const update = (i: number, change: Partial<SortKey>) => {
+    setError(null);
     setLevels(levels.map((l, j) => (j === i ? { ...l, ...change } : l)));
+  };
+  const firstUnused = () => columns.findIndex((_, k) => !levels.some((l) => l.col === k));
+  const ok = () => {
+    // Excel refuses a column used by two levels.
+    const twice = levels.find((l, i) => levels.findIndex((m) => m.col === l.col) !== i);
+    if (twice)
+      setError(
+        `La colonne « ${columns[twice.col]} » est triée plusieurs fois selon les valeurs. Supprime le niveau en double et réessaie.`,
+      );
+    else props.onSort(levels, header);
+  };
   return (
     <Dialog label="Trier" onClose={props.onClose}>
       <label>
@@ -160,18 +173,32 @@ export function SortDialog(props: {
         <button
           type="button"
           disabled={levels.length >= width}
-          onClick={() => setLevels([...levels, { col: Math.min(levels.length, width - 1), order: 'asc' }])}
+          onClick={() => {
+            setError(null);
+            setLevels([...levels, { col: firstUnused(), order: 'asc' }]);
+          }}
         >
           Ajouter un niveau
         </button>
         {levels.length > 1 && (
-          <button type="button" onClick={() => setLevels(levels.slice(0, -1))}>
-            Supprimer le niveau
+          <button
+            type="button"
+            onClick={() => {
+              setError(null);
+              setLevels(levels.slice(0, -1));
+            }}
+          >
+            Supprimer un niveau
           </button>
         )}
       </div>
+      {error && (
+        <p role="alert" className="xl-dialog-error">
+          {error}
+        </p>
+      )}
       <div className="xl-dialog-actions">
-        <button type="button" onClick={() => props.onSort(levels, header)}>
+        <button type="button" onClick={ok}>
           OK
         </button>
         <button type="button" onClick={props.onClose}>

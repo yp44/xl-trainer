@@ -11,7 +11,7 @@ export default function Projet() {
           'calculer le total de chaque poste et de chaque mois ;',
           'calculer la part de chaque poste dans le total, avec une référence absolue ;',
           'afficher les montants en euros et les parts en pourcentage ;',
-          'repérer le poste le plus coûteux.',
+          'lire le résultat dans le tableau.',
         ]}
       />
       <Callout type="astuce">

@@ -83,7 +83,7 @@ describe('formats de nombre', () => {
     testExercise(fiche, {
       task: 2,
       accepts: [format('D2:D5', 'percent0')],
-      rejects: [{ input: all(format('D2:D5', 'percent0'), type('D2', '15')), message: '10 %' }],
+      rejects: [{ input: all(format('D2:D5', 'percent0'), type('D2', '15')), message: '10%' }],
     });
   });
 });

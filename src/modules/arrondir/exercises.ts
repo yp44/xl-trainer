@@ -181,7 +181,7 @@ export const centaines: Exercise = {
   id: 'centaines',
   title: 'À la centaine près',
   instructions:
-    'Pour une présentation, arrondis le nombre d’habitants de chaque commune à la centaine la plus proche, en {cell:C2:C6}.',
+    'Pour une présentation, arrondis le nombre d’habitants de chaque commune à la centaine la plus proche avec {fn:ROUND}, en {cell:C2:C6}.',
   sheet: tableau(
     ['Commune', 'Habitants', 'Arrondi'],
     [
@@ -228,7 +228,7 @@ export const facture: Exercise = {
   id: 'facture',
   title: 'Défi : la facture qui ne tombe pas juste',
   context:
-    'Les prix unitaires ont trois décimales. Le client additionne les montants affichés et ne retrouve pas le total de la facture : à toi de la rendre juste.',
+    'Les prix unitaires ont trois décimales. Sans arrondi, le client qui additionne les montants affichés ne retrouverait pas le total : à toi de faire une facture juste.',
   sheet: factureSheet(),
   tasks: [
     {

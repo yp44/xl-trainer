@@ -11,6 +11,6 @@ export default defineManifest({
   durationMinutes: 40,
   prerequisites: ['references-relatives-absolues', 'fonctions-de-base', 'formats-nombre', 'trier-filtrer'],
   tags: ['projet', 'budget', 'synthèse'],
-  functionsCovered: ['SUM', 'MAX'],
+  functionsCovered: ['SUM'],
   version: '1.0.0',
 });

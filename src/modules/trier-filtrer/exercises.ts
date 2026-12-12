@@ -168,13 +168,17 @@ export const challengeClassement: Exercise = {
           message: 'Seules les trois lignes du Nord doivent rester visibles, dans l’ordre du tri.',
         },
       ],
-      hints: ['Le tri d’un tableau filtré n’est pas disponible : trie avant de filtrer.'],
+      hints: [
+        'Le tri d’un tableau filtré n’est pas encore disponible dans le simulateur : trie avant de filtrer.',
+      ],
     },
     {
       kind: 'answer',
       question: 'Quel vendeur du Nord a le plus gros montant ?',
       answer: 'Léa',
-      hints: ['C’est la première ligne visible après le tri et le filtre.'],
+      hints: [
+        'C’est la première ligne visible après le tri et le filtre. Écris le prénom tel qu’il est affiché.',
+      ],
     },
   ],
   hints: ['Trie avant de filtrer.'],

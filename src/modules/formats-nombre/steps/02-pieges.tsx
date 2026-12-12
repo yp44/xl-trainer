@@ -4,9 +4,9 @@ export default function Pieges() {
   return (
     <Step title="Pourcentages, arrondis et texte">
       <P>
-        Une cellule qui affiche 13 % contient <Num value={0.13} />. Si tu tapes 20 dans une cellule au format
-        Standard puis que tu appliques le format Pourcentage, elle affiche 2000 %. Applique le format{' '}
-        <strong>avant</strong> de taper 20, ou tape directement 20 %.
+        Une cellule qui affiche 13% contient <Num value={0.13} />. Si tu tapes 20 dans une cellule au format
+        Standard puis que tu appliques le format Pourcentage, elle affiche 2000%. Applique le format{' '}
+        <strong>avant</strong> de taper 20, ou tape directement 20%.
       </P>
       <P>
         Le format Nombre arrondit l’affichage, pas la valeur : les calculs utilisent toujours le nombre

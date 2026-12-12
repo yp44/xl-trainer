@@ -552,6 +552,24 @@ describe('formats, sort, filter', () => {
     ]);
     expect(store.usedActions()).toContain('sort');
   });
+  test('sort dialog: a new level starts on an unused column, and a column sorted twice is refused', async () => {
+    const { user, store } = setup({ features: { sort: true } });
+    act(() => {
+      ['a', 'b', 'c'].forEach((v, j) => store.wb.setInput(store.sheet, `${'ABC'[j]}1`, v, 'en'));
+      ['1', '2', '3'].forEach((v, j) => store.wb.setInput(store.sheet, `${'ABC'[j]}2`, v, 'en'));
+    });
+    await user.click(cell('A1'));
+    await user.click(screen.getByRole('button', { name: 'Trier…' }));
+    const dialog = screen.getByRole('dialog', { name: 'Trier' });
+    await user.selectOptions(within(dialog).getByRole('combobox', { name: 'Trier par' }), '1');
+    await user.click(within(dialog).getByRole('button', { name: 'Ajouter un niveau' }));
+    const then = within(dialog).getByRole('combobox', { name: 'Puis par' });
+    expect(then).toHaveValue('0');
+    await user.selectOptions(then, '1');
+    await user.click(within(dialog).getByRole('button', { name: 'OK' }));
+    expect(within(dialog).getByRole('alert')).toHaveTextContent(/plusieurs fois/);
+    expect(store.usedActions()).not.toContain('sort');
+  });
   test('sort dialog: a level can be removed', async () => {
     const { user, store } = setup({ features: { sort: true } });
     act(() => {
@@ -563,7 +581,7 @@ describe('formats, sort, filter', () => {
     await user.click(screen.getByRole('button', { name: 'Trier…' }));
     const dialog = screen.getByRole('dialog', { name: 'Trier' });
     await user.click(within(dialog).getByRole('button', { name: 'Ajouter un niveau' }));
-    await user.click(within(dialog).getByRole('button', { name: 'Supprimer le niveau' }));
+    await user.click(within(dialog).getByRole('button', { name: 'Supprimer un niveau' }));
     expect(within(dialog).queryByRole('combobox', { name: 'Puis par' })).toBeNull();
   });
   test('sort and filter buttons are disabled by default', () => {

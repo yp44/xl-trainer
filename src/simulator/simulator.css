@@ -209,6 +209,10 @@
   border: 1px solid var(--xl-gridLine);
   box-shadow: 0 4px 12px rgb(0 0 0 / 20%);
 }
+.xl-dialog-error {
+  margin: 0;
+  color: #b42318;
+}
 .xl-sort-level {
   display: flex;
   gap: 12px;
