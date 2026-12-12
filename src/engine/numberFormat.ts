@@ -66,8 +66,8 @@ export const isDateFormat = (f: string): boolean =>
   ['shortDate', 'longDate', 'dayMonth', 'dateTime'].includes(f);
 
 export class UnsupportedFormatError extends Error {
-  constructor(code: string) {
-    super(`Le format « ${code} » n'est pas pris en charge par le simulateur.`);
+  constructor(code: string, message?: string) {
+    super(message ?? `Le format « ${code} » n'est pas pris en charge par le simulateur.`);
   }
 }
 

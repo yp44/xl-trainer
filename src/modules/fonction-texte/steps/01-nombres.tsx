@@ -10,8 +10,8 @@ export default function Nombres() {
       <Syntax fr="TEXTE(valeur; format_texte)" en="TEXT(value, format_text)" />
       <P>
         <Formula f={'="Prix : "&TEXT(B2,"0.00")&" €"'} /> donne « Prix : 12,50 € ». Dans le code, 0 affiche
-        toujours un chiffre, # seulement s’il est utile, la virgule place les décimales et % multiplie par
-        100.
+        toujours un chiffre, # seulement s’il est utile, la virgule (le point en anglais) place les décimales
+        et % multiplie par 100.
       </P>
       <Callout type="attention">
         Le résultat est un texte : il s’aligne à gauche, et SOMME l’ignore. Garde le nombre d’origine pour

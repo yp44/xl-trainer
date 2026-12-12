@@ -403,6 +403,6 @@ Le module **I9** (`validation-donnees`) suit I8 dans le parcours intermédiaire 
 
 La fiche **F19** (`fonction-texte`) occupe l'ordre 19 du parcours Fonctions (prérequis D8). Choix et limites (détail dans FONCTIONS.md, TEXT / TEXTE) :
 
-- Codes enseignés : `0`, `#`, la virgule décimale, `%`, et les codes de date `jj`, `jjjj`, `mmmm`, `aaaa` (`dd`, `dddd`, `mmmm`, `yyyy` en anglais). Le séparateur de milliers n'est pas enseigné : son caractère dépend des réglages du système en français.
+- Codes enseignés : `0`, `#`, la virgule décimale, `%`, et les codes de date `j`, `jj`, `jjj`, `jjjj`, `mmmm`, `aaaa` (`d`, `dd`, `ddd`, `dddd`, `mmmm`, `yyyy` en anglais). Les codes anglais tapés dans une formule française sont refusés avec un message. Le séparateur de milliers n'est pas enseigné : son caractère dépend des réglages du système en français.
 - Le simulateur traduit un code écrit dans la formule quand on change la langue des fonctions ; Excel ne le fait pas pour un classeur ouvert dans une autre langue. Une leçon le signale.
 - Exercices : étiquette de prix avec deux décimales, QCM sur SOMME de résultats de TEXTE, date dans une phrase, jour de la semaine, mois et année, QCM sur les codes d'un Excel anglais.

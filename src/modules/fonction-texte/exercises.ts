@@ -8,7 +8,7 @@ export const etiquette: Exercise = {
   id: 'etiquette',
   title: 'Une étiquette de prix',
   instructions:
-    'En {cell:C2}, écris l’étiquette « Cahier : 12,50 € » : l’article, deux-points, le prix avec deux décimales, puis le symbole €. Recopie jusqu’en {cell:C6}.',
+    'En {cell:C2}, écris l’étiquette « Cahier : {num:12.50} € » (deux décimales affichées) : l’article, deux-points, le prix avec deux décimales, puis le symbole €. Recopie jusqu’en {cell:C6}.',
   sheet: prix(),
   target: 'C2:C6',
   expected: { formula: ETIQUETTE(2) },
@@ -17,16 +17,16 @@ export const etiquette: Exercise = {
     {
       kind: 'ifFormulaEquivalentTo',
       formula: '=A2&" : "&B2&" €"',
-      message: 'Avec & seul, le prix perd ses décimales (« 12,5 ») : passe-le dans {fn:TEXT}.',
+      message: 'Avec & seul, le prix perd ses décimales ({num:12.5}) : passe-le dans {fn:TEXT}.',
     },
   ],
   hints: [
     'Le prix doit garder deux décimales : {fn:TEXT} le convertit en texte avec un format.',
-    'Le code {f:"0.00"} affiche toujours deux décimales.',
+    'Avec deux zéros après la virgule décimale, le code affiche toujours deux décimales : {f:=TEXT(B2,"0.00")}.',
     '{f:=A2&" : "&TEXT(B2,"0.00")&" €"}',
   ],
   solution: {
-    explanation: `{f:${ETIQUETTE(2)}}. Le code {f:"0.00"} arrondit à deux décimales : {num:3.456} devient « 3,46 ».`,
+    explanation: `{f:${ETIQUETTE(2)}}. Le code de {f:=TEXT(B2,"0.00")} arrondit à deux décimales : {num:3.456} s’affiche {num:3.46}.`,
     apply: [{ set: Object.fromEntries(R.map((r) => [`C${r}`, ETIQUETTE(r)])) }],
   },
 };
@@ -52,11 +52,11 @@ export const livraison: Exercise = {
   ],
   hints: [
     'Collée avec &, une date devient un nombre : il faut {fn:TEXT}.',
-    'Le code est {f:"dd/mm/yyyy"} : jour, mois et année sur quatre chiffres.',
+    'Deux codes pour le jour, deux pour le mois, quatre pour l’année : {f:=TEXT(B2,"dd/mm/yyyy")}.',
     '{f:="Livraison le "&TEXT(B2,"dd/mm/yyyy")}',
   ],
   solution: {
-    explanation: `{f:${MESSAGE(2)}}. En anglais, le même code s’écrit dd/mm/yyyy.`,
+    explanation: `{f:${MESSAGE(2)}}. Le code s’écrit jj/mm/aaaa dans un Excel français, dd/mm/yyyy dans un Excel anglais.`,
     apply: [{ set: Object.fromEntries(R.map((r) => [`C${r}`, MESSAGE(r)])) }],
   },
 };
@@ -75,7 +75,7 @@ export const jourSemaine: Exercise = {
   rules: { requireFunctions: ['TEXT'], perturb: [{ set: { B2: { v: '2026-03-18', format: 'date' } } }] },
   hints: [
     'Un code de jour répété quatre fois donne le nom complet du jour.',
-    '{f:=TEXT(B2,"dddd")} ; trois fois donne l’abréviation (« lun. »).',
+    '{f:=TEXT(B2,"dddd")} ; trois fois donne l’abréviation du jour.',
   ],
   solution: {
     explanation: `{f:${JOUR(2)}} donne « lundi » pour le {date:2026-03-16}.`,
@@ -135,7 +135,7 @@ export const sommeTextes: Exercise = {
   id: 'somme-textes',
   title: 'Additionner des résultats de TEXTE',
   question:
-    '{cell:C2:C4} contiennent {f:=TEXT(B2,"0.00")} et ses recopies : « 12,50 », « 3,00 », « 18,90 ». Que donne {f:=SUM(C2:C4)} ?',
+    '{cell:C2:C4} contiennent {f:=TEXT(B2,"0.00")} et ses recopies : les prix {num:12.5}, {num:3} et {num:18.9} affichés avec deux décimales, sous forme de texte. Que donne {f:=SUM(C2:C4)} ?',
   choices: [
     {
       id: 'a',

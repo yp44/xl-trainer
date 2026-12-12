@@ -14,7 +14,7 @@ export default defineModule({
       Component: Nombres,
       demo: {
         ...prix(),
-        cells: { ...prix().cells, C2: '=A2&" : "&TEXT(B2,"0.00")&" €"', C3: '="Prix : "&B3' },
+        cells: { ...prix().cells, C2: '=A2&" : "&TEXT(B2,"0.00")&" €"', C3: '="Prix : "&B2' },
       },
     },
     { kind: 'exercise', id: 'etiquette', exercise: etiquette },
@@ -29,7 +29,7 @@ export default defineModule({
         cells: {
           ...livraisons().cells,
           C2: '="Livraison le "&TEXT(B2,"dd/mm/yyyy")',
-          C3: '="Livraison le "&B3',
+          C3: '="Livraison le "&B2',
           C4: '=TEXT(B4,"dddd d mmmm yyyy")',
         },
       },

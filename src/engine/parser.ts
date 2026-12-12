@@ -221,7 +221,14 @@ export function parseTokens(tokens: Token[], locale: Locale): Ast {
       const tok = tokens[strTokenIndex[1]] as Extract<Token, { t: 'str' }>;
       if (!tok.fmt) {
         tok.fmt = true;
-        if (locale === 'fr') tok.v = frToEnFormatCode(tok.v);
+        if (locale === 'fr') {
+          try {
+            tok.v = frToEnFormatCode(tok.v);
+          } catch (e) {
+            if (e instanceof UnsupportedFormatError) fail(e.message);
+            throw e;
+          }
+        }
       }
       const node = args[1] as Extract<Ast, { type: 'str' }>;
       node.value = tok.v;

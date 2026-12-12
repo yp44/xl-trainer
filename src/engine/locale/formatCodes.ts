@@ -4,6 +4,8 @@
  * separator ("# ##0,00", "jj/mm/aaaa"). Internally format codes are stored in English.
  * UNVERIFIED #8 in docs/FONCTIONS.md for the full list of French codes.
  */
+import { UnsupportedFormatError } from '../numberFormat';
+
 const PLACEHOLDER = /[0#?]/;
 
 function mapCode(code: string, mapChar: (ch: string, prev: string, next: string) => string): string {
@@ -39,9 +41,16 @@ function mapCode(code: string, mapChar: (ch: string, prev: string, next: string)
   return out;
 }
 
+/** English codes typed in a French format code: French Excel does not read them as codes. */
+export const FR_CODE_MESSAGE =
+  'Dans un Excel français, les codes de format s’écrivent avec j (jour), a (année) et la virgule décimale : « jj/mm/aaaa », « 0,00 ». Le simulateur ne prend pas en charge d, y et le point dans un code français.';
+
 export function frToEnFormatCode(code: string): string {
   if (code.toLowerCase() === 'standard') return 'General';
   return mapCode(code, (ch, prev, next) => {
+    // What French Excel shows for d, y or a point is not verified: refused rather than guessed
+    if (ch === 'd' || ch === 'D' || ch === 'y' || ch === 'Y' || ch === '.')
+      throw new UnsupportedFormatError(code, FR_CODE_MESSAGE);
     if (ch === 'j') return 'd';
     if (ch === 'J') return 'D';
     if (ch === 'a') return 'y';

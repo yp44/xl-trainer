@@ -185,7 +185,14 @@ function callFunction(name: string, argAsts: (Ast | null)[], ctx: EvalContext): 
   if (name === 'TEXT' && ctx.locale === 'fr' && args[1] !== undefined) {
     const literal = argAsts[1]?.type === 'str' && argAsts[1].fmt === true;
     if (!literal) {
-      const conv = (s: Scalar): Scalar => (typeof s === 'string' ? frToEnFormatCode(s) : s);
+      const conv = (s: Scalar): Scalar => {
+        if (typeof s !== 'string') return s;
+        try {
+          return frToEnFormatCode(s);
+        } catch {
+          return err('VALUE');
+        }
+      };
       const a = args[1];
       args[1] =
         isRange(a) || isArray(a) ? mapArrays([toArray(a, ctx)], ([s]) => conv(s!)) : conv(a as Scalar);
