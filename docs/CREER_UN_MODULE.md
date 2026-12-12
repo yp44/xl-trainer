@@ -22,7 +22,7 @@ La commande :
 2. copie le gabarit `src/modules/_template/` dans `src/modules/fonction-somme-si/` ;
 3. remplace l'identifiant du gabarit (`mon-module`) dans tous les fichiers.
 
-Le nouveau module est aussitôt valide : il apparaît dans le catalogue (`npm run dev`) et passe les tests (`npm test`). Il contient un exemple complet (une liste de courses) que tu vas remplacer par ton contenu.
+Le nouveau module est aussitôt valide : il apparaît dans le catalogue (`npm run dev`) et passe les tests (`npm test`). Il contient un exemple complet (une liste de courses) que tu vas remplacer par ton contenu. **Attention** : rien n'empêche de publier l'exemple tel quel, avec le titre « Mon module : … ». Remplace-le avant de proposer ton module.
 
 ```
 src/modules/fonction-somme-si/
@@ -46,8 +46,8 @@ Dans `manifest.ts`, renseigne :
 - `title` et `description`, en français ;
 - `level` (`debutant` ou `intermediaire`) et `path` (`debutant`, `intermediaire` ou `fonctions`) ;
 - `order`, la position dans le parcours ;
-- `durationMinutes`, `tags` et `prerequisites` (identifiants d'autres modules) ;
-- `functionsCovered`, en noms anglais canoniques (`SUMIF`), pour la recherche du catalogue ;
+- `durationMinutes`, `tags` et `prerequisites` (identifiants de modules qui existent déjà ; un test le vérifie) ;
+- `functionsCovered`, en noms anglais canoniques (`SUMIF`), pour la recherche du catalogue. Un nom que le moteur ne connaît pas rend le module invalide : il n'apparaît pas dans le catalogue ;
 - `version` : laisse `1.0.0` pour la première version.
 
 ## 4. Préparer les données
@@ -74,12 +74,12 @@ Déclare chaque étape dans `index.tsx`, avec une feuille de démonstration (`de
 
 Dans `exercises.ts`, choisis le type qui correspond à ce que tu veux faire pratiquer ([MODULE_SDK.md §6](MODULE_SDK.md#6-exercices)) :
 
-| Type | L'élève… | Validé par |
-| --- | --- | --- |
-| `formula` | écrit une formule dans une ou plusieurs cellules | la valeur, comparée à celle de la formule attendue, et des règles |
-| `quiz` | coche une ou plusieurs réponses | la liste des bonnes réponses |
-| `manipulation` | agit sur la feuille (recopie, tri, filtre…) | des vérifications (`values`, `sorted`, `usedAction`…) |
-| `challenge` | enchaîne plusieurs tâches sur un cas concret | chaque tâche, dans l'ordre |
+| Type           | L'élève…                                         | Validé par                                                        |
+| -------------- | ------------------------------------------------ | ----------------------------------------------------------------- |
+| `formula`      | écrit une formule dans une ou plusieurs cellules | la valeur, comparée à celle de la formule attendue, et des règles |
+| `quiz`         | coche une ou plusieurs réponses                  | la liste des bonnes réponses                                      |
+| `manipulation` | agit sur la feuille (recopie, tri, filtre…)      | des vérifications (`values`, `sorted`, `usedAction`…)             |
+| `challenge`    | enchaîne plusieurs tâches sur un cas concret     | chaque tâche, dans l'ordre                                        |
 
 Conseils :
 
@@ -117,7 +117,7 @@ Ouvre le catalogue, trouve ton module, fais chaque exercice en te trompant expr�
 
 ## 9. Faire évoluer un module publié
 
-- Correction de texte ou nouvel exercice : augmente la version mineure (`1.1.0`). La progression est conservée.
+- Correction de texte ou nouvel exercice : augmente la version mineure (`1.1.0`). La progression est conservée, mais les exercices en cours (brouillons non validés) sont effacés à tout changement de version.
 - Exercice modifié de façon incompatible ou supprimé : augmente la version majeure (`2.0.0`). L'ancienne progression est archivée et l'élève repart de zéro sur ce module ([ARCHITECTURE.md §9](ARCHITECTURE.md#9-persistance-srcpersistence)).
 - Ne renomme jamais l'identifiant du module ni celui d'un exercice.
 

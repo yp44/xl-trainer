@@ -9,7 +9,6 @@ import { App } from '../App';
 import { buildRegistry } from '../registry/registry';
 import { discoverModules } from '../registry/discover';
 import { createStorage, memoryBackend } from '../../persistence/storage';
-import { FunctionLanguageProvider } from '@sdk/i18n';
 import { ModuleManifestSchema } from '@sdk/manifest';
 import { validateModuleDefinition } from '@sdk/validateModule';
 import manifest from '../../modules/_template/manifest';
@@ -22,6 +21,8 @@ const sources = import.meta.glob<string>('../../modules/_template/**/*.{ts,tsx}'
 });
 
 describe('module template', () => {
+  // Validity, hints, solutions and the 120-word limit are checked with the delivered modules
+  // in src/modules/__tests__/modules.test.tsx.
   test('its manifest and definition are valid', () => {
     const m = ModuleManifestSchema.parse(manifest);
     expect(validateModuleDefinition(definition, m.id)).toEqual([]);
@@ -59,21 +60,6 @@ describe('module template', () => {
         expect(ok, `${path} importe ${spec}`).toBe(true);
         if (spec.startsWith('../')) expect(spec, path).toMatch(/^\.\.\/(exercises|data|steps\/)/);
       }
-    }
-  });
-
-  test.each(['fr', 'en'] as const)('its steps render in %s and stay under 120 words', (lang) => {
-    for (const s of definition.steps) {
-      if (s.kind !== 'explanation') continue;
-      const { container, unmount } = render(
-        <FunctionLanguageProvider language={lang}>
-          <s.Component />
-        </FunctionLanguageProvider>,
-      );
-      const words = (container.textContent ?? '').split(/\s+/).filter(Boolean).length;
-      expect(words, s.id).toBeGreaterThan(20);
-      expect(words, s.id).toBeLessThanOrEqual(125);
-      unmount();
     }
   });
 

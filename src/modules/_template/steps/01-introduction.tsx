@@ -10,7 +10,7 @@ export default function Introduction() {
         Le montant d’un article est sa quantité multipliée par son prix unitaire. Dans la feuille, la quantité
         du pain est en B2 et son prix en C2 : la formule <Formula f="=B2*C2" /> donne le montant.
       </P>
-      <P>Une formule commence toujours par le signe =. La multiplication s’écrit avec le signe *.</P>
+      <P>Une formule commence par le signe =. La multiplication s’écrit avec le signe *.</P>
       <Callout type="astuce">
         Change la quantité en B2 dans la feuille de démonstration : le montant se met à jour tout seul.
       </Callout>

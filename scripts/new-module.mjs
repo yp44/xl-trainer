@@ -1,14 +1,25 @@
 // npm run new-module <id> : creates src/modules/<id>/ from src/modules/_template/
 // (docs/CREER_UN_MODULE.md). Exported functions are tested in scripts/__tests__.
-import { cpSync, existsSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
-import { dirname, join, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import {
+  cpSync,
+  existsSync,
+  readFileSync,
+  readdirSync,
+  realpathSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from 'node:fs';
+import { dirname, extname, join, resolve } from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
 /** The id written in the template files, replaced by the new id. */
 export const TEMPLATE_ID = 'mon-module';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const MAX_LENGTH = 60;
+/** Only text files are rewritten; anything else (images…) is copied as is. */
+const TEXT_FILES = new Set(['.ts', '.tsx', '.md', '.json', '.css']);
 
 /** null when the id is valid, otherwise the reason in French. */
 export function checkModuleId(id) {
@@ -30,7 +41,7 @@ function files(dir) {
 
 /** Removes the block between the GABARIT-DEBUT and GABARIT-FIN marker lines. */
 function dropTemplateNotice(text) {
-  return text.replace(/^\/\/ GABARIT-DEBUT\n[\s\S]*?^\/\/ GABARIT-FIN\n(\/\/\n)?/m, '');
+  return text.replace(/^\/\/ GABARIT-DEBUT\r?\n[\s\S]*?^\/\/ GABARIT-FIN\r?\n(\/\/\r?\n)?/m, '');
 }
 
 /**
@@ -45,9 +56,10 @@ export function createModule(
   if (problem) return { ok: false, message: problem };
   const target = join(modulesDir, id);
   if (existsSync(target)) return { ok: false, message: `Le dossier src/modules/${id} existe déjà.` };
-  cpSync(templateDir, target, { recursive: true });
   try {
+    cpSync(templateDir, target, { recursive: true });
     for (const f of files(target)) {
+      if (!TEXT_FILES.has(extname(f))) continue;
       const text = readFileSync(f, 'utf8');
       writeFileSync(f, dropTemplateNotice(text).replaceAll(TEMPLATE_ID, id));
     }
@@ -68,8 +80,20 @@ export function createModule(
   };
 }
 
-if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  const r = createModule(process.argv[2] ?? '');
+const isMain = (() => {
+  try {
+    return !!process.argv[1] && pathToFileURL(realpathSync(process.argv[1])).href === import.meta.url;
+  } catch {
+    return false;
+  }
+})();
+
+if (isMain) {
+  const args = process.argv.slice(2);
+  const r =
+    args.length > 1
+      ? { ok: false, message: 'Un seul identifiant à la fois : npm run new-module <identifiant>.' }
+      : createModule(args[0] ?? '');
   (r.ok ? console.log : console.error)(r.message);
   process.exitCode = r.ok ? 0 : 1;
 }

@@ -30,8 +30,13 @@ describe('mon-module', () => {
       s.goTo('D2');
       s.fill({ top: 1, left: 3, bottom: 5, right: 3 });
     };
+    // Double-clic sur la poignée : Excel recopie jusqu'à la fin des données de la colonne voisine.
+    const doubleClic = (s: SheetStore) => {
+      s.goTo('D2');
+      s.fillDoubleClick();
+    };
     testExercise(recopierMontants, {
-      accepts: [recopie],
+      accepts: [recopie, doubleClic],
       rejects: [
         // Les bons montants tapés à la main, sans la poignée de recopie.
         {
