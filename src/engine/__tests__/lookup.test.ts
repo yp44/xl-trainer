@@ -3,20 +3,38 @@ import { describe } from 'vitest';
 import { E, excelCases } from './helpers';
 
 const table = {
-  A1: 'R1', B1: 'Clavier', C1: 25,
-  A2: 'R2', B2: 'Souris', C2: 15,
-  A3: 'R3', B3: 'Écran', C3: 180,
-  A4: 'R4', B4: 'Câble', C4: 8,
+  A1: 'R1',
+  B1: 'Clavier',
+  C1: 25,
+  A2: 'R2',
+  B2: 'Souris',
+  C2: 15,
+  A3: 'R3',
+  B3: 'Écran',
+  C3: 180,
+  A4: 'R4',
+  B4: 'Câble',
+  C4: 8,
   // Discount scale (sorted ascending)
-  E1: 0, F1: 0,
-  E2: 100, F2: 0.05,
-  E3: 500, F3: 0.1,
-  E4: 1000, F4: 0.15,
+  E1: 0,
+  F1: 0,
+  E2: 100,
+  F2: 0.05,
+  E3: 500,
+  F3: 0.1,
+  E4: 1000,
+  F4: 0.15,
   // Horizontal table
-  H1: 'Jan', I1: 'Fév', J1: 'Mar',
-  H2: 10, I2: 20, J2: 30,
+  H1: 'Jan',
+  I1: 'Fév',
+  J1: 'Mar',
+  H2: 10,
+  I2: 20,
+  J2: 30,
   // Descending list
-  L1: 300, L2: 200, L3: 100,
+  L1: 300,
+  L2: 200,
+  L3: 100,
 };
 
 describe('VLOOKUP, HLOOKUP', () => {

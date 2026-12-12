@@ -54,7 +54,11 @@ describe('concatenation', () => {
     ['="a"&"b"', 'ab'],
     ['=A1&"x"', 'x', 'empty cell is "" in text'],
     ['=1&2', '12'],
-    ['=1/3&""', { en: '0.333333333333333', fr: '0,333333333333333' }, 'number to text: 15 significant digits (point in EN)'],
+    [
+      '=1/3&""',
+      { en: '0.333333333333333', fr: '0,333333333333333' },
+      'number to text: 15 significant digits (point in EN)',
+    ],
   ]);
 });
 

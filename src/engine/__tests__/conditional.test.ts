@@ -7,12 +7,24 @@ import { E, excelCases } from './helpers';
 
 // A: region, B: amount, C: product
 const sales = {
-  A1: 'Nord', B1: 100, C1: 'Pomme',
-  A2: 'Sud', B2: 250, C2: 'Poire',
-  A3: 'nord', B3: 300, C3: 'Pêche',
-  A4: 'Est', B4: 'n/a', C4: 'Prune',
-  A5: null, B5: 50, C5: 'Pomme*',
-  A6: 'Nord', B6: 1000, C6: 'Pomme verte',
+  A1: 'Nord',
+  B1: 100,
+  C1: 'Pomme',
+  A2: 'Sud',
+  B2: 250,
+  C2: 'Poire',
+  A3: 'nord',
+  B3: 300,
+  C3: 'Pêche',
+  A4: 'Est',
+  B4: 'n/a',
+  C4: 'Prune',
+  A5: null,
+  B5: 50,
+  C5: 'Pomme*',
+  A6: 'Nord',
+  B6: 1000,
+  C6: 'Pomme verte',
 };
 
 describe('COUNTIF criteria', () => {

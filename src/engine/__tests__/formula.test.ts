@@ -17,7 +17,7 @@ describe('translation EN → FR', () => {
     ['=SUM( A1 , 2.5 )', '=SOMME( A1 ; 2,5 )'],
     ['="a,b;c"&A1', '="a,b;c"&A1'],
     ['=$A$1+A$2+$B3', '=$A$1+A$2+$B3'],
-    ['=Sheet2!A1+\'My sheet\'!B2', '=Sheet2!A1+\'My sheet\'!B2'],
+    ["=Sheet2!A1+'My sheet'!B2", "=Sheet2!A1+'My sheet'!B2"],
     ['=SUM(B:B)+SUM(2:3)', '=SOMME(B:B)+SOMME(2:3)'],
     ['=A1#', '=A1#'],
     ['=50%', '=50%'],

@@ -27,7 +27,13 @@ export default tseslint.config(
         {
           patterns: [
             {
-              group: ['**/shell/**', '**/simulator/**', '**/engine/**', '**/workbook/**', '**/persistence/**'],
+              group: [
+                '**/shell/**',
+                '**/simulator/**',
+                '**/engine/**',
+                '**/workbook/**',
+                '**/persistence/**',
+              ],
               message: 'Un module ne peut importer que @sdk/*.',
             },
             { group: ['../../*'], message: "Pas d'import hors du dossier du module." },

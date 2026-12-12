@@ -7,11 +7,16 @@ import { describe } from 'vitest';
 import { E, excelCases } from './helpers';
 
 const data = {
-  A1: 'Nord', B1: 100,
-  A2: 'Sud', B2: 250,
-  A3: 'nord', B3: 300,
-  A4: 'Est', B4: 50,
-  A5: 'Sud', B5: 75,
+  A1: 'Nord',
+  B1: 100,
+  A2: 'Sud',
+  B2: 250,
+  A3: 'nord',
+  B3: 300,
+  A4: 'Est',
+  B4: 50,
+  A5: 'Sud',
+  B5: 75,
 };
 
 describe('FILTER', () => {
