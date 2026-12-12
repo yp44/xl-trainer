@@ -36,7 +36,7 @@ Les parcours Débutant et Intermédiaire **enseignent des compétences** dans un
 | Insertion/suppression de lignes et colonnes, masquer, redimensionner | 🟡 | D9 | Après les 5 premiers modules ; ajustement des références délicat mais bien spécifié |
 | Plusieurs feuilles et références `Feuil2!A1` | ✅ | I7 | Livré (D9, I7) |
 | Noms définis | ✅ | I7 | Livré : portée Classeur seulement |
-| Fonction TEXTE (codes de format, différents en FR et EN) | 🔴 | I3, F19 | Sous-ensemble documenté de codes ; le reste refusé explicitement |
+| Fonction TEXTE (codes de format, différents en FR et EN) | 🟡 | I3, F19 | Livré (F19) : sous-ensemble documenté de codes ; le reste refusé explicitement |
 | Mise en forme conditionnelle | ✅ | I8 | Livré : règles de surbrillance et formule ; pas de barres de données ni d'icônes |
 | Validation des données (listes déroulantes) | ✅ | I9 | Livré : listes, nombres entiers et décimaux, dates ; style Arrêt seul |
 | Tableaux structurés et références structurées (`Tableau1[Montant]`) | 🔴 | I10 | Parser et recalcul spécifiques ; phase ultérieure |
@@ -248,7 +248,7 @@ Chaque fiche suit le même plan : **à quoi ça sert** → **syntaxe FR et EN** 
 | F16 | `fonction-concat` | CONCAT, JOINDRE.TEXTE, `&` (CONCATENER cité) | CONCAT, TEXTJOIN, `&` (CONCATENATE) | D4 | 20 | les nombres perdent leur format en texte ; ignorer les vides avec JOINDRE.TEXTE | 🟢 |
 | F17 | `fonction-gauche-droite-stxt` | GAUCHE, DROITE, STXT | LEFT, RIGHT, MID | D4 | 20 | le résultat est du texte, même s'il ressemble à un nombre | 🟢 |
 | F18 | `fonction-nbcar-supprespace` | NBCAR, SUPPRESPACE | LEN, TRIM | F17 | 15 | SUPPRESPACE réduit les espaces internes multiples ; l'espace insécable n'est pas supprimé | 🟢 |
-| F19 | `fonction-texte` | TEXTE | TEXT | D8 | 25 | codes de format traduits (`jj/mm/aaaa` en FR, `dd/mm/yyyy` en EN) | 🔴 |
+| F19 | `fonction-texte` | TEXTE | TEXT | D8 | 25 | codes de format traduits (`jj/mm/aaaa` en FR, `dd/mm/yyyy` en EN) | 🟡 livré |
 | F20 | `fonction-dates-base` | AUJOURDHUI, MAINTENANT, DATE, ANNEE, MOIS, JOUR, JOURSEM | TODAY, NOW, DATE, YEAR, MONTH, DAY, WEEKDAY | D8 | 20 | DATE accepte des mois > 12 (`DATE(2026;14;1)` = 01/02/2027) ; volatilité | 🟢 |
 | F21 | `fonction-datedif-jours-ouvres` | DATEDIF, NB.JOURS.OUVRES, NB.JOURS.OUVRES.INTL | DATEDIF, NETWORKDAYS, NETWORKDAYS.INTL | F20 | 25 | DATEDIF absent de l'assistant de fonctions ; unité "MD" déconseillée par Microsoft ; bornes incluses | 🟢 |
 | F22 | `fonction-sommeprod` | SOMMEPROD | SUMPRODUCT | F10 | 20 | plages de tailles différentes → `#VALEUR!` ; conditions multipliées `(A2:A9="Nord")*(B2:B9)` | 🟢 |
@@ -398,3 +398,11 @@ Le module **I9** (`validation-donnees`) suit I8 dans le parcours intermédiaire 
 - La vérification compare les saisies acceptées et refusées par la règle de l'élève et par la règle attendue, sur des valeurs choisies autour des bornes et dans les listes, puis après les perturbations : toute règle équivalente est acceptée. Une source tapée à la main au lieu d'une plage est refusée grâce à une perturbation de la plage.
 - Comme pour I8, copier, coller, recopier, trier, couper-coller et insérer ou supprimer des lignes et colonnes sont refusés autour des cellules validées.
 - Exercices : liste Oui/Non, liste lue dans une plage avec `$`, notes décimales de 0 à 20 avec message d'erreur, QCM sur une valeur déjà saisie, date de rendu avec message de saisie, QCM sur le copier-coller qui remplace la validation.
+
+## 18. Fiche TEXTE (F19)
+
+La fiche **F19** (`fonction-texte`) occupe l'ordre 19 du parcours Fonctions (prérequis D8). Choix et limites (détail dans FONCTIONS.md, TEXT / TEXTE) :
+
+- Codes enseignés : `0`, `#`, la virgule décimale, `%`, et les codes de date `jj`, `jjjj`, `mmmm`, `aaaa` (`dd`, `dddd`, `mmmm`, `yyyy` en anglais). Le séparateur de milliers n'est pas enseigné : son caractère dépend des réglages du système en français.
+- Le simulateur traduit un code écrit dans la formule quand on change la langue des fonctions ; Excel ne le fait pas pour un classeur ouvert dans une autre langue. Une leçon le signale.
+- Exercices : étiquette de prix avec deux décimales, QCM sur SOMME de résultats de TEXTE, date dans une phrase, jour de la semaine, mois et année, QCM sur les codes d'un Excel anglais.
