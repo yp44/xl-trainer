@@ -58,7 +58,10 @@ describe('a formula cell can carry a date or time format', () => {
 
 describe('an empty string in a cell spec clears the cell', () => {
   test('a spill blocked by a cell is freed by a solution that empties it', () => {
-    const s = createSheetStore({ rows: 4, cols: 2, cells: { A1: '=SEQUENCE(3)', A2: 'x' } }, { language: 'fr' });
+    const s = createSheetStore(
+      { rows: 4, cols: 2, cells: { A1: '=SEQUENCE(3)', A2: 'x' } },
+      { language: 'fr' },
+    );
     expect(s.wb.getDisplay(s.sheet, 'A1', 'fr')).toBe('#PROPAGATION!');
     applyCells(s.wb, s.sheet, { A2: '' });
     expect(s.wb.getValue(s.sheet, 'A3')).toBe(3);
