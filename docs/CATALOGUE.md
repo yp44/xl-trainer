@@ -37,7 +37,7 @@ Les parcours Débutant et Intermédiaire **enseignent des compétences** dans un
 | Plusieurs feuilles et références `Feuil2!A1` | ✅ | I7 | Livré (D9, I7) |
 | Noms définis | ✅ | I7 | Livré : portée Classeur seulement |
 | Fonction TEXTE (codes de format, différents en FR et EN) | 🔴 | I3, F19 | Sous-ensemble documenté de codes ; le reste refusé explicitement |
-| Mise en forme conditionnelle | 🟡 | I8 | Règles simples (valeur, formule) ; pas de barres de données ni d'icônes |
+| Mise en forme conditionnelle | ✅ | I8 | Livré : règles de surbrillance et formule ; pas de barres de données ni d'icônes |
 | Validation des données (listes déroulantes) | 🟡 | I9 | Listes et nombres entiers/décimaux uniquement |
 | Tableaux structurés et références structurées (`Tableau1[Montant]`) | 🔴 | I10 | Parser et recalcul spécifiques ; phase ultérieure |
 | Graphiques | 🔴 | I13 | Phase ultérieure, voir analyse §4 |
@@ -377,3 +377,13 @@ Le module **I7** (`feuilles-et-noms`) entre dans le parcours intermédiaire apr�
 - Créer ou supprimer un nom n'est pas annulable et vide l'historique d'annulation (supposé, voir FONCTIONS.md n° 57).
 - Désigner une cellule d'une autre feuille en cliquant pendant la saisie d'une formule n'est pas simulé : l'élève tape la référence (la leçon le signale). Les références 3D (`Feuil1:Feuil3!A1`) restent exclues.
 - Exercices : défi « bilan du trimestre » (trois feuilles mensuelles), QCM sur les apostrophes, manipulation « nomme B1 TauxTVA », formule « prix TTC avec le nom », QCM sur la recopie d'un nom et sur la suppression d'un nom utilisé.
+
+## 16. Mise en forme conditionnelle (I8)
+
+Le module **I8** (`mise-en-forme-conditionnelle`) suit I7 dans le parcours intermédiaire (ordre 8, prérequis I1). Choix et limites (détail dans FONCTIONS.md §7.10) :
+
+- Menu « Mise en forme conditionnelle » : Supérieur à…, Inférieur à…, Entre…, Égal à…, Texte qui contient…, Nouvelle règle avec une formule…, Gérer les règles… (ordre, suppression), Effacer les règles de la feuille entière.
+- Cinq préréglages de mise en forme d'Excel (remplissage et couleur de texte). Les doublons, annoncés dans les notions, ne sont pas simulés : le traitement exact d'Excel (casse, nombres et textes, cellules vides) n'est pas documenté de façon sûre.
+- Les cellules qui ont des règles ne peuvent pas être copiées, collées, recopiées ni triées, et on ne peut pas insérer ou supprimer de lignes ou colonnes sur leur feuille : Excel déplacerait les règles, ce que le simulateur ne sait pas encore faire.
+- La vérification compare l'effet des règles de l'élève à celui de la règle attendue, sur les données de l'exercice puis sur des données modifiées : toute règle équivalente est acceptée, une règle juste « par hasard » est refusée.
+- Exercices : notes sous la moyenne en rouge, QCM sur la cellule vide, « Texte qui contient », ligne entière avec `=$C2="En retard"`, QCM sur la référence dans la règle, remise en ordre de deux règles.

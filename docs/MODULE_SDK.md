@@ -84,6 +84,7 @@ export interface SheetSpec {
   locked?: string[]; // plages non modifiables, ex. ['A1:D10']
   formats?: Record<string, NumberFormatSpec>; // format des cellules vides à remplir : { 'C6:C10': 'percent' }
   today?: string; // date ISO figée pour AUJOURDHUI()
+  conditional?: ConditionalSpec[]; // règles de mise en forme conditionnelle de la feuille principale, la plus prioritaire d'abord
 }
 
 export type CellSpec =
@@ -154,7 +155,16 @@ type SolutionAction =
   | { columnWidth: string; px: number } // largeur de la colonne 'A' en pixels (features: { insertDelete: true })
   | { renameSheet: string; to: string } // features: { sheets: true }
   | { moveSheet: string; index: number } // position finale parmi les onglets
-  | { defineName: string; refersTo: string }; // ex. { defineName: 'TauxTVA', refersTo: 'Prix!$B$1' } (features: { names: true })
+  | { defineName: string; refersTo: string } // ex. { defineName: 'TauxTVA', refersTo: 'Prix!$B$1' } (features: { names: true })
+  | { conditional: ConditionalSpec } // ajoute une règle sur range, cellule active en haut à gauche (features: { conditional: true })
+  | { moveRule: number; delta: -1 | 1 }; // monte (-1) ou descend (+1) une règle de la feuille principale
+
+interface ConditionalSpec {
+  range: string; // 'B2:B9'
+  kind: 'greaterThan' | 'lessThan' | 'between' | 'equal' | 'textContains' | 'formula';
+  values: string[]; // canoniques, écrites pour la cellule en haut à gauche : ['10'], ['=$B$1'], ['=$C2="En retard"']
+  style: 'rougeClair' | 'jaune' | 'vert' | 'remplissageRouge' | 'texteRouge';
+}
 ```
 
 `RichText` accepte des balises légères interprétées dans la langue courante : `{f:=SUM(A1:A3)}` (formule), `{fn:SUMIF}` (nom de fonction), `{err:VALUE}`, `{bool:true}`, `{num:2.5}`, `{date:2026-03-12}` (date écrite comme l'élève la tape : 12/03/2026 en français, 3/12/2026 en anglais), `{kbd:F4}`, `{cell:F2}` (référence cliquable qui sélectionne la cellule dans la feuille de l'exercice). Les accolades sont comptées : `{f:=SUM({1,2})}` reste une seule balise. Une balise inconnue reste du texte. `{f:...}` accepte aussi un fragment (`{f:">100"}`) ; un texte qui ne se lit pas comme une formule est affiché tel quel.
@@ -214,13 +224,16 @@ type SheetCheck =
   | { kind: 'hidden'; rows?: number[]; cols?: string[] } // exactement ces lignes (1, 2…) et colonnes masquées à la main
   | { kind: 'sheets'; names: string[] } // les onglets, dans l'ordre
   | { kind: 'definedName'; name: string; range: string; sheet?: string } // le nom désigne cette plage (de la feuille principale par défaut)
-  | { kind: 'usedAction'; action: 'fillHandle' | 'f4' | 'copyPaste' | 'autosum' | 'sort' | 'filter' | 'format' | 'insertDelete' | 'hide' | 'columnWidth' | 'sheet' | 'name' } // via l'historique
+  // les cellules de range ont l'aspect que leur donnerait like (une règle, ou plusieurs par priorité), maintenant et après chaque perturbation ;
+  // sans style dans like, seul « mis en évidence ou non » est comparé
+  | { kind: 'conditionalFormat'; range: string; like: ConditionalLike | ConditionalLike[]; perturb?: Perturbation[] }
+  | { kind: 'usedAction'; action: 'fillHandle' | 'f4' | 'copyPaste' | 'autosum' | 'sort' | 'filter' | 'format' | 'insertDelete' | 'hide' | 'columnWidth' | 'sheet' | 'name' | 'conditional' } // via l'historique
   | { kind: 'custom'; id: string; check: (s: SheetSnapshot, h: History) => CheckResult };
 ```
 
 `formulaShape` compare les formules en notation **R1C1 relative interne** : `=B2*$B$1` en D2 et `=B3*$B$1` en D3 ont la même forme. C'est ce qui permet de vérifier une recopie et l'usage de `$`.
 
-`custom` est une échappatoire réservée aux cas non couverts ; elle doit être testée dans le module. Le `SheetSnapshot` donne aussi `sheetNames`, `sheet`, `hiddenRows`, `hiddenCols` et `columnWidth('A')` (pixels, 110 par défaut).
+`custom` est une échappatoire réservée aux cas non couverts ; elle doit être testée dans le module. Le `SheetSnapshot` donne aussi `sheetNames`, `sheet`, `hiddenRows`, `hiddenCols`, `columnWidth('A')` (pixels, 110 par défaut) et `conditionalRules` (les règles de la feuille principale, telles que le gestionnaire les liste).
 
 La **feuille principale** est la première feuille de la `SheetSpec` (celle de `name`), même si l'élève l'a renommée, déplacée ou a changé d'onglet : les vérifications `values`, `formulaShape`, `expected` et les perturbations sans `sheet` y lisent leurs cellules.
 
@@ -307,6 +320,7 @@ interface FeatureFlags {
   insertDelete?: boolean; // défaut false (insérer, supprimer, masquer des lignes/colonnes, largeur)
   sheets?: boolean; // défaut false (onglets : ajouter, renommer, déplacer)
   names?: boolean; // défaut false (créer et supprimer des noms : zone Nom, gestionnaire de noms)
+  conditional?: boolean; // défaut false (mise en forme conditionnelle : règles, gestionnaire)
   autosum?: boolean; // défaut true
   autocomplete?: boolean; // défaut true (saisie semi-automatique des noms de fonctions)
 }
