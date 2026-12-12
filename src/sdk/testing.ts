@@ -3,10 +3,10 @@
  * official solution passes, that accepted answers pass and that classic mistakes fail with the
  * expected diagnostic. It throws an Error listing every problem, so it works with any runner.
  */
-import { parseArea } from '../engine/address';
+import { parseArea, type Area } from '../engine/address';
 import type { Locale } from '../engine/locale/locale';
 import type { ErrorCode, Scalar } from '../engine/values';
-import { boolName, errName, fnName, formatFormula, numText } from './hooks';
+import { boolName, dateText, errName, fnName, formatFormula, numText } from './hooks';
 import { parseRichText } from './richText';
 import type { DiagnosticCode, Exercise, ValidationResult } from './exercises/types';
 import {
@@ -21,10 +21,22 @@ import type { WorkbookStore } from '../workbook/store';
 /** The sheet store an action receives (selection, typing, autosum…). */
 export type SheetStore = WorkbookStore;
 
-/** A formula exercise answer: text typed in the target (all of it, as with Ctrl+Enter). */
-export type TypedAnswer = string | { input: string; language?: Locale };
+/** An action on the sheet, as the student would do it (manipulation exercises and tasks). */
+export type SheetAction = (store: WorkbookStore) => void;
+/**
+ * A formula exercise answer: text typed in the target (all of it, as with Ctrl+Enter). The
+ * object form chooses the function language (default English); it also takes an action.
+ */
+export type TypedAnswer = string | { input: string | SheetAction; language?: Locale };
 /** A quiz answer: the ids of the selected choices. Other types: a function that acts on the sheet. */
-export type Answer = TypedAnswer | string[] | ((store: WorkbookStore) => void);
+export type Answer = TypedAnswer | string[] | SheetAction;
+
+/** An A1 range as the store's Area, for actions such as store.fill(area('A2:A13')). */
+export function area(range: string): Area {
+  const a = parseArea(range.replace(/\$/g, ''));
+  if (!a) throw new Error(`Plage invalide : ${range}`);
+  return a;
+}
 
 export interface Rejection {
   input: Answer;
@@ -41,7 +53,11 @@ export interface ExerciseTestCases {
 }
 
 const describeAnswer = (a: Answer): string =>
-  typeof a === 'function' ? '(action)' : Array.isArray(a) ? `[${a.join(', ')}]` : JSON.stringify(a);
+  typeof a === 'function' || (typeof a === 'object' && !Array.isArray(a) && typeof a.input === 'function')
+    ? '(action)'
+    : Array.isArray(a)
+      ? `[${a.join(', ')}]`
+      : JSON.stringify(a);
 
 function storeFor(ex: Exercise, language: Locale): WorkbookStore | null {
   if (ex.type === 'quiz') return ex.sheet ? createSheetStore(ex.sheet, { language }) : null;
@@ -118,6 +134,12 @@ function run(ex: Exercise, answer: Answer | 'solution', task: number): Validatio
     return 'une liste d’ids ne sert qu’aux QCM';
   } else {
     const input = typeof answer === 'string' ? answer : answer.input;
+    if (typeof input === 'function') {
+      input(store);
+      if (ex.type === 'formula') return validateFormula(ex, store, { spec: ex.sheet });
+      if (ex.type === 'manipulation') return validateManipulation(ex, store);
+      return validateChallengeTask(ex, task, store, text);
+    }
     const target = targetOf(ex, task);
     if (ex.type === 'challenge' && ex.tasks[task]?.kind === 'answer') {
       text = input;
@@ -149,6 +171,8 @@ export function plainText(text: string, lang: Locale = 'fr'): string {
           return boolName(p.value.toLowerCase() === 'true', lang);
         case 'num':
           return numText(Number(p.value), lang);
+        case 'date':
+          return dateText(p.value, lang);
         default:
           return p.value;
       }

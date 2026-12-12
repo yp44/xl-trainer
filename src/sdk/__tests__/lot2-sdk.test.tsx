@@ -7,7 +7,8 @@ import { dateText } from '../hooks';
 import { FunctionLanguageProvider } from '../i18n';
 import { area, plainText, testExercise } from '../testing';
 import type { ManipulationExercise } from '../exercises/types';
-import { createSheetStore } from '../sheet';
+import { createSheetStore, specScalar } from '../sheet';
+import { validateManipulation } from '../exercises/validate';
 
 describe('{date:…} shows a date the way the student types it', () => {
   test('French: dd/mm/yyyy, English (US): m/d/yyyy', () => {
@@ -46,7 +47,10 @@ describe('{date:…} shows a date the way the student types it', () => {
     const s = createSheetStore({ rows: 2, cols: 2, cells: {} }, { language: lang });
     s.goTo('A1');
     s.commit(dateText('2026-03-12', lang));
-    const ref = createSheetStore({ rows: 2, cols: 2, cells: { A1: { v: '2026-03-12', format: 'date' } } }, { language: lang });
+    const ref = createSheetStore(
+      { rows: 2, cols: 2, cells: { A1: { v: '2026-03-12', format: 'date' } } },
+      { language: lang },
+    );
     expect(s.wb.getValue(s.sheet, 'A1')).toBe(ref.wb.getValue(ref.sheet, 'A1'));
   });
 });
@@ -88,5 +92,39 @@ describe('testing helpers', () => {
         ],
       }),
     ).not.toThrow();
+  });
+});
+
+describe('cell values that follow the language (day and month names)', () => {
+  const spec = { rows: 3, cols: 2, cells: { A1: { v: 'janvier', en: 'January' } } };
+  test('the sheet uses `en` when the functions are in English', () => {
+    const fr = createSheetStore(spec, { language: 'fr' });
+    const en = createSheetStore(spec, { language: 'en' });
+    expect(fr.wb.getValue(fr.sheet, 'A1')).toBe('janvier');
+    expect(en.wb.getValue(en.sheet, 'A1')).toBe('January');
+    expect(specScalar({ v: 'lundi', en: 'Monday' }, 'en')).toBe('Monday');
+    expect(specScalar({ v: 'lundi', en: 'Monday' })).toBe('lundi');
+  });
+  test('a values check expects the value of the student’s language', () => {
+    const ex: ManipulationExercise = {
+      type: 'manipulation',
+      id: 'm',
+      title: 'M',
+      instructions: '',
+      hints: [],
+      sheet: spec,
+      checks: [{ kind: 'values', cells: { A2: { v: 'février', en: 'February' } } }],
+      solution: { explanation: '' },
+    };
+    for (const [language, ok] of [
+      ['fr', 'février'],
+      ['en', 'February'],
+    ] as const) {
+      const s = createSheetStore(spec, { language });
+      s.goTo('A1');
+      s.fill(area('A1:A2'));
+      expect(s.wb.getValue(s.sheet, 'A2')).toBe(ok);
+      expect(validateManipulation(ex, s).ok).toBe(true);
+    }
   });
 });

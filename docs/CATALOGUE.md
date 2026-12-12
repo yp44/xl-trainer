@@ -273,3 +273,13 @@ Proposition, conforme à la suggestion du cahier des charges, qui couvre les 4 t
 | I5 RECHERCHEX (Fonctions de recherche) | ✓ | ✓ (tri pour la recherche approximative) | ✓ (facture) | ✓ | Fonctions Microsoft 365 |
 
 **Choix appliqué en phase 4** : ce sont les **modules de compétences** D6, D7, I1, I2 et I5 qui sont livrés, dans une version centrée sur leurs fonctions principales. I1 ne couvre pas encore SI.NON.DISP, et I2 ne couvre pas MAX.SI.ENS et MIN.SI.ENS (fiches de fonctions à venir). Les prérequis des modules livrés ne citent que des modules livrés ; les autres seront ajoutés avec leurs modules.
+
+## 6. Deuxième lot
+
+Les modules **D1 à D5** (`decouvrir-interface`, `saisir-donnees`, `selectionner-naviguer`, `premieres-formules`, `recopie-series`) sont livrés ensuite, avec les exercices prévus ci-dessus, sauf ce que le simulateur ne sait pas vérifier :
+
+- l'usage d'une touche précise (F2, Ctrl+flèche, zone Nom) n'est pas enregistré : l'exercice vérifie le résultat (la cellule corrigée, la cellule sélectionnée) et l'énoncé indique la méthode ;
+- l'affichage `####` d'une colonne trop étroite n'est pas simulé : il n'est pas enseigné ;
+- les noms de jours et de mois suivent la langue choisie (lundi ou Monday), comme dans un Excel français ou anglais.
+
+D6 a désormais D5 pour prérequis, et D7 a D4.

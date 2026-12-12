@@ -65,6 +65,7 @@ class Checker {
     if (this.problems.length > before) return;
     try {
       createSheetStore(s, { language: 'fr' });
+      createSheetStore(s, { language: 'en' });
     } catch (e) {
       this.add(where, e instanceof Error ? e.message : String(e));
     }

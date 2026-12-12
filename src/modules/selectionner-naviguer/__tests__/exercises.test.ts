@@ -1,6 +1,13 @@
 import { describe, test } from 'vitest';
 import { testExercise, type SheetStore } from '@sdk/testing';
-import { compterCellules, ctrlFlecheTrou, derniereLigne, selectionnerColonne, selectionnerPlage, tableauVentes } from '../exercises';
+import {
+  compterCellules,
+  ctrlFlecheTrou,
+  derniereLigne,
+  selectionnerColonne,
+  selectionnerPlage,
+  tableauVentes,
+} from '../exercises';
 
 const goTo = (address: string) => (s: SheetStore) => {
   s.goTo(address);
@@ -22,7 +29,10 @@ describe('sélectionner et se déplacer', () => {
     });
   });
   test('compter les cellules', () => {
-    testExercise(compterCellules, { accepts: [['c']], rejects: [{ input: ['a'], message: 'lignes' }, { input: ['b'] }] });
+    testExercise(compterCellules, {
+      accepts: [['c']],
+      rejects: [{ input: ['a'], message: 'lignes' }, { input: ['b'] }],
+    });
   });
   test('dernière ligne remplie', () => {
     testExercise(derniereLigne, {
@@ -44,11 +54,14 @@ describe('sélectionner et se déplacer', () => {
           s.selectEntireColumn();
         },
       ],
-      rejects: [{ input: goTo('C1:C12') }, { input: goTo('C4') }],
+      rejects: [{ input: goTo('C2:C12') }, { input: goTo('C4') }],
     });
   });
   test('Ctrl+flèche et cellule vide', () => {
-    testExercise(ctrlFlecheTrou, { accepts: [['b']], rejects: [{ input: ['c'], message: 'vide' }, { input: ['a'] }] });
+    testExercise(ctrlFlecheTrou, {
+      accepts: [['b']],
+      rejects: [{ input: ['c'], message: 'vide' }, { input: ['a'] }],
+    });
   });
   test('défi : le tableau des ventes', () => {
     testExercise(tableauVentes, {

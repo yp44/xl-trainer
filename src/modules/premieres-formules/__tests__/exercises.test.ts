@@ -47,13 +47,17 @@ describe('premières formules', () => {
   test('comparaison', () => {
     testExercise(comparaison, {
       accepts: ['=B2>B1', '=B1<B2'],
-      rejects: [{ input: '=B2>=B1' }, { input: '=B2-B1' }, { input: 'VRAI', language: 'fr' }],
+      rejects: [{ input: '=B2>=B1' }, { input: '=B2-B1' }, { input: { input: 'VRAI', language: 'fr' }, diagnostic: 'constant-not-formula' }],
     });
   });
   test('défi : facture simple', () => {
     testExercise(factureSimple, { task: 0, accepts: ['=B2*C2'], rejects: [{ input: '=B2+C2' }] });
     testExercise(factureSimple, { task: 1, accepts: ['=D2*B4', '=B4*D2'], rejects: [{ input: '=D2*20%' }] });
     testExercise(factureSimple, { task: 2, accepts: ['=D2+D3', '=D3+D2'], rejects: [{ input: '=D2' }] });
-    testExercise(factureSimple, { task: 3, accepts: ['88,2', '88.2', '88,20 €'], rejects: [{ input: '73,5' }] });
+    testExercise(factureSimple, {
+      task: 3,
+      accepts: ['88,2', '88.2', '88,20 €'],
+      rejects: [{ input: '73,5' }],
+    });
   });
 });

@@ -1,7 +1,14 @@
 import { describe, test } from 'vitest';
 import { dateText } from '@sdk/hooks';
 import { testExercise, type SheetStore } from '@sdk/testing';
-import { alignement, codePostal, corrigerFaute, dateOuTexte, saisirValeurs, valeurAffichee } from '../exercises';
+import {
+  alignement,
+  codePostal,
+  corrigerFaute,
+  dateOuTexte,
+  saisirValeurs,
+  valeurAffichee,
+} from '../exercises';
 
 const type = (cells: Record<string, string>) => (s: SheetStore) => {
   for (const [a, text] of Object.entries(cells)) {
@@ -15,7 +22,10 @@ describe('saisir et modifier des données', () => {
     testExercise(saisirValeurs, {
       accepts: [
         type({ B2: 'Clavier', B3: '25', B4: '12.5', B5: dateText('2026-03-12', 'en') }),
-        { input: type({ B2: 'Clavier', B3: '25', B4: '12,5', B5: dateText('2026-03-12', 'fr') }), language: 'fr' },
+        {
+          input: type({ B2: 'Clavier', B3: '25', B4: '12,5', B5: dateText('2026-03-12', 'fr') }),
+          language: 'fr',
+        },
       ],
       rejects: [
         // The price typed with the wrong decimal separator is text, not a number.
@@ -26,7 +36,10 @@ describe('saisir et modifier des données', () => {
     });
   });
   test('QCM date ou texte', () => {
-    testExercise(dateOuTexte, { accepts: [['b']], rejects: [{ input: ['a'], message: 'droite' }, { input: ['c'] }] });
+    testExercise(dateOuTexte, {
+      accepts: [['b']],
+      rejects: [{ input: ['a'], message: 'droite' }, { input: ['c'] }],
+    });
   });
   test('corriger une faute', () => {
     testExercise(corrigerFaute, {
@@ -41,7 +54,10 @@ describe('saisir et modifier des données', () => {
     });
   });
   test('valeur affichée', () => {
-    testExercise(valeurAffichee, { accepts: [['c']], rejects: [{ input: ['a'], message: 'affich' }, { input: ['b'] }] });
+    testExercise(valeurAffichee, {
+      accepts: [['c']],
+      rejects: [{ input: ['a'], message: 'affich' }, { input: ['b'] }],
+    });
   });
   test('alignement', () => {
     testExercise(alignement, { accepts: [['a']], rejects: [{ input: ['b'] }, { input: ['c'] }] });
