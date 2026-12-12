@@ -10,6 +10,8 @@ import { FunctionLanguageProvider } from '@sdk/i18n';
 import { validateModuleDefinition } from '@sdk/validateModule';
 import { ModuleManifestSchema } from '@sdk/manifest';
 import type { ModuleDefinition } from '@sdk/module';
+import templateManifest from '../_template/manifest';
+import templateDefinition from '../_template/index';
 
 const manifests = import.meta.glob<{ default: unknown }>(['../*/manifest.ts', '!../_*/manifest.ts'], {
   eager: true,
@@ -26,6 +28,13 @@ const modules = Object.entries(manifests).map(([path, m]) => {
     definition: definitions[`../${folder}/index.tsx`]!.default,
   };
 });
+
+// The template gets the same per-module checks, so a module created from it passes them too.
+const template = {
+  folder: '_template',
+  manifest: ModuleManifestSchema.parse(templateManifest),
+  definition: templateDefinition,
+};
 
 const PHASE_4 = [
   'references-relatives-absolues',
@@ -54,7 +63,7 @@ describe('delivered modules', () => {
   });
 });
 
-describe.each(modules)('$folder', ({ manifest, definition }) => {
+describe.each([...modules, template])('$folder', ({ manifest, definition }) => {
   test('valid definition', () => {
     expect(validateModuleDefinition(definition, manifest.id)).toEqual([]);
   });
