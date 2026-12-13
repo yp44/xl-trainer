@@ -230,6 +230,13 @@ export function tokenize(text: string, locale: Locale): Token[] {
         i += w.length;
         continue;
       }
+      if (text[i + w.length] === '[') {
+        i += w.length;
+        const spec = readSpecifier(text, i, fail);
+        tokens.push({ t: 'sref', table: w, col: spec.col, row: spec.row });
+        i += spec.length;
+        continue;
+      }
       const upper = w.toUpperCase();
       if (upper === conv.trueName || upper === conv.falseName) {
         tokens.push({ t: 'bool', v: upper === conv.trueName });
@@ -272,12 +279,42 @@ export function tokenize(text: string, locale: Locale): Token[] {
         `${modeLabel(locale)}, les arguments sont séparés par ${conv.argSeparator}`,
       );
     }
+    if (ch === '[') {
+      const spec = readSpecifier(text, i, fail);
+      tokens.push({ t: 'sref', col: spec.col, row: spec.row });
+      i += spec.length;
+      continue;
+    }
     if (ch === '{' || ch === '}') {
       fail('Les constantes matricielles { } ne sont pas prises en charge par ce simulateur.');
     }
     fail(`Le caractère « ${ch} » n'est pas valide dans une formule.`);
   }
   return tokens;
+}
+
+export const STRUCTURED_UNSUPPORTED =
+  'Le simulateur prend en charge les références structurées Tableau1[Colonne], [Colonne] et [@Colonne] seulement.';
+
+/**
+ * A structured reference specifier at `start` ("[Montant]", "[@Montant]", "[@[Prix HT]]",
+ * "[[Prix HT]]"). Special items (#Tout, #Données…), column ranges and escaped characters are
+ * refused: the simulator does not take them in charge.
+ */
+function readSpecifier(
+  text: string,
+  start: number,
+  fail: (msg: string, hint?: string) => never,
+): { col: string; row: boolean; length: number } {
+  const m =
+    /^\[@\[([^[\]#'@:;,]+)\]\]/.exec(text.slice(start)) ??
+    /^\[(@?)([^[\]#'@:;,]+)\]/.exec(text.slice(start)) ??
+    /^\[\[([^[\]#'@:;,]+)\]\]/.exec(text.slice(start));
+  if (!m) return fail(STRUCTURED_UNSUPPORTED);
+  const s = m[0];
+  if (s.startsWith('[@[')) return { col: m[1]!, row: true, length: s.length };
+  if (s.startsWith('[[')) return { col: m[1]!, row: false, length: s.length };
+  return { col: m[2]!, row: m[1] === '@', length: s.length };
 }
 
 function pushRef(tokens: Token[], sheet: string | undefined, ref: RefPart): void {

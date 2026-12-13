@@ -86,6 +86,8 @@ export interface SheetSpec {
   today?: string; // date ISO figée pour AUJOURDHUI()
   conditional?: ConditionalSpec[]; // règles de mise en forme conditionnelle de la feuille principale, la plus prioritaire d'abord
   validation?: ValidationSpec[]; // validations de la feuille principale (démonstrations ; pas avec une vérification validation)
+  // tableaux de la feuille principale, en-têtes en première ligne ; calculated : colonnes calculées par en-tête (formule canonique)
+  tables?: { range: string; name?: string; calculated?: Record<string, string> }[]; // ex. [{ range: 'A1:D7', name: 'Ventes', calculated: { Montant: '=[@Qté]*[@Prix]' } }]
 }
 
 export type CellSpec =
@@ -159,7 +161,12 @@ type SolutionAction =
   | { defineName: string; refersTo: string } // ex. { defineName: 'TauxTVA', refersTo: 'Prix!$B$1' } (features: { names: true })
   | { conditional: ConditionalSpec } // ajoute une règle sur range, cellule active en haut à gauche (features: { conditional: true })
   | { moveRule: number; delta: -1 | 1 } // monte (-1) ou descend (+1) une règle de la feuille principale
-  | { validation: ValidationSpec }; // validation sur range, cellule active en haut à gauche (features: { validation: true })
+  | { validation: ValidationSpec } // validation sur range, cellule active en haut à gauche (features: { validation: true })
+  | { table: { range: string; name?: string } } // Mettre sous forme de tableau, en-têtes compris (features: { tables: true })
+  | { renameTable: string; to: string } // renomme un tableau (features: { tables: true })
+  // saisies tapées dans l'ordre, comme l'élève (un tableau s'agrandit, une colonne calculée se remplit) ;
+  // seulement du texte et des entiers : les décimaux et les formules dépendent de la langue
+  | { type: Record<string, string> };
 
 interface ConditionalSpec {
   range: string; // 'B2:B9'
@@ -194,6 +201,7 @@ interface FormulaExercise extends ExerciseBase {
   rules?: {
     requireFunctions?: string[]; // canoniques ; vérifié dans l'AST
     requireNames?: string[]; // noms définis que chaque formule cible doit employer (casse indifférente)
+    requireStructured?: boolean; // chaque formule cible emploie une référence structurée (Ventes[Montant], [@Prix]) ou un nom de tableau
     forbidFunctions?: string[];
     forbidHardcodedNumbers?: boolean | { allow: number[] }; // ex. autoriser 0 et 1
     requireFormula?: boolean; // défaut true : une constante est refusée
@@ -243,13 +251,15 @@ type SheetCheck =
   // les cellules de range acceptent et refusent les mêmes saisies que like (valeurs autour des bornes, éléments des listes),
   // maintenant et après chaque perturbation ; aucune validation hors de range ; messages exigés en option
   | { kind: 'validation'; range: string; like: Omit<ValidationSpec, 'range'>; perturb?: Perturbation[]; requireInputMessage?: boolean; requireErrorMessage?: boolean }
-  | { kind: 'usedAction'; action: 'fillHandle' | 'f4' | 'copyPaste' | 'autosum' | 'sort' | 'filter' | 'format' | 'insertDelete' | 'hide' | 'columnWidth' | 'sheet' | 'name' | 'conditional' } // via l'historique
+  // un tableau couvre exactement range (en-têtes compris) ; name optionnel, casse indifférente
+  | { kind: 'table'; range: string; name?: string }
+  | { kind: 'usedAction'; action: 'fillHandle' | 'f4' | 'copyPaste' | 'autosum' | 'sort' | 'filter' | 'format' | 'insertDelete' | 'hide' | 'columnWidth' | 'sheet' | 'name' | 'conditional' | 'table' } // via l'historique
   | { kind: 'custom'; id: string; check: (s: SheetSnapshot, h: History) => CheckResult };
 ```
 
 `formulaShape` compare les formules en notation **R1C1 relative interne** : `=B2*$B$1` en D2 et `=B3*$B$1` en D3 ont la même forme. C'est ce qui permet de vérifier une recopie et l'usage de `$`.
 
-`custom` est une échappatoire réservée aux cas non couverts ; elle doit être testée dans le module. Le `SheetSnapshot` donne aussi `sheetNames`, `sheet`, `hiddenRows`, `hiddenCols`, `columnWidth('A')` (pixels, 110 par défaut) et `conditionalRules` (les règles de la feuille principale, telles que le gestionnaire les liste).
+`custom` est une échappatoire réservée aux cas non couverts ; elle doit être testée dans le module. Le `SheetSnapshot` donne aussi `sheetNames`, `sheet`, `hiddenRows`, `hiddenCols`, `columnWidth('A')` (pixels, 110 par défaut), `conditionalRules` (les règles de la feuille principale, telles que le gestionnaire les liste) et `tables` (nom et plage des tableaux de la feuille principale).
 
 La **feuille principale** est la première feuille de la `SheetSpec` (celle de `name`), même si l'élève l'a renommée, déplacée ou a changé d'onglet : les vérifications `values`, `formulaShape`, `expected` et les perturbations sans `sheet` y lisent leurs cellules.
 
@@ -338,6 +348,7 @@ interface FeatureFlags {
   names?: boolean; // défaut false (créer et supprimer des noms : zone Nom, gestionnaire de noms)
   conditional?: boolean; // défaut false (mise en forme conditionnelle : règles, gestionnaire)
   validation?: boolean; // défaut false (validation des données : boîte de dialogue, Effacer tout)
+  tables?: boolean; // défaut false (Mettre sous forme de tableau, nom du tableau)
   autosum?: boolean; // défaut true
   autocomplete?: boolean; // défaut true (saisie semi-automatique des noms de fonctions)
 }

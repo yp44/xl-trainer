@@ -30,6 +30,7 @@ const ALL_FEATURES: FeatureFlags = {
   names: true,
   conditional: true,
   validation: true,
+  tables: true,
   autosum: true,
   autocomplete: true,
 };

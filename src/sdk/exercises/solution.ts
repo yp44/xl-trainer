@@ -1,5 +1,5 @@
 /** Applies the official solution of an exercise to a sheet (docs/MODULE_SDK.md §6). */
-import { parseAddress, parseArea } from '../../engine/address';
+import { formatArea, parseAddress, parseArea } from '../../engine/address';
 import type { StoreResult, WorkbookStore } from '../../workbook/store';
 import { applyCells } from '../sheet';
 import type { SolutionAction } from './types';
@@ -7,7 +7,13 @@ import type { SolutionAction } from './types';
 export function applySolution(store: WorkbookStore, actions: SolutionAction[] | undefined): void {
   for (const a of actions ?? []) {
     if ('set' in a) applyCells(store.wb, store.mainSheet, a.set);
-    else if ('select' in a) store.goTo(a.select);
+    else if ('type' in a) {
+      if (store.sheet !== store.mainSheet) store.setSheet(store.mainSheet);
+      for (const [addr, text] of Object.entries(a.type)) {
+        expectOk(store.goTo(addr), `select ${addr}`);
+        expectOk(store.commit(text), `type ${addr}`);
+      }
+    } else if ('select' in a) store.goTo(a.select);
     else if ('structure' in a) {
       expectOk(store.goTo(a.range), `select ${a.range}`);
       expectOk(store[a.structure](), a.structure);
@@ -32,6 +38,16 @@ export function applySolution(store: WorkbookStore, actions: SolutionAction[] | 
       expectOk(store.moveConditionalRule(a.moveRule, a.delta), 'moveRule');
     } else if ('moveSheet' in a) {
       expectOk(store.moveSheet(a.moveSheet, a.index), 'moveSheet');
+    } else if ('table' in a) {
+      if (store.sheet !== store.mainSheet) store.setSheet(store.mainSheet);
+      const { range, name } = a.table;
+      expectOk(store.createTable({ range, headers: true, ...(name !== undefined ? { name } : {}) }), 'table');
+    } else if ('renameTable' in a) {
+      if (store.sheet !== store.mainSheet) store.setSheet(store.mainSheet);
+      const t = store.wb.getTable(a.renameTable);
+      if (!t) throw new Error(`Solution : tableau inconnu ${a.renameTable}`);
+      expectOk(store.goTo(formatArea({ ...t.area, bottom: t.area.top, right: t.area.left })), 'select table');
+      expectOk(store.renameTable(a.to), 'renameTable');
     } else {
       const area = parseArea(a.filter.range)!;
       const col = parseAddress(`${a.filter.column}1`)!.col - area.left;

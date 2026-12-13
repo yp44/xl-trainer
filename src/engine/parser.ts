@@ -35,6 +35,7 @@ function isReference(a: Ast): boolean {
     a.type === 'area' ||
     a.type === 'spill' ||
     a.type === 'name' ||
+    a.type === 'sref' ||
     (a.type === 'call' && REFERENCE_FUNCTIONS.has(a.name))
   );
 }
@@ -138,6 +139,11 @@ export function parseTokens(tokens: Token[], locale: Locale): Ast {
       case 'name':
         next();
         return { type: 'name', name: t.v };
+      case 'sref':
+        next();
+        return t.table === undefined
+          ? { type: 'sref', col: t.col, row: t.row }
+          : { type: 'sref', table: t.table, col: t.col, row: t.row };
       case 'ref': {
         next();
         const sheet = t.sheet;

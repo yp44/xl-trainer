@@ -893,3 +893,51 @@ export function ListDropdown(props: {
     </ul>
   );
 }
+
+/** Insertion > Tableau (Accueil > Mettre sous forme de tableau): range and headers. */
+export function TableDialog(props: {
+  range: string;
+  onApply: (range: string, headers: boolean) => string | null;
+  onClose: () => void;
+}) {
+  const [range, setRange] = useState(props.range);
+  const [headers, setHeaders] = useState(true);
+  const [error, setError] = useState('');
+  const uid = useId();
+  const errorId = `${uid}-error`;
+  return (
+    <Dialog label="Créer un tableau" onClose={props.onClose}>
+      <form
+        className="xl-dv-form"
+        onSubmit={(e) => {
+          e.preventDefault();
+          setError(props.onApply(range, headers) ?? '');
+        }}
+      >
+        <label>
+          Où se trouvent les données de votre tableau ?{' '}
+          <input
+            value={range}
+            onChange={(e) => setRange(e.target.value)}
+            {...(error ? { 'aria-invalid': true, 'aria-describedby': errorId } : {})}
+          />
+        </label>
+        <label>
+          <input type="checkbox" checked={headers} onChange={(e) => setHeaders(e.target.checked)} /> Mon
+          tableau comporte des en-têtes
+        </label>
+        {error && (
+          <p id={errorId} role="alert" className="xl-dialog-error">
+            {error}
+          </p>
+        )}
+        <div className="xl-dialog-actions">
+          <button type="submit">OK</button>
+          <button type="button" onClick={props.onClose}>
+            Annuler
+          </button>
+        </div>
+      </form>
+    </Dialog>
+  );
+}

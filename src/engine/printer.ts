@@ -45,6 +45,8 @@ export function tokenText(t: Token, locale: Locale): string {
       return (t.sheet !== undefined ? `${quoteSheet(t.sheet)}!` : '') + refText(t.ref);
     case 'name':
       return t.v;
+    case 'sref':
+      return structuredText(t.table, t.col, t.row);
     case 'op':
       return t.v;
     case 'open':
@@ -56,6 +58,15 @@ export function tokenText(t: Token, locale: Locale): string {
     case 'ws':
       return t.v;
   }
+}
+
+/** Characters that need the column in its own brackets after @ (Excel writes [@[Prix HT]]). */
+const NEEDS_BRACKETS = /[^A-Za-z0-9_À-ÖØ-öø-ɏ]/;
+
+/** Tableau1[Montant], [@Montant], [@[Prix HT]] as Excel writes them. */
+export function structuredText(table: string | undefined, col: string, row: boolean): string {
+  const inner = row ? `@${NEEDS_BRACKETS.test(col) ? `[${col}]` : col}` : col;
+  return `${table ?? ''}[${inner}]`;
 }
 
 export function printTokens(tokens: Token[], locale: Locale): string {

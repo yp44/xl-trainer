@@ -213,6 +213,12 @@ describe('delivered modules', () => {
     expect(i9.manifest.order).toBe(9);
     expect(i9.manifest.prerequisites).toEqual(['fonctions-de-base']);
   });
+  test('I10 comes after I9, with I2 and D10 as prerequisites', () => {
+    const i10 = modules.find((x) => x.manifest.id === 'tableaux-structures')!;
+    expect(i10.manifest.path).toBe('intermediaire');
+    expect(i10.manifest.order).toBe(10);
+    expect(i10.manifest.prerequisites).toEqual(['calculs-conditionnels', 'trier-filtrer']);
+  });
   test('the intermediate path is in catalogue order', () => {
     const order = (id: string) => modules.find((m) => m.manifest.id === id)!.manifest.order;
     const path = [
@@ -225,6 +231,7 @@ describe('delivered modules', () => {
       'feuilles-et-noms',
       'mise-en-forme-conditionnelle',
       'validation-donnees',
+      'tableaux-structures',
       'tableaux-dynamiques',
       'projet-final',
     ];

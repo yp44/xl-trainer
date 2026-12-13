@@ -3,11 +3,18 @@
  * never the text of the formula, so any equivalent formula is accepted. Perturbations re-check
  * the formula on a copy of the workbook with changed data; the student's sheet is never modified.
  */
-import { buildRule, cellStyle, CF_STYLES, describeRule } from '../../workbook/conditional';
+import { buildRule, cellStyle, CF_STYLES, describeRule, intersects } from '../../workbook/conditional';
 import { accepts as acceptsEntry, buildValidation, validationProbes } from '../../workbook/validation';
 import { walk, type Ast } from '../../engine/ast';
 import { ymdFromSerial } from '../../engine/dates';
-import { colToLetters, formatAddress, parseAddress, parseArea, type Area } from '../../engine/address';
+import {
+  colToLetters,
+  formatAddress,
+  formatArea,
+  parseAddress,
+  parseArea,
+  type Area,
+} from '../../engine/address';
 import { parseFormula, printFormula } from '../../engine/formula';
 import { CONVENTIONS, type Locale } from '../../engine/locale/locale';
 import { parseNumericText } from '../../engine/textNumber';
@@ -539,6 +546,7 @@ export function validateFormula(
 
   // 6. Rules on the formulas themselves
   const formulas = targets.map((t) => formulaOf(wb, sheet, t)).filter((f): f is NonNullable<typeof f> => !!f);
+  const ctxTables = new Set(wb.tables().map((t) => t.name.toUpperCase()));
   const expectedAst = 'formula' in task.expected ? parseFormula(task.expected.formula, 'en') : undefined;
   if (expectedAst?.ok && hasReferences(expectedAst.ast) && formulas.some((f) => !hasReferences(f.ast)))
     return failure(
@@ -577,6 +585,24 @@ export function validateFormula(
           kind: 'error',
           code: 'rule',
           message: `Le résultat est bon. Utilise le nom ${name} dans la formule pour cet exercice.`,
+        },
+      ]);
+  }
+  if (rules.requireStructured) {
+    const structured = (ast: Ast) => {
+      let found = false;
+      walk(ast, (n) => {
+        if (n.type === 'sref' || (n.type === 'name' && ctxTables.has(n.name.toUpperCase()))) found = true;
+      });
+      return found;
+    };
+    if (!formulas.every((f) => structured(f.ast)))
+      return failure([
+        {
+          kind: 'error',
+          code: 'rule',
+          message:
+            'Le résultat est bon. Utilise une référence structurée, comme {f:=[@Prix]} ou {f:=SUM(Tableau1[Montant])}, pour cet exercice.',
         },
       ]);
   }
@@ -669,6 +695,7 @@ export function snapshotOf(store: WorkbookStore): SheetSnapshot {
     columnWidth: (c) => store.columnWidth(parseAddress(`${c}1`)!.col, sheet),
     conditionalRules: store.conditionalRules(sheet).map((r) => describeRule(r, store.language)),
     conditionalRuleOrigins: store.conditionalRules(sheet).map((r) => r.origin),
+    tables: store.tablesOfSheet(sheet).map((t) => ({ name: t.name, range: formatArea(t.area) })),
   };
 }
 
@@ -953,6 +980,21 @@ function checkOne(
       }
       return pass;
     }
+    case 'table': {
+      const want = parseArea(c.range.replace(/\$/g, ''));
+      if (!want) throw new Error(`Plage invalide dans table : ${c.range}`);
+      const tables = store.tablesOfSheet(sheet);
+      if (!tables.length) return fail(`Mets {cell:${c.range}} sous forme de tableau.`);
+      const t = tables.find((x) => intersects(x.area, want));
+      if (!t) return fail(`Mets {cell:${c.range}} sous forme de tableau.`);
+      if (formatArea(t.area) !== formatArea(want))
+        return fail(`Le tableau doit couvrir exactement {cell:${c.range}}, en-têtes compris.`, [
+          formatArea(t.area),
+        ]);
+      if (c.name !== undefined && t.name.toUpperCase() !== c.name.toUpperCase())
+        return fail(`Nomme le tableau ${c.name} (il s’appelle ${t.name}).`);
+      return pass;
+    }
     case 'definedName': {
       const def = wb.getName(c.name);
       const want = parseArea(c.range.replace(/\$/g, ''));
@@ -988,6 +1030,7 @@ function checkOne(
         columnWidth: 'le redimensionnement des colonnes',
         sheet: 'les onglets des feuilles',
         name: 'la zone Nom ou le gestionnaire de noms',
+        table: '« Mettre sous forme de tableau » ou le nom du tableau',
       };
       return store.usedActions().includes(c.action)
         ? pass
