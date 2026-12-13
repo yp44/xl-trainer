@@ -542,10 +542,21 @@ export class Workbook {
     const t = this.getTable(old);
     if (!t) throw new Error(`Unknown table ${old}`);
     const upper = t.name.toUpperCase();
-    this.rewriteFormulas((tokens) =>
-      tokens.map((k) => (k.t === 'sref' && k.table?.toUpperCase() === upper ? { ...k, table: next } : k)),
-    );
-    this.tableList = this.tableList.map((x) => (x.name === t.name ? { ...x, name: next } : x));
+    // Structured references and the bare table name (=ROWS(Tableau1)) follow
+    const map = (tokens: Token[]): Token[] =>
+      tokens.map((k) =>
+        k.t === 'sref' && k.table?.toUpperCase() === upper
+          ? { ...k, table: next }
+          : k.t === 'name' && k.v.toUpperCase() === upper
+            ? { ...k, v: next }
+            : k,
+      );
+    this.rewriteFormulas(map);
+    this.tableList = this.tableList.map((x) => ({
+      ...x,
+      ...(x.name === t.name ? { name: next } : {}),
+      calc: x.calc.map(([i, tokens]) => [i, map(tokens)] as [number, Token[]]),
+    }));
     this.recalc();
   }
 
@@ -558,21 +569,30 @@ export class Workbook {
     if (!t) throw new Error(`Unknown table ${table}`);
     const old = this.tableColumns(t)[index]!.toUpperCase();
     const upper = t.name.toUpperCase();
-    this.rewriteFormulas((tokens, sheet, row, col) => {
-      const own =
-        sheet === t.sheet &&
-        row >= t.area.top &&
-        row <= t.area.bottom &&
-        col >= t.area.left &&
-        col <= t.area.right;
-      return tokens.map((k) =>
+    /** `own`: the formula is in the table, where [Col] without a table name refers to it. */
+    const map = (tokens: Token[], own: boolean): Token[] =>
+      tokens.map((k) =>
         k.t === 'sref' &&
         k.col.toUpperCase() === old &&
         (k.table !== undefined ? k.table.toUpperCase() === upper : own)
           ? { ...k, col: next }
           : k,
       );
-    });
+    this.rewriteFormulas((tokens, sheet, row, col) =>
+      map(
+        tokens,
+        sheet === t.sheet &&
+          row >= t.area.top &&
+          row <= t.area.bottom &&
+          col >= t.area.left &&
+          col <= t.area.right,
+      ),
+    );
+    // Formulas of the calculated columns, used when a table grows
+    this.tableList = this.tableList.map((x) => ({
+      ...x,
+      calc: x.calc.map(([i, tokens]) => [i, map(tokens, x.name === t.name)] as [number, Token[]]),
+    }));
     this.setData(t.sheet, formatAddress({ row: t.area.top, col: t.area.left + index }), {
       kind: 'constant',
       value: next,
@@ -1075,7 +1095,12 @@ export class Workbook {
     }
     const rows = result.length;
     const cols = result[0]!.length;
-    if (f.row + rows > MAX_ROWS || f.col + cols > MAX_COLS || !this.canSpill(f, rows, cols)) {
+    if (
+      f.row + rows > MAX_ROWS ||
+      f.col + cols > MAX_COLS ||
+      !this.canSpill(f, rows, cols) ||
+      this.spillsInTable(f, rows, cols)
+    ) {
       this.computed.set(f.id, err('SPILL'));
       return;
     }
@@ -1087,6 +1112,12 @@ export class Workbook {
       }
     }
     this.computed.set(f.id, result[0]![0]!);
+  }
+
+  /** Dynamic arrays cannot spill in a table (#SPILL!, as in Excel). */
+  private spillsInTable(f: { sheet: string; row: number; col: number }, rows: number, cols: number): boolean {
+    const area = { top: f.row, left: f.col, bottom: f.row + rows - 1, right: f.col + cols - 1 };
+    return this.tableList.some((t) => t.sheet === f.sheet && intersects(t.area, area));
   }
 
   /** The spill range must contain only empty cells that no other spill already uses. */

@@ -216,7 +216,8 @@ export type SheetCheck = WithMessage<
         | 'hide'
         | 'columnWidth'
         | 'sheet'
-        | 'name';
+        | 'name'
+        | 'table';
     }
   | { kind: 'custom'; id: string; check: (s: SheetSnapshot, h: History) => CheckResult }
 >;

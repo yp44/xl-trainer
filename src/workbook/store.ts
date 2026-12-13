@@ -37,6 +37,7 @@ import {
 import { parseCanonicalTokens, parseFormula, printFormula, translateFormula } from '../engine/formula';
 import { localizeFunction } from '../engine/locale/functions';
 import type { Locale } from '../engine/locale/locale';
+import type { Token } from '../engine/tokens';
 import { EMPTY, ExcelError, isEmpty, type ErrorCode, type Scalar } from '../engine/values';
 import { planFill } from './autofill';
 import { DISABLED_MESSAGE, resolveFeatures, type FeatureFlags, type ResolvedFeatures } from './features';
@@ -244,8 +245,12 @@ const MSG = {
     'Cette colonne est une colonne calculée : modifie sa formule, elle s’applique à toute la colonne. Le simulateur ne gère pas les cellules qui font exception.',
   calcBelow:
     'Commence la nouvelle ligne dans une autre colonne : la formule de cette colonne calculée y sera recopiée.',
-  tableAll: 'Ctrl+Entrée n’est pas disponible sur les cellules d’un tableau dans le simulateur.',
+  tableAll:
+    'Ctrl+Entrée n’est pas disponible sur les cellules d’un tableau, ni juste en dessous ou à sa droite, dans le simulateur.',
+  ruleTable: 'Un nom de tableau n’est pas disponible dans une règle dans le simulateur.',
   tableAction: 'Cette action n’est pas disponible sur les cellules d’un tableau dans le simulateur.',
+  tableEdge:
+    'Cette action n’est pas disponible sur les cellules d’un tableau, ni juste en dessous ou à sa droite, dans le simulateur.',
   tableSheet: 'Cette action n’est pas disponible sur une feuille qui contient un tableau dans le simulateur.',
   srefFill:
     'Le simulateur ne recopie pas vers la droite ou la gauche une formule avec une référence structurée : Excel décalerait la colonne. Copie-la et colle-la.',
@@ -918,7 +923,14 @@ export class WorkbookStore {
    */
   commit(raw: string, opts: { all?: boolean; action?: ActionName } = {}): StoreResult {
     if (!this.features.edit) return fail(DISABLED_MESSAGE);
-    if (!this.wb.tables().length) return this.commitCell(raw, opts);
+    if (!this.wb.tables().length) {
+      // Without any table, a structured reference cannot exist: Excel refuses the formula
+      if (parseInput(raw, this.language, this.wb.today).kind === 'formula') {
+        const issue = this.structuredIssue(raw, this.selection.active);
+        if (issue) return fail(issue);
+      }
+      return this.commitCell(raw, opts);
+    }
     return this.commitInTables(raw, opts);
   }
 
@@ -1118,7 +1130,7 @@ export class WorkbookStore {
     if (this.hasDecoration(target)) return fail(MSG.decorated);
     if (this.hasConditional(target)) return fail(MSG.conditional);
     if (this.hasValidation(target)) return fail(MSG.validation);
-    if (this.hasTable(target)) return fail(MSG.tableAction);
+    if (this.touchesTable(target)) return fail(MSG.tableEdge);
 
     if (c.mode === 'cut') {
       if (c.sheet !== this.sheet) return fail(MSG.cutSheet);
@@ -1169,7 +1181,7 @@ export class WorkbookStore {
     if (this.isLocked(target)) return fail(MSG.locked);
     if (this.hasDecoration(target)) return fail(MSG.decorated);
     if (this.hasValidation(target)) return fail(MSG.validation);
-    if (this.hasTable(target)) return fail(MSG.tableAction);
+    if (this.touchesTable(target)) return fail(MSG.tableEdge);
     return this.mutate('copyPaste', () => {
       for (let i = 0; i < grid.length; i++) {
         for (let j = 0; j < grid[i]!.length; j++) {
@@ -1232,7 +1244,7 @@ export class WorkbookStore {
     if (this.hasDecoration(target)) return fail(MSG.decorated);
     if (this.hasConditional(target)) return fail(MSG.conditional);
     if (this.hasValidation(target)) return fail(MSG.validation);
-    if (this.hasTable(target)) return fail(MSG.tableAction);
+    if (this.touchesTable(target)) return fail(MSG.tableEdge);
 
     const vertical = dir === 'down' || dir === 'up';
     const backward = dir === 'up' || dir === 'left';
@@ -1318,7 +1330,7 @@ export class WorkbookStore {
     if (this.hasDecoration(s)) return fail(MSG.decorated);
     if (this.hasConditional(s)) return fail(MSG.conditional);
     if (this.hasValidation(s)) return fail(MSG.validation);
-    if (this.hasTable(s)) return fail(MSG.tableAction);
+    if (this.touchesTable(s)) return fail(MSG.tableEdge);
     if (dir === 'right' && this.hasStructured(withSource)) return fail(MSG.srefFill);
     const down = dir === 'down';
     const single = down ? s.top === s.bottom : s.left === s.right;
@@ -1682,6 +1694,7 @@ export class WorkbookStore {
     const lang = opts.canonical ? 'en' : this.language;
     const r = buildRule(input, this.area(), this.selection.active, lang, this.wb.today);
     if (!r.ok) return fail(r.message);
+    if (this.namesTable([...r.rule.operands, r.rule.condition])) return fail(MSG.ruleTable);
     return this.mutate('conditional', () => {
       this.setRules([r.rule, ...this.conditionalRules()]);
       return ok;
@@ -1870,12 +1883,12 @@ export class WorkbookStore {
   }
 
   /** Structured references of a typed formula must exist, as Excel refuses the formula otherwise. */
-  private structuredIssue(raw: string, pos: Pos): string | null {
+  private structuredIssue(raw: string, pos: Pos, home?: TableDef): string | null {
     const r = parseFormula(raw, this.language);
     if (!r.ok) return null;
     for (const k of r.tokens) {
       if (k.t !== 'sref') continue;
-      const t = k.table !== undefined ? this.wb.getTable(k.table) : this.tableAtPos(pos);
+      const t = k.table !== undefined ? this.wb.getTable(k.table) : (home ?? this.tableAtPos(pos));
       if (!t) return k.table !== undefined ? MSG.srefTable : MSG.srefOutside;
       if (this.wb.tableColumnIndex(t, k.col) < 0) return MSG.srefColumn;
       if (k.row && t.sheet !== this.sheet) return MSG.srefOtherSheet;
@@ -1887,12 +1900,14 @@ export class WorkbookStore {
   private commitInTables(raw: string, opts: { all?: boolean; action?: ActionName }): StoreResult {
     const active = this.selection.active;
     const isFormula = parseInput(raw, this.language, this.wb.today).kind === 'formula';
-    if (opts.all && this.hasTable(this.area())) return fail(MSG.tableAll);
+    if (opts.all && this.touchesTable(this.area())) return fail(MSG.tableAll);
+    const t = this.tableAtPos(active);
+    // Typed just below or just to the right of a table: the table grows (AutoCorrect, on by default)
+    const growth = t || opts.all || raw === '' ? null : this.growthAt(active);
     if (isFormula) {
-      const issue = this.structuredIssue(raw, active);
+      const issue = this.structuredIssue(raw, active, growth?.table);
       if (issue) return fail(issue);
     }
-    const t = this.tableAtPos(active);
     if (t && active.row === t.area.top) return this.editHeader(t, raw, isFormula);
     if (t) {
       const ci = active.col - t.area.left;
@@ -1900,39 +1915,64 @@ export class WorkbookStore {
       if (calc && !isFormula) return fail(MSG.calcException);
       const r = this.commitCell(raw, opts);
       if (!r.ok || !isFormula) return r;
-      // A formula in a column that has no other data becomes a calculated column (Excel)
-      const others = [];
-      for (let row = t.area.top + 1; row <= t.area.bottom; row++)
-        if (row !== active.row) others.push(this.wb.getCellAt(this.sheet, row, active.col));
-      if (calc || others.every((d) => !d || d.input.kind === 'empty'))
-        this.fillCalculated(t.name, ci, active);
+      if (calc || this.columnEmptyBut(t, active)) this.fillCalculated(t.name, ci, active);
       return r;
     }
-    if (opts.all || raw === '') return this.commitCell(raw, opts);
-    // Typed just below or just to the right of a table: the table grows (AutoCorrect, on by default)
-    const below = this.tablesOfSheet().find(
-      (x) => active.row === x.area.bottom + 1 && active.col >= x.area.left && active.col <= x.area.right,
-    );
-    const right = this.tablesOfSheet().find(
-      (x) => active.col === x.area.right + 1 && active.row >= x.area.top && active.row <= x.area.bottom,
-    );
-    const grow = below ?? right;
-    if (!grow) return this.commitCell(raw, opts);
-    const area = below
-      ? { ...grow.area, bottom: grow.area.bottom + 1 }
-      : { ...grow.area, right: grow.area.right + 1 };
-    if (area.bottom >= this.rows || area.right >= this.cols) return this.commitCell(raw, opts);
-    const others = this.wb.tables().filter((x) => x.name !== grow.name && x.sheet === this.sheet);
-    if (others.some((x) => cfIntersects(x.area, area))) return this.commitCell(raw, opts);
-    if (below && grow.calc.some(([i]) => i === active.col - grow.area.left)) return fail(MSG.calcBelow);
-    if (right && active.row === grow.area.top) {
+    if (!growth) return this.commitCell(raw, opts);
+    const { table: grow, axis } = growth;
+    if (axis === 'row' && grow.calc.some(([i]) => i === active.col - grow.area.left))
+      return fail(MSG.calcBelow);
+    if (axis === 'col' && active.row === grow.area.top) {
       const issue = isFormula ? MSG.headerFormula : this.headerIssue(raw, this.wb.tableColumns(grow));
       if (issue) return fail(issue);
     }
     const r = this.commitCell(raw, opts);
     if (!r.ok) return r;
-    this.expandTable(grow.name, below ? 'row' : 'col');
+    this.expandTable(grow.name, axis);
+    // A formula in a new column, or in a column with no other data, becomes a calculated column
+    const grown = this.wb.getTable(grow.name)!;
+    if (isFormula && active.row > grown.area.top && this.columnEmptyBut(grown, active))
+      this.fillCalculated(grown.name, active.col - grown.area.left, active);
     return r;
+  }
+
+  /** The table that a cell just below or just to its right would join when something is typed there. */
+  private growthAt(pos: Pos): { table: TableDef; axis: 'row' | 'col' } | null {
+    const below = this.tablesOfSheet().find(
+      (x) => pos.row === x.area.bottom + 1 && pos.col >= x.area.left && pos.col <= x.area.right,
+    );
+    const right = this.tablesOfSheet().find(
+      (x) => pos.col === x.area.right + 1 && pos.row >= x.area.top && pos.row <= x.area.bottom,
+    );
+    const table = below ?? right;
+    if (!table) return null;
+    const area = below
+      ? { ...table.area, bottom: table.area.bottom + 1 }
+      : { ...table.area, right: table.area.right + 1 };
+    if (area.bottom >= this.rows || area.right >= this.cols) return null;
+    const others = this.wb.tables().filter((x) => x.name !== table.name && x.sheet === this.sheet);
+    if (others.some((x) => cfIntersects(x.area, area))) return null;
+    return { table, axis: below ? 'row' : 'col' };
+  }
+
+  /** The data cells of the column of `pos` are empty, `pos` aside. */
+  private columnEmptyBut(t: TableDef, pos: Pos): boolean {
+    for (let row = t.area.top + 1; row <= t.area.bottom; row++) {
+      if (row === pos.row) continue;
+      const d = this.wb.getCellAt(this.sheet, row, pos.col);
+      if (d && d.input.kind !== 'empty') return false;
+    }
+    return true;
+  }
+
+  /**
+   * A table touches the area, or the row just below it or the column just to its right: an entry
+   * there would make the table grow (pastes and Ctrl+Entrée are not taken in charge there).
+   */
+  private touchesTable(area: Area): boolean {
+    return this.tablesOfSheet().some((t) =>
+      cfIntersects({ ...t.area, bottom: t.area.bottom + 1, right: t.area.right + 1 }, area),
+    );
   }
 
   private editHeader(t: TableDef, raw: string, isFormula: boolean): StoreResult {
@@ -1953,6 +1993,11 @@ export class WorkbookStore {
       this.wb.renameTableColumn(t.name, index, raw);
       return ok;
     });
+  }
+
+  /** Formulas that use a table by its name (a rule would not follow a rename of the table). */
+  private namesTable(formulas: Token[][]): boolean {
+    return formulas.some((f) => f.some((k) => k.t === 'name' && this.wb.getTable(k.v) !== undefined));
   }
 
   /** A formula of the area uses a structured reference. */
@@ -2101,6 +2146,8 @@ export class WorkbookStore {
     const lang = opts.canonical ? 'en' : this.language;
     const r = buildValidation(input, this.selection.active, lang, this.wb.today);
     if (!r.ok) return fail(r.message);
+    const list = r.rule.list && 'tokens' in r.rule.list ? [r.rule.list.tokens] : [];
+    if (this.namesTable([...r.rule.operands, ...list])) return fail(MSG.ruleTable);
     const area = this.area();
     return this.mutate('validation', () => {
       this.setValidationEntry(area, r.rule);

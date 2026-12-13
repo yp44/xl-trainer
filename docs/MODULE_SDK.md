@@ -253,13 +253,13 @@ type SheetCheck =
   | { kind: 'validation'; range: string; like: Omit<ValidationSpec, 'range'>; perturb?: Perturbation[]; requireInputMessage?: boolean; requireErrorMessage?: boolean }
   // un tableau couvre exactement range (en-têtes compris) ; name optionnel, casse indifférente
   | { kind: 'table'; range: string; name?: string }
-  | { kind: 'usedAction'; action: 'fillHandle' | 'f4' | 'copyPaste' | 'autosum' | 'sort' | 'filter' | 'format' | 'insertDelete' | 'hide' | 'columnWidth' | 'sheet' | 'name' | 'conditional' } // via l'historique
+  | { kind: 'usedAction'; action: 'fillHandle' | 'f4' | 'copyPaste' | 'autosum' | 'sort' | 'filter' | 'format' | 'insertDelete' | 'hide' | 'columnWidth' | 'sheet' | 'name' | 'conditional' | 'table' } // via l'historique
   | { kind: 'custom'; id: string; check: (s: SheetSnapshot, h: History) => CheckResult };
 ```
 
 `formulaShape` compare les formules en notation **R1C1 relative interne** : `=B2*$B$1` en D2 et `=B3*$B$1` en D3 ont la même forme. C'est ce qui permet de vérifier une recopie et l'usage de `$`.
 
-`custom` est une échappatoire réservée aux cas non couverts ; elle doit être testée dans le module. Le `SheetSnapshot` donne aussi `sheetNames`, `sheet`, `hiddenRows`, `hiddenCols`, `columnWidth('A')` (pixels, 110 par défaut) `conditionalRules` (les règles de la feuille principale, telles que le gestionnaire les liste) et `tables` (nom et plage des tableaux de la feuille principale).
+`custom` est une échappatoire réservée aux cas non couverts ; elle doit être testée dans le module. Le `SheetSnapshot` donne aussi `sheetNames`, `sheet`, `hiddenRows`, `hiddenCols`, `columnWidth('A')` (pixels, 110 par défaut), `conditionalRules` (les règles de la feuille principale, telles que le gestionnaire les liste) et `tables` (nom et plage des tableaux de la feuille principale).
 
 La **feuille principale** est la première feuille de la `SheetSpec` (celle de `name`), même si l'élève l'a renommée, déplacée ou a changé d'onglet : les vérifications `values`, `formulaShape`, `expected` et les perturbations sans `sheet` y lisent leurs cellules.
 

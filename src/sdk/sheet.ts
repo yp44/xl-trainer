@@ -398,7 +398,12 @@ export function restoreWorkbook(wb: Workbook, json: unknown): boolean {
   const before = wb.exportState();
   try {
     wb.batch(() => {
-      wb.importState({ sheets: before.sheets.map(([n]) => [n, []]), names: before.names });
+      // Tables of the sheet spec stay (the cells only are saved here)
+      wb.importState({
+        sheets: before.sheets.map(([n]) => [n, []]),
+        names: before.names,
+        ...(before.tables ? { tables: before.tables } : {}),
+      });
       // Sheets are matched by position when the name differs: the default sheet name depends on
       // the function language at creation time (Feuil1 / Sheet1).
       const names = before.sheets.map(([n]) => n);

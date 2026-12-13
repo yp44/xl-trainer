@@ -1,6 +1,7 @@
 /** Tables in the store: creation, rename, calculated columns, expansion, refusals, undo. */
 import { describe, expect, test } from 'vitest';
 import { WorkbookStore } from '../store';
+import { parseAddress } from '../../engine/address';
 
 const make = (language: 'fr' | 'en' = 'fr') => {
   const s = new WorkbookStore({
@@ -222,5 +223,99 @@ describe('refused around tables', () => {
     expect(s.pointText({ row: 0, col: 6 }, { top: 1, left: 2, bottom: 3, right: 2 })).toBe('Tableau1[Prix]');
     expect(s.pointText({ row: 2, col: 6 }, { top: 2, left: 2, bottom: 2, right: 2 })).toBe('Tableau1[@Prix]');
     expect(s.pointText({ row: 2, col: 3 }, { top: 1, left: 2, bottom: 2, right: 2 })).toBeNull();
+  });
+});
+
+describe('after the code review', () => {
+  const withCalc = () => {
+    const s = make();
+    s.createTable({ range: 'A1:D4', headers: true, name: 'Ventes' });
+    type(s, 'D2', '=[@Qté]*[@Prix]');
+    return s;
+  };
+
+  test('renaming a table renames its bare name and the calculated column formulas', () => {
+    const s = withCalc();
+    type(s, 'F1', '=LIGNES(Ventes)');
+    s.goTo('A2');
+    expect(s.renameTable('Stock').ok).toBe(true);
+    expect(s.editText(parseAddress('F1')!)).toBe('=LIGNES(Stock)');
+    expect(val(s, 'F1')).toBe(3);
+  });
+
+  test('renaming a column updates the calculated column used when the table grows', () => {
+    const s = withCalc();
+    expect(type(s, 'B1', 'Quantité').ok).toBe(true);
+    expect(s.editText(parseAddress('D2')!)).toBe('=[@Quantité]*[@Prix]');
+    type(s, 'A5', 'Gomme');
+    type(s, 'B5', '4');
+    type(s, 'C5', '2');
+    expect(s.editText(parseAddress('D5')!)).toBe('=[@Quantité]*[@Prix]');
+    expect(val(s, 'D5')).toBe(8);
+    // Undo and redo of the column rename
+    const t = withCalc();
+    type(t, 'B1', 'Quantité');
+    t.undo();
+    expect(t.editText(parseAddress('D2')!)).toBe('=[@Qté]*[@Prix]');
+    t.redo();
+    expect(t.editText(parseAddress('D2')!)).toBe('=[@Quantité]*[@Prix]');
+  });
+
+  test('structured references are refused when the workbook has no table', () => {
+    const s = make();
+    expect(type(s, 'F1', '=SOMME(Ventes[Montant])').ok).toBe(false);
+    expect(type(s, 'F1', '=[@Prix]').ok).toBe(false);
+  });
+
+  test('a dynamic array cannot spill in a table', () => {
+    const s = withCalc();
+    expect(type(s, 'F1', '=SEQUENCE(3)').ok).toBe(true);
+    expect(val(s, 'F2')).toBe(2);
+    const t = make();
+    t.createTable({ range: 'A1:D4', headers: true });
+    expect(type(t, 'D3', '=SEQUENCE(2)').ok).toBe(true);
+    expect(t.cellInfo(parseAddress('D3')!).display).toBe('#PROPAGATION!');
+    expect(t.cellInfo(parseAddress('D4')!).display).toBe('#PROPAGATION!');
+  });
+
+  test('pastes and Ctrl+Entrée just below or right of a table are refused', () => {
+    const s = withCalc();
+    s.goTo('G1');
+    s.copy();
+    s.goTo('A5');
+    expect(s.paste().ok).toBe(false);
+    s.goTo('E2');
+    expect(s.paste().ok).toBe(false);
+    s.goTo('G5');
+    expect(s.paste().ok).toBe(true);
+    s.selectArea({ top: 4, left: 0, bottom: 5, right: 0 });
+    expect(s.commit('x', { all: true }).ok).toBe(false);
+  });
+
+  test('a formula typed just right of a table becomes a calculated column', () => {
+    const s = withCalc();
+    expect(type(s, 'E3', '=[@Prix]*2').ok).toBe(true);
+    expect(table(s).area.right).toBe(4);
+    expect(s.editText(parseAddress('E1')!)).toBe('Colonne1');
+    expect(val(s, 'E2')).toBe(3);
+    expect(val(s, 'E4')).toBe(60);
+  });
+
+  test('a table name is refused in a rule of another sheet', () => {
+    const s = new WorkbookStore({
+      rows: 10,
+      cols: 5,
+      language: 'fr',
+      features: { tables: true, conditional: true, validation: true, sheets: true },
+    });
+    type(s, 'A1', 'X');
+    type(s, 'A2', '1');
+    s.createTable({ range: 'A1:A2', headers: true, name: 'T' });
+    s.addSheet();
+    s.goTo('B2');
+    expect(s.addConditionalRule({ kind: 'formula', values: ['=LIGNES(T)>0'], style: 'rougeClair' }).ok).toBe(
+      false,
+    );
+    expect(s.setValidation({ kind: 'whole', operator: 'lessThan', values: ['=LIGNES(T)'] }).ok).toBe(false);
   });
 });

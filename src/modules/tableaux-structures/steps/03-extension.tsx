@@ -17,8 +17,8 @@ export default function Extension() {
         la même colonne.
       </P>
       <Callout type="attention">
-        Le simulateur ne propose ni ligne de total ni boutons de filtre dans les tableaux, et refuse de
-        copier, trier ou recopier autour d’un tableau.
+        Le simulateur ne propose ni ligne de total ni boutons de filtre. Il refuse de copier, trier ou
+        recopier les cellules d’un tableau, et d’insérer ou supprimer des lignes sur sa feuille.
       </Callout>
     </Step>
   );

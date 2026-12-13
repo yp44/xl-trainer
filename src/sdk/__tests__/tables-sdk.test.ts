@@ -1,7 +1,14 @@
 /** SDK support for tables: check, solution actions, structured formulas, sheet spec, drafts. */
 import { describe, expect, test } from 'vitest';
 import type { FormulaExercise, ManipulationExercise } from '../exercises/types';
-import { createSheetStore, restoreStore, serializeStore, type SheetSpec } from '../sheet';
+import {
+  createSheetStore,
+  restoreStore,
+  restoreWorkbook,
+  serializeStore,
+  serializeWorkbook,
+  type SheetSpec,
+} from '../sheet';
 import { testExercise } from '../testing';
 import { validateModuleDefinition } from '../validateModule';
 
@@ -137,6 +144,18 @@ describe('tables in the SDK', () => {
         { language: 'fr' },
       ),
     ).toThrow(/Colonne inconnue/);
+  });
+
+  test('restoring saved cells keeps the tables of the sheet spec', () => {
+    const spec: SheetSpec = {
+      ...SHEET,
+      tables: [{ range: 'A1:D4', name: 'Ventes', calculated: { Montant: '=[@Qté]*[@Prix]' } }],
+    };
+    const s = createSheetStore(spec, { language: 'fr', features: { tables: true } });
+    const t = createSheetStore(spec, { language: 'fr', features: { tables: true } });
+    expect(restoreWorkbook(t.wb, serializeWorkbook(s.wb))).toBe(true);
+    expect(t.wb.tables()).toEqual(s.wb.tables());
+    expect(t.wb.getValue(t.sheet, 'D4')).toBe(30);
   });
 
   test('module validation: features', () => {

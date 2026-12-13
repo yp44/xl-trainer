@@ -40,7 +40,7 @@ export const nommerVentes: Exercise = {
   ],
   solution: {
     explanation:
-      'Le nom suit les mêmes règles qu’un nom de plage : pas d’espace, et il commence par une lettre. Les formules qui utilisaient Tableau1 sont mises à jour.',
+      'Le nom suit les mêmes règles qu’un nom de plage : pas d’espace, et il commence par une lettre ou _. Les formules qui utilisaient Tableau1 sont mises à jour.',
     apply: [{ renameTable: 'Tableau1', to: 'Ventes' }],
   },
 };

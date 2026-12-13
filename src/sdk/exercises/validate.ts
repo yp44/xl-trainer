@@ -1030,6 +1030,7 @@ function checkOne(
         columnWidth: 'le redimensionnement des colonnes',
         sheet: 'les onglets des feuilles',
         name: 'la zone Nom ou le gestionnaire de noms',
+        table: '« Mettre sous forme de tableau » ou le nom du tableau',
       };
       return store.usedActions().includes(c.action)
         ? pass
