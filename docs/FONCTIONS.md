@@ -459,6 +459,17 @@ Autoriser : Nombre entier, Décimal, Date et Liste ; Tout retire la règle ✅. 
 - Le collage ordinaire d'Excel colle aussi la validation de la source ✅ (dit dans le module). Le simulateur ne déplace pas encore les règles : copier depuis, coller dans, recopier ou trier une plage qui a une validation est refusé, comme couper-coller, insérer ou supprimer des lignes et colonnes sur une feuille qui en a (message explicite).
 - Non proposés : Longueur du texte, Heure, Personnalisé, « Appliquer ces modifications aux cellules de paramètres identiques », « Entourer les données non valides », nom de feuille dans une règle (refusé avec un message). Un minimum supérieur au maximum est refusé.
 
+### 7.12 Tableaux structurés
+« Mettre sous forme de tableau… » propose la zone remplie autour de la cellule active ; la première ligne porte les en-têtes ✅. Le nom par défaut est Tableau1, Tableau2… (Table1 en anglais) ✅ ; « Nom du tableau : » le change quand la cellule active est dans le tableau, avec les règles des noms définis ✅, et les formules qui l'utilisent suivent ✅.
+- Sous-ensemble pris en charge : en-têtes obligatoires, différents (sans tenir compte des majuscules), faits de lettres, chiffres, espaces et `_` ; données sans formule ni débordement ; pas sur une feuille qui a une mise en forme conditionnelle, une validation ou un filtre. Le reste est refusé avec un message.
+- Références : `Ventes[Montant]` (données de la colonne, sans l'en-tête), `[Montant]` et `[@Montant]` dans le tableau, `Ventes[@Montant]`, `[@[Prix HT]]` pour un en-tête avec espace, et le nom seul `Ventes` (toutes les données) ✅. Un tableau ou une colonne inconnus sont refusés à la saisie. `[#Totaux]`, `[#Tout]`, `[#En-têtes]`, les plages de colonnes `[[A]:[B]]` et `@` depuis une autre feuille ne sont pas proposés (refusés avec un message).
+- Pendant la saisie d'une formule, cliquer une cellule du tableau écrit `[@Col]` sur la même ligne, et sélectionner toute une colonne de données écrit `Ventes[Col]` ✅.
+- Colonne calculée : une formule tapée dans une colonne vide se recopie dans toute la colonne ; la modifier dans une cellule modifie toute la colonne ✅. Une valeur tapée dans une colonne calculée (exception d'Excel) est refusée.
+- Extension automatique : une saisie juste sous le tableau ajoute une ligne (la colonne calculée la remplit, les formats sont recopiés) ✅ ; juste à droite, une colonne (n° 65). L'extension est une étape d'annulation séparée (n° 66). Taper une valeur sous une colonne calculée est refusé.
+- Renommer un en-tête renomme la colonne dans toutes les formules ✅.
+- Copier une formule avec une référence structurée la garde telle quelle ✅ (Microsoft). La recopie vers la droite décalerait les colonnes : elle est refusée, comme copier, coller, couper, trier, filtrer, insérer ou supprimer autour d'un tableau.
+- Non proposés : ligne de total (SOUS.TOTAL n'existe pas dans le simulateur), boutons de filtre, styles de tableau, « Convertir en plage », redimensionnement à la main.
+
 ## 8. Cas incertains à vérifier manuellement
 
 Je n'ai pas pu confirmer ces comportements dans une source Microsoft. Le moteur implémentera le comportement indiqué « supposé », avec un test marqué `@unverified`, jusqu'à confirmation. Chaque cas indique sa formule de test, prête à être tapée dans Excel.
@@ -533,6 +544,9 @@ Je n'ai pas pu confirmer ces comportements dans une source Microsoft. Le moteur 
 62. Validation par liste avec des éléments numériques : la source `1;2;3` accepte le nombre 2 tapé ; un élément `2` en texte dans une plage source accepte aussi le nombre 2 (supposé). Test : liste `1;2;3` puis `=$E$1:$E$3` avec `'2` en E2.
 63. Ctrl+Entrée sur une plage validée avec une valeur refusée : Excel affiche l'alerte et ne saisit rien (supposé). Test : validation 0–20 sur A1:A3, sélectionner A1:A3, taper 25, Ctrl+Entrée.
 64. Liste lue dans une plage qui contient une cellule vide (`=$E$1:$E$3`, E3 vide) : toute saisie acceptée, d'après la documentation Microsoft d'« Ignorer si vide » (« si une cellule référencée est vide ») ; la documentation cite l'exemple d'une plage nommée, le cas d'une plage écrite directement est supposé identique. Test : `A;B` en E1:E2, E3 vide, taper `Z`.
+65. Saisie juste à droite d'un tableau : la nouvelle colonne s'appelle `Colonne1` dans Excel en français (`Column1` en anglais), supposé. Test : tableau A1:B3, taper `x` en C2, lire C1.
+66. L'extension automatique et le remplissage d'une colonne calculée sont des étapes d'annulation séparées : un premier Ctrl+Z annule l'extension (ou la recopie) et garde la saisie, supposé d'après le bouton Options de correction automatique. Test : tableau A1:B3, taper en A4 puis Ctrl+Z.
+67. `Ventes[@Prix]` tapé dans le tableau Ventes : Excel le réécrit peut-être en `[@Prix]` ; le simulateur garde la forme tapée. Test : taper `=Ventes[@Prix]` dans une colonne du tableau.
 
 ### 8.6 Ajouts de la phase 3 (coquille)
 

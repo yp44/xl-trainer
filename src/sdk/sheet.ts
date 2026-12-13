@@ -25,7 +25,8 @@ import {
 import { z } from 'zod';
 import { formatAddress, parseAddress, parseArea, type Area } from '../engine/address';
 import { serialFromYmd } from '../engine/dates';
-import { parseFormula, printFormula } from '../engine/formula';
+import { parseCanonicalTokens, parseFormula, printFormula } from '../engine/formula';
+import type { Token } from '../engine/tokens';
 import type { Locale } from '../engine/locale/locale';
 import { ExcelError, MAX_COLS, type ErrorCode } from '../engine/values';
 import type { FeatureFlags } from '../workbook/features';
@@ -88,6 +89,12 @@ export interface SheetSpec {
   conditional?: ConditionalSpec[];
   /** Data validation of the main sheet (canonical values); a later entry wins on shared cells. */
   validation?: ValidationSpec[];
+  /**
+   * Tables of the main sheet, headers in the first row: [{ range: 'A1:D9', name: 'Ventes' }].
+   * `calculated` gives calculated columns by header (canonical formula, English):
+   * { Montant: '=[@Qté]*[@Prix]' }.
+   */
+  tables?: { range: string; name?: string; calculated?: Record<string, string> }[];
   /** Ranges the student cannot change, e.g. ['A1:D10']. */
   locked?: string[];
   /** Number formats of empty cells the student fills in: { 'C6:C10': 'percent' }. */
@@ -248,7 +255,33 @@ export function createSheetStore(
     else layouts.push([main, { hiddenRows: [], hiddenCols: [], widths: [], ...extra }]);
   }
   if (layouts.length) store.importLayouts({ ...store.exportLayouts(), layouts });
+  for (const t of spec.tables ?? []) {
+    const r = store.createTable(
+      { range: t.range, headers: true, ...(t.name !== undefined ? { name: t.name } : {}) },
+      { preset: true },
+    );
+    if (!r.ok) throw new Error(`Tableau invalide ${t.range} : ${r.message}`);
+    for (const [header, formula] of Object.entries(t.calculated ?? {}))
+      presetCalculated(store, header, formula);
+  }
   return store;
+}
+
+/** Calculated column of the table created last, from a canonical formula. */
+function presetCalculated(store: WorkbookStore, header: string, formula: string): void {
+  const t = store.wb.tables().at(-1)!;
+  const index = store.wb.tableColumnIndex(t, header);
+  if (index < 0) throw new Error(`Colonne inconnue dans calculated : ${header}`);
+  const col = t.area.left + index;
+  let tokens: Token[] | undefined;
+  for (let row = t.area.top + 1; row <= t.area.bottom; row++) {
+    const addr = formatAddress({ row, col });
+    const r = store.wb.setFormula(t.sheet, addr, formula, 'en');
+    if (!r.ok) throw new Error(`Formule invalide dans calculated : ${formula}`);
+    const d = store.wb.getCellAt(t.sheet, row, col);
+    if (row === t.area.top + 1 && d?.input.kind === 'formula') tokens = d.input.tokens;
+  }
+  store.wb.setTable({ ...t, calc: [...t.calc.filter(([i]) => i !== index), [index, tokens!]] });
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -318,6 +351,16 @@ const LayoutJson = z.object({
     z.tuple([z.string(), z.object({ bold: z.boolean().optional(), note: z.string().optional() })]),
   ),
   names: z.array(z.tuple([z.string(), z.object({ sheet: z.string(), area: AreaJson })])).optional(),
+  tables: z
+    .array(
+      z.object({
+        name: z.string(),
+        sheet: z.string(),
+        area: AreaJson,
+        calc: z.array(z.tuple([z.number(), z.array(z.any())])),
+      }),
+    )
+    .optional(),
 });
 const WorkbookJson = z.object({
   version: z.literal(1),
@@ -398,6 +441,7 @@ export function serializeStore(store: WorkbookStore): WorkbookJson {
       locked: l.locked,
       decorations: l.decorations.map(([k, d]) => [k, { ...d }]),
       names: store.wb.exportNames(),
+      tables: store.wb.tables(),
     },
   };
 }
@@ -451,6 +495,29 @@ export function restoreStore(store: WorkbookStore, json: unknown): boolean {
       if (wb.hasSheet(map(s.name))) wb.moveSheet(map(s.name), i);
     });
     if (layout.names) wb.importNames(layout.names.map(([n, d]) => [n, { ...d, sheet: map(d.sheet) }]));
+    for (const t of layout.tables ?? []) {
+      const sheetName = map(t.sheet);
+      const a = t.area;
+      if (
+        !wb.hasSheet(sheetName) ||
+        a.top < 0 ||
+        a.left < 0 ||
+        a.bottom >= store.rows ||
+        a.right >= store.cols
+      )
+        continue;
+      if (a.bottom <= a.top || a.right < a.left) continue;
+      // A damaged calculated column formula is dropped, the table is kept
+      const calc = t.calc.filter(([i, tokens]) => {
+        try {
+          parseCanonicalTokens(tokens as Token[]);
+          return i >= 0 && i <= a.right - a.left;
+        } catch {
+          return false;
+        }
+      }) as [number, Token[]][];
+      wb.setTable({ name: t.name, sheet: sheetName, area: a, calc });
+    }
   } catch {
     wb.importState(before);
     return false;

@@ -95,12 +95,16 @@ class Checker {
       names?: boolean;
       conditional?: boolean;
       validation?: boolean;
+      tables?: boolean;
     },
     sheetName?: string,
   ): void {
     for (const a of actions ?? []) {
       if ('set' in a) this.cells(`${where} solution`, a.set);
-      else if ('select' in a) this.range(`${where} solution`, a.select);
+      else if ('type' in a) {
+        for (const addr of Object.keys(a.type))
+          if (!parseAddress(addr)) this.add(`${where} solution`, `adresse invalide ${addr}`);
+      } else if ('select' in a) this.range(`${where} solution`, a.select);
       else if ('structure' in a || 'columnWidth' in a) {
         if (!features?.insertDelete)
           this.add(`${where} solution`, 'cette action demande features: { insertDelete: true }');
@@ -115,6 +119,11 @@ class Checker {
         if (!features?.validation)
           this.add(`${where} solution`, 'cette action demande features: { validation: true }');
         this.validationSpec(`${where} solution`, a.validation.range, a.validation);
+      } else if ('table' in a || 'renameTable' in a) {
+        if (!features?.tables)
+          this.add(`${where} solution`, 'cette action demande features: { tables: true }');
+        if ('table' in a && !parseArea(String(a.table.range).replace(/^=/, '').replace(/\$/g, '')))
+          this.add(`${where} solution`, `plage de tableau invalide ${String(a.table.range)}`);
       } else if ('moveRule' in a) {
         if (!features?.conditional)
           this.add(`${where} solution`, 'cette action demande features: { conditional: true }');
@@ -241,6 +250,7 @@ class Checker {
                   names?: boolean;
                   conditional?: boolean;
                   validation?: boolean;
+                  tables?: boolean;
                 }
               | undefined)
           : undefined,

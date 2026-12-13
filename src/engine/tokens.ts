@@ -18,6 +18,8 @@ export type Token =
   | { t: 'func'; name: string } // canonical English name (or the typed name when unknown)
   | { t: 'ref'; sheet?: string; ref: RefPart }
   | { t: 'name'; v: string }
+  // Structured reference: Tableau1[Montant], [@Montant] (table omitted inside the table)
+  | { t: 'sref'; table?: string; col: string; row: boolean }
   | { t: 'op'; v: Operator }
   | { t: 'open' }
   | { t: 'close' }

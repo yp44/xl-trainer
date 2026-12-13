@@ -83,6 +83,8 @@ export interface DvInput {
 }
 
 export const DV_MSG = {
+  structured:
+    'Le simulateur n’accepte pas de référence de tableau (Tableau1[Colonne]) ici : écris la plage, par exemple $B$2:$B$9.',
   empty: 'Indique les valeurs de la règle.',
   formula:
     'Une valeur de la règle n’est pas valide : tape un nombre, une date ou une formule commençant par =.',
@@ -109,6 +111,7 @@ function bound(
     const r = parseFormula(t, locale);
     if (!r.ok) return { ok: false, message: DV_MSG.formula };
     if (hasSheet(r.tokens)) return { ok: false, message: DV_MSG.sheet };
+    if (r.tokens.some((t) => t.t === 'sref')) return { ok: false, message: DV_MSG.structured };
     const c = parseFormula(printFormula(r.tokens, 'en'), 'en');
     return c.ok ? { ok: true, tokens: c.tokens } : { ok: false, message: DV_MSG.formula };
   }
@@ -139,6 +142,7 @@ export function buildValidation(
       const r = parseFormula(src, locale);
       if (!r.ok) return { ok: false, message: DV_MSG.source };
       if (hasSheet(r.tokens)) return { ok: false, message: DV_MSG.sheet };
+      if (r.tokens.some((t) => t.t === 'sref')) return { ok: false, message: DV_MSG.structured };
       const c = parseFormula(printFormula(r.tokens, 'en'), 'en');
       if (!c.ok) return { ok: false, message: DV_MSG.source };
       // Only a cell or a range of one row or one column (names and formulas are not simulated)

@@ -39,7 +39,7 @@ Les parcours Débutant et Intermédiaire **enseignent des compétences** dans un
 | Fonction TEXTE (codes de format, différents en FR et EN) | 🟡 | I3, F19 | Livré (F19) : sous-ensemble documenté de codes ; le reste refusé explicitement |
 | Mise en forme conditionnelle | ✅ | I8 | Livré : règles de surbrillance et formule ; pas de barres de données ni d'icônes |
 | Validation des données (listes déroulantes) | ✅ | I9 | Livré : listes, nombres entiers et décimaux, dates ; style Arrêt seul |
-| Tableaux structurés et références structurées (`Tableau1[Montant]`) | 🔴 | I10 | Parser et recalcul spécifiques ; phase ultérieure |
+| Tableaux structurés et références structurées (`Tableau1[Montant]`) | 🟡 | I10 | Sous-ensemble : pas de ligne de total ni de filtres de tableau (voir §19) |
 | Graphiques | 🔴 | I13 | Phase ultérieure, voir analyse §4 |
 | Tableaux croisés dynamiques | 🔴 | I14 | Phase ultérieure, voir analyse §4 |
 | Formats personnalisés libres | 🔴 | — | Hors périmètre ; seuls les formats prédéfinis sont proposés |
@@ -199,7 +199,7 @@ Les parcours Débutant et Intermédiaire **enseignent des compétences** dans un
 - **Objectifs** : transformer une plage en tableau ; utiliser les références structurées ; profiter de l'extension automatique ; ligne de total.
 - **Notions** : `Tableau1[Montant]`, `[@Montant]`, colonne calculée, nom du tableau, filtres intégrés.
 - **Exercices** : manipulation « mets ces données sous forme de tableau » ; formule « total avec Tableau1[Montant] » ; formule de colonne calculée ; QCM sur `[@Prix]`.
-- **Simulateur** : 🔴 syntaxe et recalcul spécifiques (et traduction FR des spécificateurs comme `[#Totaux]`). **Phase ultérieure.**
+- **Simulateur** : 🟡 livré sans ligne de total ni filtres de tableau (voir §19).
 
 ### I11. Tableaux dynamiques
 - **id** `tableaux-dynamiques` · **durée** 45 min · **prérequis** I2, I5
@@ -406,3 +406,13 @@ La fiche **F19** (`fonction-texte`) occupe l'ordre 19 du parcours Fonctions (pr�
 - Codes enseignés : `0`, `#`, la virgule décimale, `%`, et les codes de date `j`, `jj`, `jjj`, `jjjj`, `mmmm`, `aaaa` (`d`, `dd`, `ddd`, `dddd`, `mmmm`, `yyyy` en anglais). Les codes anglais tapés dans une formule française sont refusés avec un message. Le séparateur de milliers n'est pas enseigné : son caractère dépend des réglages du système en français.
 - Le simulateur traduit un code écrit dans la formule quand on change la langue des fonctions ; Excel ne le fait pas pour un classeur ouvert dans une autre langue. Une leçon le signale.
 - Exercices : étiquette de prix avec deux décimales, QCM sur SOMME de résultats de TEXTE, date dans une phrase, jour de la semaine, mois et année, QCM sur les codes d'un Excel anglais.
+
+## 19. Tableaux structurés (I10)
+
+Le module **I10** (`tableaux-structures`) suit I9 dans le parcours intermédiaire (ordre 10, prérequis I2 et D10). Choix et limites (détail dans FONCTIONS.md §7.12) :
+
+- Bouton « Mettre sous forme de tableau… » (plage proposée, « Mon tableau comporte des en-têtes ») et zone « Nom du tableau : » quand la cellule active est dans un tableau. Les en-têtes sont en gras sur fond coloré, les lignes alternées.
+- Références structurées : `Ventes[Montant]`, `[@Prix]`, `Ventes[@Prix]`, `[@[Prix HT]]` et le nom seul. Cliquer une cellule du tableau pendant la saisie écrit `[@Col]`.
+- Colonnes calculées et extension automatique (ligne sous le tableau, colonne à droite).
+- La ligne de total n'est pas enseignée : elle repose sur SOUS.TOTAL, que le simulateur ne calcule pas. Les boutons de filtre du tableau ne sont pas proposés. Copier, coller, recopier, trier, filtrer et insérer ou supprimer autour d'un tableau sont refusés avec un message.
+- Exercices : créer le tableau, le renommer Ventes, colonne calculée `=[@Qté]*[@Prix]` (références structurées exigées), QCM sur `[@Prix]`, total `=SOMME(Ventes[Montant])` hors du tableau, ajout d'une ligne qui agrandit le tableau et met à jour le total, QCM sur le copier-coller d'une référence structurée.

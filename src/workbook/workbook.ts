@@ -53,7 +53,22 @@ export type InputResult =
 export interface WorkbookState {
   sheets: [string, [number, CellData][]][];
   names: [string, { sheet: string; area: Area }][];
+  tables?: TableDef[];
 }
+
+/**
+ * An Excel table (Insertion > Tableau): the header row is the first row of `area`, the data
+ * rows follow. Column names are the texts of the header cells.
+ */
+export interface TableDef {
+  name: string;
+  sheet: string;
+  area: Area;
+  /** Calculated columns: column index in the table → formula written for the first data row. */
+  calc: [number, Token[]][];
+}
+
+export type StructuredRef = { table?: string; col: string; row: boolean };
 
 export type MoveResult = { ok: true } | { ok: false; message: string };
 
@@ -80,6 +95,12 @@ export interface WorkbookOptions {
 }
 
 const key = (row: number, col: number): number => row * MAX_COLS + col;
+
+const copyTable = (t: TableDef): TableDef => ({
+  ...t,
+  area: { ...t.area },
+  calc: t.calc.map(([i, tokens]) => [i, [...tokens]]),
+});
 const cellId = (sheet: string, row: number, col: number): string => `${sheet}!${formatAddress({ row, col })}`;
 
 function realToday(): number {
@@ -98,6 +119,7 @@ const AUTO_FORMATS: Record<string, PresetFormat> = {
 export class Workbook {
   private sheets = new Map<string, Map<number, CellData>>();
   private names = new Map<string, { sheet: string; area: Area }>();
+  private tableList: TableDef[] = [];
   private computed = new Map<string, Scalar>();
   private spills = new Map<string, SpillInfo>(); // anchor id → spill
   private spillOwner = new Map<string, string>(); // cell id → anchor id
@@ -204,6 +226,7 @@ export class Workbook {
     }
     this.sheets = sheets;
     for (const [name, def] of this.names) if (def.sheet === s) this.names.set(name, { ...def, sheet: next });
+    this.tableList = this.tableList.map((t) => (t.sheet === s ? { ...t, sheet: next } : t));
     this.recalc();
   }
 
@@ -322,15 +345,29 @@ export class Workbook {
       // Excel formats the cell as a date when TODAY or DATE is entered in a General cell
       format = AUTO_FORMATS[r.ast.name];
     }
-    // A defined name takes the case of its definition (=taux becomes =Taux), as in Excel
-    let input: CellInput = { kind: 'formula', tokens: r.tokens, ast: r.ast };
-    if (
-      r.tokens.some((t) => t.t === 'name' && this.nameLabel(t.v) !== undefined && this.nameLabel(t.v) !== t.v)
-    ) {
-      input = formulaInput(
-        r.tokens.map((t) => (t.t === 'name' && this.nameLabel(t.v) ? { ...t, v: this.nameLabel(t.v)! } : t)),
-      );
-    }
+    // A defined name, a table and a column take the case of their definition (=taux becomes
+    // =Taux, =ventes[montant] becomes =Ventes[Montant]), as in Excel
+    const pos = this.addr(a);
+    const label = (t: Token): Token => {
+      if (t.t === 'name') {
+        const l = this.nameLabel(t.v) ?? this.getTable(t.v)?.name;
+        return l !== undefined && l !== t.v ? { ...t, v: l } : t;
+      }
+      if (t.t === 'sref') {
+        const tb = t.table !== undefined ? this.getTable(t.table) : this.tableAt(sheet, pos.row, pos.col);
+        if (!tb) return t;
+        const i = this.tableColumnIndex(tb, t.col);
+        const col = i >= 0 ? this.tableColumns(tb)[i]! : t.col;
+        const table = t.table !== undefined ? tb.name : undefined;
+        if (col === t.col && table === t.table) return t;
+        return table === undefined ? { ...t, col } : { ...t, table, col };
+      }
+      return t;
+    };
+    const labelled = r.tokens.map(label);
+    const input: CellInput = labelled.some((t, i) => t !== r.tokens[i])
+      ? formulaInput(labelled)
+      : { kind: 'formula', tokens: r.tokens, ast: r.ast };
     this.setData(sheet, a, input, format);
     this.recalc();
     return { ok: true };
@@ -428,13 +465,150 @@ export class Workbook {
     return {
       sheets: [...this.sheets].map(([name, map]) => [name, [...map]]),
       names: [...this.names],
+      tables: this.tableList.map(copyTable),
     };
   }
 
   importState(state: WorkbookState): void {
     this.sheets = new Map(state.sheets.map(([name, cells]) => [name, new Map(cells)]));
     this.names = new Map(state.names);
+    this.tableList = (state.tables ?? []).map(copyTable);
     this.recalc();
+  }
+
+  // -------------------------------------------------------------------------------------------
+  // Tables (docs/FONCTIONS.md §7.12)
+
+  tables(): TableDef[] {
+    return this.tableList.map(copyTable);
+  }
+
+  /** Tables compare without case, like names. */
+  getTable(name: string): TableDef | undefined {
+    const upper = name.toUpperCase();
+    const t = this.tableList.find((x) => x.name.toUpperCase() === upper);
+    return t && copyTable(t);
+  }
+
+  /** The table that contains a cell (header and data rows), or undefined. */
+  tableAt(sheet: string, row: number, col: number): TableDef | undefined {
+    const s = this.findSheet(sheet) ?? sheet;
+    const t = this.tableList.find(
+      (x) =>
+        x.sheet === s &&
+        row >= x.area.top &&
+        row <= x.area.bottom &&
+        col >= x.area.left &&
+        col <= x.area.right,
+    );
+    return t && copyTable(t);
+  }
+
+  /** Column names: the texts of the header cells. */
+  tableColumns(t: TableDef): string[] {
+    const out: string[] = [];
+    for (let c = t.area.left; c <= t.area.right; c++) {
+      const v = this.valueAt(t.sheet, t.area.top, c);
+      out.push(isEmpty(v) ? '' : typeof v === 'string' ? v : String(v));
+    }
+    return out;
+  }
+
+  /** Index of a column (without case), or -1. */
+  tableColumnIndex(t: TableDef, col: string): number {
+    const upper = col.toUpperCase();
+    return this.tableColumns(t).findIndex((c) => c.toUpperCase() === upper);
+  }
+
+  /** Adds or replaces (same name) a table; the caller has checked the name and the area. */
+  setTable(def: TableDef): void {
+    const upper = def.name.toUpperCase();
+    const i = this.tableList.findIndex((x) => x.name.toUpperCase() === upper);
+    const s = this.findSheet(def.sheet) ?? def.sheet;
+    const t = copyTable({ ...def, sheet: s });
+    if (i >= 0) this.tableList[i] = t;
+    else this.tableList.push(t);
+    this.recalc();
+  }
+
+  removeTable(name: string): void {
+    const upper = name.toUpperCase();
+    this.tableList = this.tableList.filter((x) => x.name.toUpperCase() !== upper);
+    this.recalc();
+  }
+
+  /** Renames a table: every structured reference to it follows (Excel). */
+  renameTable(old: string, next: string): void {
+    const t = this.getTable(old);
+    if (!t) throw new Error(`Unknown table ${old}`);
+    const upper = t.name.toUpperCase();
+    this.rewriteFormulas((tokens) =>
+      tokens.map((k) => (k.t === 'sref' && k.table?.toUpperCase() === upper ? { ...k, table: next } : k)),
+    );
+    this.tableList = this.tableList.map((x) => (x.name === t.name ? { ...x, name: next } : x));
+    this.recalc();
+  }
+
+  /**
+   * Renames a column: its header cell takes the new text and every structured reference to it
+   * follows, in and outside the table (Excel).
+   */
+  renameTableColumn(table: string, index: number, next: string): void {
+    const t = this.getTable(table);
+    if (!t) throw new Error(`Unknown table ${table}`);
+    const old = this.tableColumns(t)[index]!.toUpperCase();
+    const upper = t.name.toUpperCase();
+    this.rewriteFormulas((tokens, sheet, row, col) => {
+      const own =
+        sheet === t.sheet &&
+        row >= t.area.top &&
+        row <= t.area.bottom &&
+        col >= t.area.left &&
+        col <= t.area.right;
+      return tokens.map((k) =>
+        k.t === 'sref' &&
+        k.col.toUpperCase() === old &&
+        (k.table !== undefined ? k.table.toUpperCase() === upper : own)
+          ? { ...k, col: next }
+          : k,
+      );
+    });
+    this.setData(t.sheet, formatAddress({ row: t.area.top, col: t.area.left + index }), {
+      kind: 'constant',
+      value: next,
+    });
+    this.recalc();
+  }
+
+  private rewriteFormulas(f: (tokens: Token[], sheet: string, row: number, col: number) => Token[]): void {
+    for (const [sheet, map] of this.sheets)
+      for (const [k, d] of map) {
+        if (d.input.kind !== 'formula') continue;
+        const tokens = f(d.input.tokens, sheet, Math.floor(k / MAX_COLS), k % MAX_COLS);
+        if (tokens.some((x, i) => x !== (d.input as { tokens: Token[] }).tokens[i]))
+          map.set(k, { ...d, input: formulaInput(tokens) });
+      }
+  }
+
+  /** Cells of a structured reference written in (sheet, row, col). */
+  resolveStructured(ref: StructuredRef, sheet: string, row?: number, col?: number): RangeValue | ExcelError {
+    const t =
+      ref.table !== undefined
+        ? this.getTable(ref.table)
+        : row !== undefined && col !== undefined
+          ? this.tableAt(sheet, row, col)
+          : undefined;
+    if (!t) return err('REF');
+    const i = this.tableColumnIndex(t, ref.col);
+    if (i < 0) return err('REF');
+    const c = t.area.left + i;
+    if (ref.row) {
+      const s = this.findSheet(sheet) ?? sheet;
+      if (row === undefined || s !== t.sheet || row <= t.area.top || row > t.area.bottom) return err('VALUE');
+      return { kind: 'range', sheet: t.sheet, top: row, left: c, bottom: row, right: c };
+    }
+    // A table with no data row: Excel keeps one empty data row, the simulator always has one
+    return { kind: 'range', sheet: t.sheet, top: t.area.top + 1, left: c, bottom: t.area.bottom, right: c };
   }
 
   /** Cells that hold something (content or format), as one area; null on an empty sheet. */
@@ -705,7 +879,12 @@ export class Workbook {
   }
 
   /** Areas read by a formula (cells, ranges, names, spill references). */
-  private precedents(f: { sheet: string; ast: Ast }): { sheet: string; area: Area; spillAnchor?: boolean }[] {
+  private precedents(f: {
+    sheet: string;
+    row: number;
+    col: number;
+    ast: Ast;
+  }): { sheet: string; area: Area; spillAnchor?: boolean }[] {
     const out: { sheet: string; area: Area; spillAnchor?: boolean }[] = [];
     walk(f.ast, (n) => {
       const sheetOf = (s?: string) => (s === undefined ? f.sheet : (this.findSheet(s) ?? s));
@@ -725,6 +904,16 @@ export class Workbook {
       } else if (n.type === 'name') {
         const def = this.getName(n.name);
         if (def) out.push({ sheet: def.sheet, area: def.area });
+        else {
+          const t = this.getTable(n.name);
+          if (t) out.push({ sheet: t.sheet, area: { ...t.area, top: t.area.top + 1 } });
+        }
+      } else if (n.type === 'sref') {
+        const r = this.resolveStructured(n, f.sheet, f.row, f.col);
+        if (!(r instanceof ExcelError)) out.push({ sheet: r.sheet, area: r });
+        // Its header too: renaming a column changes the result (#REF!)
+        const t = n.table !== undefined ? this.getTable(n.table) : this.tableAt(f.sheet, f.row, f.col);
+        if (t) out.push({ sheet: t.sheet, area: { ...t.area, bottom: t.area.top } });
       }
     });
     return out;
@@ -766,8 +955,10 @@ export class Workbook {
     return { nodes: formulas.map((f) => f.id), edges };
   }
 
-  private context(sheet: string): EvalContext {
+  private context(sheet: string, pos?: { row: number; col: number }): EvalContext {
     return {
+      ...(pos ? { row: pos.row, col: pos.col } : {}),
+      resolveStructured: (ref) => this.resolveStructured(ref, sheet, pos?.row, pos?.col),
       locale: this.locale,
       today: this.today,
       now: this.today + this.timeOfDay,
@@ -777,7 +968,13 @@ export class Workbook {
       usedSize: (s) => this.usedSize(this.findSheet(s) ?? s),
       resolveName: (name) => {
         const def = this.getName(name);
-        if (!def) return undefined;
+        if (!def) {
+          // A table name alone: its data rows (Excel)
+          const t = this.getTable(name);
+          if (!t) return undefined;
+          const r: RangeValue = { kind: 'range', sheet: t.sheet, ...t.area, top: t.area.top + 1 };
+          return r;
+        }
         const r: RangeValue = { kind: 'range', sheet: def.sheet, ...def.area };
         return r;
       },
@@ -863,7 +1060,7 @@ export class Workbook {
   }
 
   private evaluateCell(f: { id: string; sheet: string; row: number; col: number; ast: Ast }): void {
-    const ctx = this.context(f.sheet);
+    const ctx = this.context(f.sheet, f);
     let result: Scalar | Scalar[][];
     try {
       result = finalizeResult(evaluate(f.ast, ctx), ctx);

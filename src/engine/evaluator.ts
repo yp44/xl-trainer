@@ -69,6 +69,8 @@ function evalNode(ast: Ast, ctx: EvalContext): Value {
     }
     case 'name':
       return ctx.resolveName(ast.name) ?? err('NAME');
+    case 'sref':
+      return ctx.resolveStructured?.(ast) ?? err('REF');
     case 'unary': {
       const v = evalNode(ast.arg, ctx);
       return unaryOp(v, ctx, (n) => (ast.op === '-' ? -n : n));

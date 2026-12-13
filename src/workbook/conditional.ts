@@ -69,6 +69,8 @@ export interface CfRule {
 export type CfResult = { ok: true; rule: CfRule } | { ok: false; message: string };
 
 export const CF_MSG = {
+  structured:
+    'Le simulateur n’accepte pas de référence de tableau (Tableau1[Colonne]) ici : écris la plage, par exemple $B$2:$B$9.',
   empty: 'Indique une valeur pour la règle.',
   formula: 'La formule de la règle doit commencer par = et être valide.',
   otherSheet:
@@ -95,6 +97,7 @@ function operand(
     const r = parseFormula(t, locale);
     if (!r.ok) return { ok: false, message: CF_MSG.formula };
     if (hasOtherSheet(r.tokens)) return { ok: false, message: CF_MSG.otherSheet };
+    if (r.tokens.some((t) => t.t === 'sref')) return { ok: false, message: CF_MSG.structured };
     return { ok: true, tokens: r.tokens };
   }
   // VRAI / FAUX (TRUE / FALSE in English) are logical values, as when typed in a cell

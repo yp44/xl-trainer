@@ -11,6 +11,12 @@ export type RichText = string;
 
 export type SolutionAction =
   | { set: Record<string, CellSpec> }
+  /**
+   * Typed in the cells, in order, as the student would (Entrée after each): { A8: 'Agenda', B8: '2' }.
+   * Unlike `set`, the entry goes through the simulator (a table grows, a calculated column fills).
+   * Write only text and whole numbers: decimals and formulas depend on the language.
+   */
+  | { type: Record<string, string> }
   | { select: string }
   /** Filters `range` (header row included) to the rows whose `column` shows one of `show`. */
   | { filter: { range: string; column: string; show: string[] } }
@@ -41,7 +47,11 @@ export type SolutionAction =
   /** Moves a conditional rule of the main sheet up (-1) or down (+1) in priority. */
   | { moveRule: number; delta: -1 | 1 }
   /** Data validation on `range` (active cell: its top-left cell), canonical values (features: { validation: true }). */
-  | { validation: ValidationSpec };
+  | { validation: ValidationSpec }
+  /** Mettre sous forme de tableau, headers in the first row (features: { tables: true }). */
+  | { table: { range: string; name?: string } }
+  /** Renames a table of the main sheet. */
+  | { renameTable: string; to: string };
 
 /**
  * A data validation rule: { range: 'B2:B9', kind: 'decimal', operator: 'between', values: ['0', '20'] }
@@ -82,6 +92,8 @@ export interface FormulaRules {
   requireFunctions?: string[];
   /** Defined names every target formula must use: ['TauxTVA']. */
   requireNames?: string[];
+  /** Every target formula uses a structured reference (Tableau1[Montant], [@Prix]) or a table name. */
+  requireStructured?: boolean;
   forbidFunctions?: string[];
   forbidHardcodedNumbers?: boolean | { allow: number[] };
   requireFormula?: boolean;
@@ -135,6 +147,8 @@ export interface SheetSnapshot {
   conditionalRules: string[];
   /** For each rule: its position in the spec's `conditional`, or undefined for a rule the student made. */
   conditionalRuleOrigins: (number | undefined)[];
+  /** Tables of the main sheet: name and range (A1:D9, headers included). */
+  tables: { name: string; range: string }[];
 }
 
 export interface History {
@@ -184,6 +198,8 @@ export type SheetCheck = WithMessage<
       requireInputMessage?: boolean;
       requireErrorMessage?: boolean;
     }
+  /** A table of the main sheet covers exactly `range` (headers included), with this name if given. */
+  | { kind: 'table'; range: string; name?: string }
   /** A defined name refers to this range of the main sheet (or of `sheet`). */
   | { kind: 'definedName'; name: string; range: string; sheet?: string }
   | {

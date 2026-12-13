@@ -19,6 +19,8 @@ export interface FeatureFlags {
   conditional?: boolean;
   /** Data validation: dialog, in-cell dropdowns, input messages. */
   validation?: boolean;
+  /** Tables: create, rename, calculated columns, automatic expansion. */
+  tables?: boolean;
   autosum?: boolean;
   /** Function name autocomplete while typing a formula. */
   autocomplete?: boolean;
@@ -39,6 +41,7 @@ export const DEFAULT_FEATURES: ResolvedFeatures = {
   names: false,
   conditional: false,
   validation: false,
+  tables: false,
   autosum: true,
   autocomplete: true,
 };

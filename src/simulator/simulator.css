@@ -412,3 +412,19 @@
   margin: 0 0 8px;
   font-size: 0.9em;
 }
+/* Tables: Excel's default style (header in blue, banded rows) */
+.xl-table-header {
+  background: #4472c4;
+  color: #fff;
+  font-weight: bold;
+}
+.xl-table-band {
+  background: #d9e1f2;
+}
+.xl-table-header.xl-selected,
+.xl-table-band.xl-selected {
+  background-image: linear-gradient(rgba(0, 0, 0, 0.15), rgba(0, 0, 0, 0.15));
+}
+.xl-table-name input {
+  width: 9em;
+}

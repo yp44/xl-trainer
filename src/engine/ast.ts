@@ -9,6 +9,7 @@ export type Ast =
   | { type: 'area'; sheet?: string; top: number; left: number; bottom: number; right: number }
   | { type: 'spill'; sheet?: string; row: number; col: number }
   | { type: 'name'; name: string }
+  | { type: 'sref'; table?: string; col: string; row: boolean }
   | { type: 'unary'; op: '-' | '+'; arg: Ast }
   | { type: 'percent'; arg: Ast }
   | { type: 'binary'; op: BinaryOp; left: Ast; right: Ast }

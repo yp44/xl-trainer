@@ -28,6 +28,7 @@ import {
   MoveSheetDialog,
   NameManagerDialog,
   ListDropdown,
+  TableDialog,
   ValidationDialog,
   ConditionalRuleDialog,
   ConditionalRulesDialog,
@@ -153,6 +154,8 @@ export function Spreadsheet({
   const [cfDialog, setCfDialog] = useState<CfKind | null>(null);
   const [cfManager, setCfManager] = useState(false);
   const [dvOpen, setDvOpen] = useState(false);
+  const [tableOpen, setTableOpen] = useState(false);
+  const [tableName, setTableName] = useState<string | null>(null);
   const [listOpen, setListOpen] = useState(false);
   const cfButtonRef = useRef<HTMLButtonElement>(null);
 
@@ -205,6 +208,7 @@ export function Spreadsheet({
     cfManager,
     dvOpen,
     listOpen,
+    tableOpen,
   ]);
 
   // The tab being renamed gets the focus, its name selected (as in Excel).
@@ -286,7 +290,9 @@ export function Spreadsheet({
   const caretOf = (e: EditState) => inputOf(e)?.selectionStart ?? e.text.length;
 
   const applyPoint = (e: EditState, p: Point): EditState => {
-    const ref = formatArea(areaOf(p.anchor, p.focus));
+    const area = areaOf(p.anchor, p.focus);
+    // In a table, a click writes [@Colonne] or Tableau1[Colonne] (Excel's default option)
+    const ref = store.pointText(store.selection.active, area) ?? formatArea(area);
     const text = e.text.slice(0, p.start) + ref + e.text.slice(p.end);
     pendingCaret.current = p.start + ref.length;
     return { ...e, text, point: { ...p, end: p.start + ref.length }, ac: null, error: null };
@@ -707,6 +713,8 @@ export function Spreadsheet({
   const activeInfo = store.cellInfo(active);
   const inputMessage = f.validation || store.validationEntries().length ? store.inputMessage() : undefined;
   const choices = store.listChoices();
+  const activeTable = store.tableAtPos();
+  const sheetTables = store.tablesOfSheet();
   const spill = store.spillArea(active);
   const clip = store.clipboard && store.clipboard.sheet === store.sheet ? store.clipboard : null;
   const fillPreview = drag?.kind === 'fill' ? drag.target : null;
@@ -832,6 +840,11 @@ export function Spreadsheet({
     if (deco?.note) parts.push(`note : ${deco.note}`);
     const cf = store.conditionalStyle(p);
     if (cf.fill || cf.color) parts.push(`mise en forme conditionnelle : ${styleText(cf)}`);
+    const inTable = sheetTables.find(
+      (t) => r >= t.area.top && r <= t.area.bottom && c >= t.area.left && c <= t.area.right,
+    );
+    if (inTable)
+      parts.push(r === inTable.area.top ? `en-tête du tableau ${inTable.name}` : `tableau ${inTable.name}`);
     const wrong = markedSet.has(info.address);
     if (wrong) parts.push('à corriger');
     const editingHere = isActive && edit && edit.origin === 'cell';
@@ -841,7 +854,9 @@ export function Spreadsheet({
     if (isActive) classes.push('xl-active');
     if (editingHere) classes.push('xl-editing');
     if (selected) classes.push('xl-selected');
-    if (typeof info.value === 'string' && nextEmpty) classes.push('xl-overflow');
+    if (typeof info.value === 'string' && nextEmpty && !inTable) classes.push('xl-overflow');
+    if (inTable && r === inTable.area.top) classes.push('xl-table-header');
+    else if (inTable && (r - inTable.area.top) % 2 === 1) classes.push('xl-table-band');
     if (deco?.bold) classes.push('xl-bold');
     if (deco?.note) classes.push('xl-note');
     if (wrong) classes.push('xl-wrong');
@@ -1163,6 +1178,54 @@ export function Spreadsheet({
         >
           Validation des données…
         </button>
+        <button
+          type="button"
+          aria-haspopup="dialog"
+          disabled={!f.tables}
+          title={disabledTitle(f.tables)}
+          onClick={() => {
+            if (edit && !commitEdit({})) return;
+            setTableOpen(true);
+          }}
+        >
+          Mettre sous forme de tableau…
+        </button>
+        {activeTable && (
+          <label className="xl-table-name">
+            Nom du tableau :{' '}
+            <input
+              value={tableName ?? activeTable.name}
+              disabled={!f.tables}
+              spellCheck={false}
+              autoComplete="off"
+              onFocus={(e) => {
+                setTableName(activeTable.name);
+                gridFocus.current = false;
+                e.currentTarget.select();
+              }}
+              onChange={(e) => setTableName(e.target.value)}
+              onBlur={() => {
+                if (tableName !== null && tableName !== activeTable.name)
+                  report(store.renameTable(tableName));
+                setTableName(null);
+              }}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') {
+                  e.preventDefault();
+                  const r = store.renameTable(tableName ?? activeTable.name);
+                  report(r);
+                  if (r.ok) {
+                    setTableName(null);
+                    backToGrid();
+                  }
+                } else if (e.key === 'Escape') {
+                  setTableName(null);
+                  backToGrid();
+                }
+              }}
+            />
+          </label>
+        )}
         {menu?.kind === 'cf' && (
           <CommandMenu
             label="Mise en forme conditionnelle"
@@ -1541,6 +1604,22 @@ export function Spreadsheet({
           }}
           onClose={() => {
             setWidthOpen(false);
+            backToGrid();
+          }}
+        />
+      )}
+      {tableOpen && (
+        <TableDialog
+          range={store.tableDialogRange()}
+          onApply={(range, headers) => {
+            const r = store.createTable({ range, headers });
+            if (!r.ok) return r.message;
+            setTableOpen(false);
+            backToGrid();
+            return null;
+          }}
+          onClose={() => {
+            setTableOpen(false);
             backToGrid();
           }}
         />
