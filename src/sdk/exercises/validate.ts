@@ -1012,9 +1012,27 @@ function checkOne(
             ? `${where} doit avoir le champ ${c.cols} en colonnes.`
             : `${where} ne doit pas avoir de champ en colonnes.`,
         );
-      if (up(f.value) !== up(c.value)) return fail(`${where} doit résumer le champ ${c.value}.`);
+      if (c.value !== undefined && up(f.value) !== up(c.value))
+        return fail(`${where} doit résumer le champ ${c.value}.`);
       if (f.agg !== c.agg)
-        return fail(`${where} doit calculer ${c.agg === 'sum' ? 'la somme' : 'le nombre'} de ${c.value}.`);
+        return fail(
+          c.value !== undefined
+            ? `${where} doit calculer ${c.agg === 'sum' ? 'la somme' : 'le nombre'} de ${c.value}.`
+            : `${where} doit résumer ses valeurs par ${c.agg === 'sum' ? 'Somme' : 'Nombre'}.`,
+        );
+      if (c.source !== undefined) {
+        const src = parseArea(c.source.replace(/\$/g, ''));
+        const a = p.source.area;
+        if (
+          !src ||
+          p.source.sheet !== sheet ||
+          src.top !== a.top ||
+          src.left !== a.left ||
+          src.bottom !== a.bottom ||
+          src.right !== a.right
+        )
+          return fail(`${where} doit avoir pour source la plage ${c.source}, en-têtes compris.`);
+      }
       if (store.pivotStale(p))
         return fail(
           'Le tableau croisé dynamique ne montre pas les données actuelles de sa source : actualise-le.',

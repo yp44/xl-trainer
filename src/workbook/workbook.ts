@@ -26,7 +26,7 @@ import {
 import { CONVENTIONS } from '../engine/locale/locale';
 import { orderGraph, reachable, type Graph } from './dependencyGraph';
 import { parseInput } from './input';
-import type { PivotFields } from './pivot';
+import { copyPivotCache, type PivotCache, type PivotFields } from './pivot';
 import { shiftTokens } from './refAdjust';
 import {
   adjustArea,
@@ -70,6 +70,8 @@ export interface PivotDef {
   /** Source range, header row included (fixed: rows added below are not read). */
   source: { sheet: string; area: Area };
   fields: PivotFields;
+  /** The source as read at the last creation or refresh. */
+  cache: PivotCache;
 }
 
 /**
@@ -117,6 +119,7 @@ const copyPivot = (p: PivotDef): PivotDef => ({
   area: { ...p.area },
   source: { ...p.source, area: { ...p.source.area } },
   fields: { ...p.fields },
+  cache: copyPivotCache(p.cache),
 });
 
 const copyTable = (t: TableDef): TableDef => ({
@@ -1175,7 +1178,11 @@ export class Workbook {
   /** Dynamic arrays cannot spill in a table (#SPILL!, as in Excel). */
   private spillsInTable(f: { sheet: string; row: number; col: number }, rows: number, cols: number): boolean {
     const area = { top: f.row, left: f.col, bottom: f.row + rows - 1, right: f.col + cols - 1 };
-    return this.tableList.some((t) => t.sheet === f.sheet && intersects(t.area, area));
+    // A spill into a table or a PivotTable gives #SPILL! in Excel
+    return (
+      this.tableList.some((t) => t.sheet === f.sheet && intersects(t.area, area)) ||
+      this.pivotList.some((p) => p.sheet === f.sheet && intersects(p.area, area))
+    );
   }
 
   /** The spill range must contain only empty cells that no other spill already uses. */

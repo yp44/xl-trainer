@@ -23,6 +23,7 @@ import {
   type DvRule,
 } from '../workbook/validation';
 import { z } from 'zod';
+import { pivotCacheFromJson, pivotCacheToJson } from '../workbook/pivot';
 import { formatAddress, parseAddress, parseArea, type Area } from '../engine/address';
 import { serialFromYmd } from '../engine/dates';
 import { parseCanonicalTokens, parseFormula, printFormula } from '../engine/formula';
@@ -383,6 +384,12 @@ const LayoutJson = z.object({
           value: z.string(),
           agg: z.enum(['sum', 'count']),
         }),
+        cache: z.object({
+          data: z.array(
+            z.array(z.union([z.number(), z.string(), z.boolean(), z.null(), z.object({ e: z.string() })])),
+          ),
+          dates: z.array(z.boolean()),
+        }),
       }),
     )
     .optional(),
@@ -473,7 +480,7 @@ export function serializeStore(store: WorkbookStore): WorkbookJson {
       decorations: l.decorations.map(([k, d]) => [k, { ...d }]),
       names: store.wb.exportNames(),
       tables: store.wb.tables(),
-      pivots: store.wb.pivots(),
+      pivots: store.wb.pivots().map((p) => ({ ...p, cache: pivotCacheToJson(p.cache) })),
     },
   };
 }
@@ -565,7 +572,8 @@ export function restoreStore(store: WorkbookStore, json: unknown): boolean {
               wb.hasSheet(map(p.sheet)) &&
               wb.hasSheet(map(p.source.sheet)) &&
               inGrid(p.area) &&
-              inGrid(p.source.area),
+              inGrid(p.source.area) &&
+              pivotCacheFromJson(p.cache) !== null,
           )
           .map((p) => ({
             name: p.name,
@@ -578,6 +586,7 @@ export function restoreStore(store: WorkbookStore, json: unknown): boolean {
               agg: p.fields.agg,
               ...(p.fields.cols !== undefined ? { cols: p.fields.cols } : {}),
             },
+            cache: pivotCacheFromJson(p.cache)!,
           })),
       );
     }

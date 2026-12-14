@@ -276,8 +276,9 @@ type SheetCheck =
   // un tableau couvre exactement range (en-têtes compris) ; name optionnel, casse indifférente
   | { kind: 'table'; range: string; name?: string }
   // un TCD de la feuille principale a ces champs (casse indifférente) et montre l'état actuel de sa source (actualisé) ;
-  // at : la cellule où il doit commencer
-  | { kind: 'pivot'; rows: string; cols?: string; value: string; agg: 'sum' | 'count'; at?: string }
+  // at : la cellule où il doit commencer ; source : sa plage source exacte (en-têtes compris) ;
+  // value peut être omis avec agg 'count' (compter n'importe quel champ donne les mêmes nombres)
+  | { kind: 'pivot'; rows: string; cols?: string; value?: string; agg: 'sum' | 'count'; at?: string; source?: string }
   | { kind: 'usedAction'; action: 'fillHandle' | 'f4' | 'copyPaste' | 'autosum' | 'sort' | 'filter' | 'format' | 'insertDelete' | 'hide' | 'columnWidth' | 'sheet' | 'name' | 'conditional' | 'table' | 'pivot' } // via l'historique
   | { kind: 'custom'; id: string; check: (s: SheetSnapshot, h: History) => CheckResult };
 ```

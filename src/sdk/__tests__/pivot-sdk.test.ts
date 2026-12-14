@@ -75,6 +75,44 @@ describe('PivotTables in the SDK', () => {
     });
   });
 
+  test('the source and a count without a value field', () => {
+    const compter: ManipulationExercise = {
+      ...creer,
+      id: 'compter',
+      checks: [{ kind: 'pivot', source: 'A1:C4', rows: 'Région', agg: 'count' }],
+      solution: {
+        explanation: '.',
+        apply: [{ pivot: { source: 'A1:C4', dest: 'E1', rows: 'Région', value: 'Produit', agg: 'count' } }],
+      },
+    };
+    testExercise(compter, {
+      accepts: [
+        (s) =>
+          void s.createPivot({
+            source: 'A1:C4',
+            dest: 'E1',
+            fields: { rows: 'Région', value: 'Montant', agg: 'count' },
+          }),
+      ],
+      rejects: [
+        {
+          input: (s) =>
+            void s.createPivot({ source: 'A1:C3', dest: 'E1', fields: { ...FIELDS, agg: 'count' } }),
+          message: 'source la plage A1:C4',
+        },
+        {
+          input: (s) => void s.createPivot({ source: 'A1:C4', dest: 'E1', fields: FIELDS }),
+          message: 'par Nombre',
+        },
+      ],
+    });
+    const errorsOf = (ex: ManipulationExercise) =>
+      validateModuleDefinition({ steps: [{ kind: 'exercise', id: ex.id, exercise: ex }] }, 'x').join('\n');
+    expect(errorsOf({ ...compter, checks: [{ kind: 'pivot', rows: 'Région', agg: 'sum' }] })).toMatch(
+      /sans value/,
+    );
+  });
+
   test('a stale PivotTable is refused until refreshed', () => {
     const changed = (s: ReturnType<typeof createSheetStore>) => {
       s.goTo('C2');

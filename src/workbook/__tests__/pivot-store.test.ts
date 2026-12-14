@@ -103,7 +103,7 @@ describe('PivotTables in the store', () => {
       /nombres/,
     );
     expect(s.createPivot({ source: 'A1:C5', dest: 'E1', fields: SUM }).ok).toBe(true);
-    expect(msg(type(s, 'F2', '5'))).toMatch(/Impossible de modifier/);
+    expect(msg(type(s, 'F2', '5'))).toMatch(/taper dans un tableau croisé/);
     s.goTo('E2');
     expect(s.clearSelection().ok).toBe(false);
     expect(s.copy().ok).toBe(false);
@@ -123,6 +123,114 @@ describe('PivotTables in the store', () => {
     // A cell typed by hand that reads the PivotTable works
     expect(type(s, 'H1', '=F4*2').ok).toBe(true);
     expect(val(s, 'H1')).toBe(76);
+  });
+
+  test('changing the fields reads the cache, not the source; refresh reads the source', () => {
+    const s = make();
+    s.createPivot({ source: 'A1:C5', dest: 'E1', fields: SUM });
+    expect(s.pivotStale(s.wb.pivots()[0]!)).toBe(false);
+    type(s, 'C2', '100');
+    expect(s.pivotStale(s.wb.pivots()[0]!)).toBe(true);
+    s.goTo('E2');
+    s.changePivot({ ...SUM, agg: 'count' });
+    s.changePivot(SUM);
+    expect(val(s, 'F3')).toBe(15);
+    expect(s.pivotStale(s.wb.pivots()[0]!)).toBe(true);
+    expect(s.refreshPivot().ok).toBe(true);
+    expect(val(s, 'F3')).toBe(105);
+    expect(s.pivotStale(s.wb.pivots()[0]!)).toBe(false);
+    // A source cell changed then put back: not stale
+    type(s, 'C2', '7');
+    type(s, 'C2', '100');
+    expect(s.pivotStale(s.wb.pivots()[0]!)).toBe(false);
+    // Undo restores the cache with the cells
+    s.undo();
+    s.undo();
+    s.undo();
+    expect(val(s, 'F3')).toBe(15);
+    expect(s.wb.pivots()[0]!.cache.data[1]![2]).toBe(10);
+  });
+
+  test('pointing: only a single value cell would write GETPIVOTDATA', () => {
+    const s = make();
+    s.createPivot({ source: 'A1:C5', dest: 'E1', fields: SUM });
+    const at = (a: string) => {
+      const p = parseAddress(a)!;
+      return s.pivotPointIssue({ top: p.row, left: p.col, bottom: p.row, right: p.col });
+    };
+    expect(at('F2')).toMatch(/LIREDONNEESTABCROISDYNAMIQUE/);
+    expect(at('F4')).toMatch(/LIREDONNEESTABCROISDYNAMIQUE/);
+    expect(at('E1')).toBeNull();
+    expect(at('F1')).toBeNull();
+    expect(at('E2')).toBeNull();
+    expect(at('E4')).toBeNull();
+    expect(s.pivotPointIssue({ top: 1, left: 5, bottom: 2, right: 5 })).toBeNull();
+    // With a column field, the second row holds the column labels
+    s.goTo('E1');
+    s.changePivot({ ...SUM, cols: 'Produit' });
+    expect(at('F2')).toBeNull();
+    expect(at('F3')).toMatch(/LIREDONNEESTABCROISDYNAMIQUE/);
+  });
+
+  test('names, tables, filters, spills and AutoSum', () => {
+    const s = new WorkbookStore({
+      rows: 20,
+      cols: 12,
+      language: 'fr',
+      features: { pivot: true, tables: true, filter: true, autosum: true },
+    });
+    [
+      ['Région', 'Montant'],
+      ['Sud', '10'],
+      ['Nord', '20'],
+    ].forEach((row, r) => row.forEach((v, c) => type(s, `${'AB'[c]}${r + 1}`, v)));
+    const F = { rows: 'Région', value: 'Montant', agg: 'sum' as const };
+    expect(s.createPivot({ source: 'A1:B3', dest: 'E1', fields: F }).ok).toBe(true);
+    // Names are unique without case
+    expect(
+      msg(s.createPivot({ source: 'A1:B3', dest: 'E8', fields: F, name: 'tableau croisé dynamique1' })),
+    ).toMatch(/porte déjà ce nom/);
+    expect(s.createPivot({ source: 'A1:B3', dest: 'E8', fields: F }).ok).toBe(true);
+    expect(s.wb.pivots().map((p) => p.name)).toEqual([
+      'Tableau croisé dynamique1',
+      'Tableau croisé dynamique2',
+    ]);
+    // A table cannot be created over a PivotTable
+    expect(msg(s.createTable({ range: 'E1:F4', headers: true }))).toMatch(/tableau croisé dynamique/);
+    // A spill into a PivotTable gives #SPILL!
+    type(s, 'D2', '=SEQUENCE(1;3)');
+    expect(val(s, 'D2')).toMatchObject({ code: 'SPILL' });
+    type(s, 'D2', '');
+    // AutoSum in a PivotTable
+    s.goTo('F2');
+    expect(msg(s.autosumCheck())).toMatch(/tableau croisé dynamique/);
+    // A source that touches a table
+    expect(s.createTable({ range: 'A1:B3', headers: true }).ok).toBe(true);
+    expect(msg(s.createPivot({ source: 'A1:B3', dest: 'H1', fields: F }))).toMatch(/touche un tableau/);
+  });
+
+  test('a filter on the sheet refuses a new PivotTable with its own message', () => {
+    const s = new WorkbookStore({
+      rows: 20,
+      cols: 10,
+      language: 'fr',
+      features: { pivot: true, filter: true },
+    });
+    [
+      ['Région', 'Montant'],
+      ['Sud', '10'],
+    ].forEach((row, r) => row.forEach((v, c) => type(s, `${'AB'[c]}${r + 1}`, v)));
+    s.goTo('A1');
+    expect(s.toggleFilter().ok).toBe(true);
+    expect(
+      msg(
+        s.createPivot({
+          source: 'A1:B2',
+          dest: 'E1',
+          fields: { rows: 'Région', value: 'Montant', agg: 'sum' },
+        }),
+      ),
+    ).toMatch(/filtre avant de créer un tableau croisé/);
   });
 
   test('dates in rows are refused (Excel would group them)', () => {

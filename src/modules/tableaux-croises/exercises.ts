@@ -11,7 +11,7 @@ export const creerTcd: Exercise = {
     'Crée un tableau croisé dynamique à partir des ventes de {cell:A1:D13}, placé en {cell:F1}, qui donne la somme des montants par région.',
   sheet: ventes(),
   features: pivot,
-  checks: [{ kind: 'pivot', at: 'F1', rows: 'Région', value: 'Montant', agg: 'sum' }],
+  checks: [{ kind: 'pivot', at: 'F1', source: SOURCE, rows: 'Région', value: 'Montant', agg: 'sum' }],
   hints: [
     'Clique dans les ventes, puis sur « Tableau croisé dynamique… » : la plage proposée est toute la zone.',
     'Emplacement : {cell:F1}. Les régions vont en lignes, les montants en valeurs.',
@@ -59,7 +59,7 @@ export const ajouterColonnes: Exercise = {
     'Le tableau croisé dynamique en {cell:F1} donne les montants par région. Ajoute les produits en colonnes, pour voir chaque région détaillée par produit.',
   sheet: ventes([PAR_REGION]),
   features: pivot,
-  checks: [{ kind: 'pivot', rows: 'Région', cols: 'Produit', value: 'Montant', agg: 'sum' }],
+  checks: [{ kind: 'pivot', source: SOURCE, rows: 'Région', cols: 'Produit', value: 'Montant', agg: 'sum' }],
   hints: [
     'Les champs d’un tableau croisé dynamique se changent quand la cellule active est dedans.',
     'Clique dans le tableau croisé dynamique, puis sur « Champs du tableau croisé… ».',
@@ -84,7 +84,7 @@ export const nombreVentes: Exercise = {
     'Change le tableau croisé dynamique en {cell:F1} pour qu’il compte les ventes de chaque vendeur, au lieu d’additionner les montants par région.',
   sheet: ventes([PAR_REGION]),
   features: pivot,
-  checks: [{ kind: 'pivot', rows: 'Vendeur', value: 'Montant', agg: 'count' }],
+  checks: [{ kind: 'pivot', source: SOURCE, rows: 'Vendeur', agg: 'count' }],
   hints: [
     'Deux changements : le champ en lignes et le calcul des valeurs.',
     'Lignes : Vendeur.',
@@ -134,7 +134,7 @@ export const actualiser: Exercise = {
   features: pivot,
   checks: [
     { kind: 'values', cells: { D5: 95 } },
-    { kind: 'pivot', rows: 'Région', value: 'Montant', agg: 'sum' },
+    { kind: 'pivot', source: SOURCE, rows: 'Région', value: 'Montant', agg: 'sum' },
   ],
   hints: [
     'Après la correction, regarde le total de la région Est : a-t-il changé ?',

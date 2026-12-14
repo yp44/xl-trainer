@@ -50,12 +50,14 @@ describe('tableaux croisés dynamiques', () => {
 
   test('compter les ventes par vendeur', () => {
     testExercise(nombreVentes, {
-      accepts: [change({ rows: 'Vendeur', value: 'Montant', agg: 'count' })],
+      // Count of any field gives the same numbers (no blank cells): every field is accepted
+      accepts: [
+        change({ rows: 'Vendeur', value: 'Montant', agg: 'count' }),
+        change({ rows: 'Vendeur', value: 'Produit', agg: 'count' }),
+      ],
       rejects: [
-        { input: change({ rows: 'Vendeur', value: 'Montant', agg: 'sum' }), message: 'le nombre' },
+        { input: change({ rows: 'Vendeur', value: 'Montant', agg: 'sum' }), message: 'par Nombre' },
         { input: change({ ...SUM, agg: 'count' }), message: 'Vendeur' },
-        // Count of another field gives the same numbers, but the exercise asks for Montant
-        { input: change({ rows: 'Vendeur', value: 'Produit', agg: 'count' }), message: 'Montant' },
       ],
     });
   });

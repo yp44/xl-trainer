@@ -41,7 +41,7 @@ import type { Token } from '../engine/tokens';
 import { EMPTY, ExcelError, isEmpty, type ErrorCode, type Scalar } from '../engine/values';
 import { planFill } from './autofill';
 import { compareSortValues } from './sortOrder';
-import { buildPivot, type PivotFields } from './pivot';
+import { buildPivot, sameCache, type PivotCache, type PivotFields } from './pivot';
 import { DISABLED_MESSAGE, resolveFeatures, type FeatureFlags, type ResolvedFeatures } from './features';
 import { parseInput } from './input';
 import { nameError, NAME_RULES } from './names';
@@ -235,13 +235,20 @@ const MSG = {
     'Ctrl+Entrée n’est pas disponible sur les cellules d’un tableau, ni juste en dessous ou à sa droite, dans le simulateur.',
   ruleTable: 'Un nom de tableau n’est pas disponible dans une règle dans le simulateur.',
   tableAction: 'Cette action n’est pas disponible sur les cellules d’un tableau dans le simulateur.',
-  pivotEdit: 'Impossible de modifier cette partie d’un tableau croisé dynamique.',
+  pivotEdit:
+    'Le simulateur ne permet pas de taper dans un tableau croisé dynamique : change ses champs, ou sa source puis Actualiser.',
   pivotAction:
     'Cette action n’est pas disponible sur les cellules d’un tableau croisé dynamique dans le simulateur.',
   pivotSheet:
     'Cette action n’est pas disponible sur une feuille qui contient un tableau croisé dynamique dans le simulateur.',
   pivotPoint:
-    'Désigner une cellule d’un tableau croisé dynamique écrirait LIREDONNEESTABCROISDYNAMIQUE, qui n’est pas disponible dans le simulateur : tape l’adresse de la cellule.',
+    'Désigner une valeur d’un tableau croisé dynamique écrirait LIREDONNEESTABCROISDYNAMIQUE, qui n’est pas disponible dans le simulateur : tape l’adresse de la cellule.',
+  pivotFilter: 'Retire le filtre avant de créer un tableau croisé dynamique.',
+  pivotTableSource:
+    'Le simulateur ne crée pas de tableau croisé dynamique à partir d’une plage qui touche un tableau.',
+  pivotName: 'Un tableau croisé dynamique porte déjà ce nom.',
+  tableOnPivot: 'Cette plage touche un tableau croisé dynamique.',
+  pivotAutosum: 'La somme automatique n’est pas disponible dans un tableau croisé dynamique.',
   pivotSource: 'Indique une plage de la feuille active, en-têtes compris, comme =$A$1:$C$9.',
   pivotDest: 'Indique une seule cellule de la feuille active comme emplacement, par exemple =$F$1.',
   pivotRoom:
@@ -1398,6 +1405,7 @@ export class WorkbookStore {
   autosumCheck(): StoreResult {
     if (!this.features.autosum || !this.features.edit) return fail(DISABLED_MESSAGE);
     const a = this.area();
+    if (this.hasPivot(a)) return fail(MSG.pivotAutosum);
     if (a.top !== a.bottom || a.left !== a.right)
       return fail(
         'La somme automatique sur une plage sélectionnée n’est pas disponible dans le simulateur : sélectionne la cellule où écrire le total.',
@@ -1854,7 +1862,8 @@ export class WorkbookStore {
     if (area.bottom >= this.rows || area.right >= this.cols) return fail(MSG.outsideGrid);
     if (!input.headers) return fail(MSG.tableHeaders);
     if (area.bottom === area.top) return fail(MSG.tableRows);
-    if (this.hasTable(area) || this.hasPivot(area)) return fail(MSG.tableOverlap);
+    if (this.hasTable(area)) return fail(MSG.tableOverlap);
+    if (this.hasPivot(area)) return fail(MSG.tableOnPivot);
     if (this.conditionalRules().length || this.validationEntries().length) return fail(MSG.tableWithRules);
     if (this.filter) return fail(MSG.tableFilter);
     if (this.hiddenIssue(area)) return fail(this.hiddenIssue(area)!);
@@ -2158,7 +2167,13 @@ export class WorkbookStore {
 
   /** Pointing a PivotTable cell while typing a formula would write GETPIVOTDATA: not simulated. */
   pivotPointIssue(area: Area): string | null {
-    return this.hasPivot(area) ? MSG.pivotPoint : null;
+    // Excel writes a plain reference for a range or a label cell: only a single value cell
+    // (grand totals included) gives GETPIVOTDATA
+    if (area.top !== area.bottom || area.left !== area.right) return null;
+    const p = this.pivotAtPos({ row: area.top, col: area.left });
+    if (!p) return null;
+    const firstData = p.area.top + (p.fields.cols !== undefined ? 2 : 1);
+    return area.top >= firstData && area.left > p.area.left ? MSG.pivotPoint : null;
   }
 
   private parsePivotSource(text: string): Area | null {
@@ -2170,7 +2185,8 @@ export class WorkbookStore {
 
   /** The cells of the PivotTable differ from what its source gives now (it needs Actualiser). */
   pivotStale(p: PivotDef): boolean {
-    const data = this.pivotData(p.source, p.fields);
+    if (!sameCache(this.readPivotSource(p.source), p.cache)) return true;
+    const data = this.pivotData(p.cache, p.fields);
     if (typeof data === 'string') return true;
     // Labels are written in the language of the moment the PivotTable was built: both are accepted
     return (['fr', 'en'] as const).every((lang) => {
@@ -2210,29 +2226,36 @@ export class WorkbookStore {
     return out;
   }
 
-  /** Values of the source, or why it cannot be used. */
-  private pivotData(source: { sheet: string; area: Area }, fields: PivotFields): Scalar[][] | string {
+  /** Reads the source of a PivotTable (Excel's pivot cache). */
+  private readPivotSource(source: { sheet: string; area: Area }): PivotCache {
     const a = source.area;
     const data: Scalar[][] = [];
+    const dates: boolean[] = [];
     for (let r = a.top; r <= a.bottom; r++) {
       const row: Scalar[] = [];
-      for (let c = a.left; c <= a.right; c++)
+      for (let c = a.left; c <= a.right; c++) {
         row.push(this.wb.getValue(source.sheet, formatAddress({ row: r, col: c })));
+        if (r > a.top) {
+          const d = this.wb.getCellAt(source.sheet, r, c);
+          if (d && isDateFormat(d.format)) dates[c - a.left] = true;
+        }
+      }
       data.push(row);
     }
+    return { data, dates: Array.from({ length: a.right - a.left + 1 }, (_, i) => dates[i] === true) };
+  }
+
+  /** Values of the cache, or why they cannot be used with these fields. */
+  private pivotData(cache: PivotCache, fields: PivotFields): Scalar[][] | string {
     // Excel groups dates placed in rows or columns (by months, quarters…): not simulated
-    const head = data[0] ?? [];
+    const head = cache.data[0] ?? [];
     for (const name of [fields.rows, ...(fields.cols !== undefined ? [fields.cols] : [])]) {
       const i = head.findIndex(
         (h) => typeof h === 'string' && h.trim().toUpperCase() === name.trim().toUpperCase(),
       );
-      if (i < 0) continue;
-      for (let r = a.top + 1; r <= a.bottom; r++) {
-        const d = this.wb.getCellAt(source.sheet, r, a.left + i);
-        if (d && isDateFormat(d.format)) return MSG.pivotDate;
-      }
+      if (i >= 0 && cache.dates[i]) return MSG.pivotDate;
     }
-    return data;
+    return cache.data;
   }
 
   /**
@@ -2240,7 +2263,7 @@ export class WorkbookStore {
    * before (they may be reused). Must run inside `mutate`, or for a preset.
    */
   private placePivot(def: Omit<PivotDef, 'area'>, anchor: Pos, old?: Area): StoreResult {
-    const data = this.pivotData(def.source, def.fields);
+    const data = this.pivotData(def.cache, def.fields);
     if (typeof data === 'string') return fail(data);
     const built = buildPivot(data, def.fields, this.language);
     if (!built.ok) return fail(built.message);
@@ -2253,7 +2276,7 @@ export class WorkbookStore {
     };
     if (area.bottom >= this.rows || area.right >= this.cols) return fail(MSG.pivotRoom);
     if (def.source.sheet === this.sheet && cfIntersects(def.source.area, area)) return fail(MSG.pivotRoom);
-    const others = this.pivotsOfSheet().filter((p) => p.name !== def.name);
+    const others = this.pivotsOfSheet().filter((p) => p.name.toUpperCase() !== def.name.toUpperCase());
     if (others.some((p) => cfIntersects(p.area, area)) || this.hasTable(area)) return fail(MSG.pivotRoom);
     if (this.isLocked(area)) return fail(MSG.locked);
     if (this.hasDecoration(area)) return fail(MSG.decorated);
@@ -2301,12 +2324,16 @@ export class WorkbookStore {
     const d = parseArea(input.dest.trim().replace(/^=/, '').replace(/\$/g, ''));
     if (input.dest.includes('!') || !d || d.top !== d.bottom || d.left !== d.right)
       return fail(MSG.pivotDest);
-    if (this.filter) return fail(MSG.tableFilter);
+    if (this.filter) return fail(MSG.pivotFilter);
+    if (this.hasTable(src)) return fail(MSG.pivotTableSource);
+    const name = input.name?.trim() || this.defaultPivotName();
+    if (this.wb.pivots().some((p) => p.name.toUpperCase() === name.toUpperCase())) return fail(MSG.pivotName);
     const def = {
-      name: input.name ?? this.defaultPivotName(),
+      name,
       sheet: this.sheet,
       source: { sheet: this.sheet, area: src },
       fields: { ...input.fields },
+      cache: this.readPivotSource({ sheet: this.sheet, area: src }),
     };
     const anchor = { row: d.top, col: d.left };
     if (opts.preset) {
@@ -2332,7 +2359,13 @@ export class WorkbookStore {
     if (!this.features.pivot) return fail(DISABLED_MESSAGE);
     const p = this.pivotAtPos();
     if (!p) return fail(MSG.noPivot);
-    return this.mutate('pivot', () => this.placePivot(p, { row: p.area.top, col: p.area.left }, p.area));
+    return this.mutate('pivot', () =>
+      this.placePivot(
+        { ...p, cache: this.readPivotSource(p.source) },
+        { row: p.area.top, col: p.area.left },
+        p.area,
+      ),
+    );
   }
 
   // -------------------------------------------------------------------------------------------

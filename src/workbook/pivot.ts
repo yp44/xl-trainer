@@ -30,6 +30,70 @@ const LABELS = {
   en: { rows: 'Row Labels', cols: 'Column Labels', total: 'Grand Total', sum: 'Sum of', count: 'Count of' },
 } as const;
 
+/**
+ * What a PivotTable read from its source the last time it was created or refreshed (Excel's
+ * pivot cache): changing its fields uses this copy, not the cells of the source.
+ */
+export interface PivotCache {
+  data: Scalar[][];
+  /** Columns of the source holding date-formatted cells. */
+  dates: boolean[];
+}
+
+export const copyPivotCache = (c: PivotCache): PivotCache => ({
+  data: c.data.map((r) => [...r]),
+  dates: [...c.dates],
+});
+
+type CacheJsonValue = number | string | boolean | null | { e: string };
+
+/** JSON form of a cache (errors and empty cells have no JSON form of their own). */
+export function pivotCacheToJson(c: PivotCache): { data: CacheJsonValue[][]; dates: boolean[] } {
+  return {
+    data: c.data.map((r) =>
+      r.map((v) =>
+        isEmpty(v) ? null : v instanceof ExcelError ? { e: v.code } : (v as number | string | boolean),
+      ),
+    ),
+    dates: [...c.dates],
+  };
+}
+
+const CODES = ['DIV0', 'NA', 'NAME', 'VALUE', 'REF', 'NUM', 'NULL', 'SPILL', 'CALC'] as const;
+
+export function pivotCacheFromJson(j: { data: CacheJsonValue[][]; dates: boolean[] }): PivotCache | null {
+  const data: Scalar[][] = [];
+  for (const r of j.data) {
+    const row: Scalar[] = [];
+    for (const v of r) {
+      if (v === null) row.push(EMPTY);
+      else if (typeof v === 'object') {
+        const code = CODES.find((c) => c === v.e);
+        if (!code) return null;
+        row.push(new ExcelError(code));
+      } else row.push(v);
+    }
+    data.push(row);
+  }
+  return { data, dates: [...j.dates] };
+}
+
+/** Same values (errors by code), for telling that the source changed since the cache was taken. */
+export function sameCache(a: PivotCache, b: PivotCache): boolean {
+  const eq = (x: Scalar, y: Scalar) =>
+    x instanceof ExcelError
+      ? y instanceof ExcelError && x.code === y.code
+      : isEmpty(x)
+        ? isEmpty(y)
+        : x === y;
+  return (
+    a.data.length === b.data.length &&
+    a.data.every((r, i) => r.length === b.data[i]!.length && r.every((v, j) => eq(v, b.data[i]![j]!))) &&
+    a.dates.length === b.dates.length &&
+    a.dates.every((d, i) => d === b.dates[i])
+  );
+}
+
 export const pivotLabels = (lang: Locale) => LABELS[lang];
 
 /** Name of the value field as Excel writes it: « Somme de Montant ». */

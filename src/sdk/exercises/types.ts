@@ -219,9 +219,18 @@ export type SheetCheck = WithMessage<
   | { kind: 'table'; range: string; name?: string }
   /**
    * A PivotTable of the main sheet has these fields (headers without case) and shows what its
-   * source gives now (refreshed). `at`: a cell it must start at.
+   * source gives now (refreshed). `at`: a cell it must start at; `source`: its exact source range
+   * (headers included). `value` may be left out with agg 'count': any field counts the rows.
    */
-  | { kind: 'pivot'; rows: string; cols?: string; value: string; agg: PivotAgg; at?: string }
+  | {
+      kind: 'pivot';
+      rows: string;
+      cols?: string;
+      value?: string;
+      agg: PivotAgg;
+      at?: string;
+      source?: string;
+    }
   /** A defined name refers to this range of the main sheet (or of `sheet`). */
   | { kind: 'definedName'; name: string; range: string; sheet?: string }
   | {

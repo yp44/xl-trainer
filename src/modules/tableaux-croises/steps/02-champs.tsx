@@ -12,8 +12,8 @@ export default function Champs() {
         ]}
       />
       <P>
-        Somme additionne les montants ; Nombre compte les lignes de la source. Une case vide signifie
-        qu’aucune vente ne croise cette ligne et cette colonne.
+        Somme additionne les montants ; Nombre compte les cellules non vides du champ, ici une par vente. Une
+        case vide signifie qu’aucune vente ne croise cette ligne et cette colonne.
       </P>
       <Callout type="attention">
         Le simulateur propose un champ par zone, Somme et Nombre, sans filtre ni regroupement de dates.

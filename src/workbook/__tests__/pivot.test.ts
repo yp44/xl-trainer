@@ -1,7 +1,7 @@
 /** PivotTable layout and aggregation (docs/FONCTIONS.md §7.13). */
 import { describe, expect, test } from 'vitest';
-import { buildPivot, type PivotFields } from '../pivot';
-import { EMPTY, type Scalar } from '../../engine/values';
+import { buildPivot, pivotCacheFromJson, pivotCacheToJson, sameCache, type PivotFields } from '../pivot';
+import { EMPTY, err, type Scalar } from '../../engine/values';
 
 const DATA: Scalar[][] = [
   ['Région', 'Produit', 'Montant'],
@@ -88,5 +88,23 @@ describe('buildPivot', () => {
     expect(msg({ rows: 'Produit', value: 'Montant', agg: 'sum' }, dup)).toMatch(/en-têtes/);
     const bool = DATA.map((row, i) => (i === 2 ? [true, ...row.slice(1)] : row));
     expect(msg({ rows: 'Région', value: 'Montant', agg: 'sum' }, bool)).toMatch(/texte ou des nombres/);
+  });
+
+  test('the cache goes through JSON, errors and empty cells included', () => {
+    const cache = {
+      data: [
+        ['A', 'B'],
+        [1, err('NA')],
+        [EMPTY, true],
+      ] as Scalar[][],
+      dates: [false, true],
+    };
+    const json = JSON.parse(JSON.stringify(pivotCacheToJson(cache))) as Parameters<
+      typeof pivotCacheFromJson
+    >[0];
+    const back = pivotCacheFromJson(json)!;
+    expect(sameCache(back, cache)).toBe(true);
+    expect(sameCache(back, { ...cache, dates: [false, false] })).toBe(false);
+    expect(pivotCacheFromJson({ data: [[{ e: 'XX' }]], dates: [] })).toBeNull();
   });
 });
