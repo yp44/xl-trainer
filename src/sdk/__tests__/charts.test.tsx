@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 /** Read-only chart previews (docs/MODULE_SDK.md §5). */
-import { describe, expect, test } from 'vitest';
+import { describe, expect, test, vi } from 'vitest';
 import { render, screen, within } from '@testing-library/react';
 import axe from 'axe-core';
 import { FunctionLanguageProvider } from '../i18n';
@@ -89,6 +89,83 @@ describe('chart previews', () => {
     });
     expect(scatter.container.querySelectorAll('svg circle')).toHaveLength(3);
     expect(screen.getByRole('columnheader', { name: 'Taille' })).toBeInTheDocument();
+  });
+
+  test('after the code review: negative values, single slices, keys, axis bounds', async () => {
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    // Negative values: bars go down from zero
+    const col = inLang('fr', {
+      type: 'column',
+      title: 'Écarts',
+      categories: ['A', 'B', 'C'],
+      series: [{ name: 'Écart', values: [-5, 10, 0] }],
+    });
+    const paths = [...col.container.querySelectorAll('svg path')];
+    const base = Number(col.container.querySelector('line.sdk-chart-axis')!.getAttribute('y1'));
+    const ys = (d: string) => [...d.matchAll(/[ML]\S*?,(-?[\d.]+)/g)].map((m) => Number(m[1]));
+    expect(Math.max(...ys(paths[0]!.getAttribute('d')!))).toBeGreaterThan(base);
+    expect(Math.min(...ys(paths[1]!.getAttribute('d')!))).toBeLessThan(base);
+    expect(paths[2]!.getAttribute('d')).toBe('');
+    col.unmount();
+    // All negative: zero stays on the axis
+    const neg = inLang('fr', {
+      type: 'bar',
+      title: 'Pertes',
+      categories: ['A', 'B'],
+      series: [
+        { name: 'X', values: [-2, -8] },
+        { name: 'Y', values: [-1, -3] },
+      ],
+    });
+    expect(within(neg.container).getAllByText('0').length).toBeGreaterThan(0);
+    expect((await axe.run(neg.container)).violations.map((v) => v.id)).toEqual([]);
+    neg.unmount();
+    // A single slice of 100 %
+    const pie = inLang('fr', {
+      type: 'pie',
+      title: 'Tout',
+      categories: ['Seul', 'Rien'],
+      series: [{ name: 'V', values: [5, 0] }],
+    });
+    expect(pie.container.querySelectorAll('svg path')).toHaveLength(1);
+    expect(pie.container.querySelector('svg path')!.getAttribute('d')).toMatch(/A.*A/);
+    expect(screen.getByText('Seul (100 %)')).toBeInTheDocument();
+    expect((await axe.run(pie.container)).violations.map((v) => v.id)).toEqual([]);
+    pie.unmount();
+    // The scatter of the module: no duplicate keys
+    const sc = inLang('fr', {
+      type: 'scatter',
+      title: 'Nuage',
+      categories: [],
+      series: [{ name: 'N', values: [8, 10, 17], x: [1, 2, 6] }],
+    });
+    expect((await axe.run(sc.container)).violations.map((v) => v.id)).toEqual([]);
+    sc.unmount();
+    // Axis bounds set by the module are given to screen readers
+    inLang('fr', { ...ventes, axisMin: 50 });
+    expect(screen.getByRole('img', { name: /axe des valeurs de 50 à 140/ })).toBeInTheDocument();
+    expect(errors).not.toHaveBeenCalled();
+    errors.mockRestore();
+  });
+
+  test('more invalid specs', () => {
+    expect(chartIssues({ ...ventes, categories: [], series: [{ name: 'a', values: [] }] }).join()).toMatch(
+      /aucune valeur/,
+    );
+    expect(chartIssues({ ...ventes, series: [ventes.series[0]!, ventes.series[0]!] }).join()).toMatch(
+      /deux séries/,
+    );
+    expect(chartIssues({ ...ventes, axisMax: -10 }).join()).toMatch(/axisMin/);
+    expect(
+      chartIssues({
+        type: 'pie',
+        title: '',
+        categories: ['a', 'b'],
+        series: [{ name: 's', values: [0, 0] }],
+      }).join(),
+    ).toMatch(/positif/);
+    expect(chartIssues({ ...ventes, type: 'bar', yTitle: 'x' }).join()).toMatch(/yTitle/);
+    expect(chartIssues({ ...ventes, series: 'x' } as unknown as ChartSpec).join()).toMatch(/listes/);
   });
 
   test('chart specs are checked by the module validation', () => {

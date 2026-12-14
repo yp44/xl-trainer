@@ -164,11 +164,11 @@ function StepView({
           <Component />
           {hasSandbox && <OpenSandbox />}
         </div>
-        {(step.demo || step.charts) && (
+        {(step.demo || step.charts?.length) && (
           <div className="module-sheet">
             {step.demo && <DemoSheet spec={withToday(step.demo, today)} />}
-            {step.charts?.map((c) => (
-              <ChartPreview key={c.title} chart={c} />
+            {step.charts?.map((c, i) => (
+              <ChartPreview key={i} chart={c} />
             ))}
           </div>
         )}

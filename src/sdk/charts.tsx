@@ -32,21 +32,39 @@ const MARGIN = { top: 16, right: 16, bottom: 44, left: 56 };
 /** Problems of a chart spec, for module validation (empty when valid). */
 export function chartIssues(chart: ChartSpec): string[] {
   const out: string[] = [];
+  if (!Array.isArray(chart.series) || !Array.isArray(chart.categories))
+    return ['series et categories doivent être des listes'];
   if (!chart.series.length) out.push('aucune série');
   const n = chart.type === 'scatter' ? chart.series[0]?.values.length : chart.categories.length;
+  if (!n) out.push('aucune valeur à représenter');
+  const names = new Set<string>();
   for (const s of chart.series) {
+    if (!Array.isArray(s.values)) {
+      out.push(`la série ${String(s.name)} n’a pas de liste de valeurs`);
+      continue;
+    }
+    if (names.has(s.name)) out.push(`deux séries s’appellent ${s.name}`);
+    names.add(s.name);
     if (s.values.length !== n) out.push(`la série ${s.name} n’a pas ${String(n)} valeurs`);
     if (s.values.some((v) => !Number.isFinite(v)))
       out.push(`la série ${s.name} contient une valeur non numérique`);
-    if (chart.type === 'scatter' && s.x?.length !== s.values.length)
-      out.push(`la série ${s.name} doit donner autant de x que de valeurs`);
+    if (chart.type === 'scatter' && (s.x?.length !== s.values.length || s.x.some((v) => !Number.isFinite(v))))
+      out.push(`la série ${s.name} doit donner autant de x numériques que de valeurs`);
   }
   if ((chart.type === 'pie' || chart.type === 'scatter') && chart.series.length !== 1)
     out.push('un graphique en secteurs ou en nuage de points n’a qu’une série ici');
-  if (chart.type === 'pie' && chart.series[0]?.values.some((v) => v < 0))
-    out.push('un graphique en secteurs ne montre pas de valeurs négatives');
-  if (chart.axisMin !== undefined && chart.axisMax !== undefined && chart.axisMin >= chart.axisMax)
-    out.push('axisMin doit être inférieur à axisMax');
+  if (chart.type === 'pie') {
+    const v = chart.series[0]?.values ?? [];
+    if (v.some((x) => x < 0)) out.push('un graphique en secteurs ne montre pas de valeurs négatives');
+    if (v.reduce((a, b) => a + b, 0) <= 0) out.push('le total d’un graphique en secteurs doit être positif');
+    if (chart.categories.length > 6) out.push('un graphique en secteurs a six secteurs au plus ici');
+  }
+  if (chart.type === 'bar' && chart.yTitle) out.push('yTitle n’est pas proposé pour un graphique en barres');
+  const all = chart.series.flatMap((x) => (Array.isArray(x.values) ? x.values : []));
+  if (chart.type !== 'pie' && all.length && all.every(Number.isFinite)) {
+    const [lo, hi] = bounds(chart, all);
+    if (!(lo < hi)) out.push('axisMin doit être inférieur à axisMax');
+  }
   return out;
 }
 
@@ -67,17 +85,31 @@ export function niceTicks(min: number, max: number, count = 5): number[] {
 
 function bounds(chart: ChartSpec, values: number[]): [number, number, number[]] {
   const lo = chart.axisMin ?? Math.min(0, ...values);
-  const hi = chart.axisMax ?? Math.max(...values);
+  const hi = chart.axisMax ?? Math.max(0, ...values);
   const ticks = niceTicks(lo, hi);
   return [chart.axisMin ?? ticks[0]!, chart.axisMax ?? ticks[ticks.length - 1]!, ticks];
 }
 
-/** A bar with its data end rounded (4px), anchored square on the baseline. */
-function barPath(x: number, y: number, w: number, h: number, horizontal: boolean): string {
-  const r = Math.min(4, (horizontal ? h : w) / 2, horizontal ? w : h);
-  if (horizontal)
-    return `M${x},${y}h${w - r}a${r},${r} 0 0 1 ${r},${r}v${h - 2 * r}a${r},${r} 0 0 1 ${-r},${r}h${r - w}z`;
-  return `M${x},${y + h}v${r - h}a${r},${r} 0 0 1 ${r},${-r}h${w - 2 * r}a${r},${r} 0 0 1 ${r},${r}v${h - r}z`;
+/**
+ * A bar between the baseline `b0` and the data end `b1` (vertical: y values; horizontal: x
+ * values), across [c0, c1]. The data end is rounded (4px), the baseline end stays square.
+ */
+function barPath(b0: number, b1: number, c0: number, c1: number, horizontal: boolean): string {
+  const len = Math.abs(b1 - b0);
+  const r = Math.min(4, (c1 - c0) / 2, len);
+  const d = Math.sign(b1 - b0) || 1;
+  const pt = (b: number, c: number) => (horizontal ? `${b},${c}` : `${c},${b}`);
+  if (len === 0) return '';
+  // Clockwise or counter-clockwise does not matter for a filled path
+  return [
+    `M${pt(b0, c0)}`,
+    `L${pt(b1 - d * r, c0)}`,
+    `Q${pt(b1, c0)} ${pt(b1, c0 + r)}`,
+    `L${pt(b1, c1 - r)}`,
+    `Q${pt(b1, c1)} ${pt(b1 - d * r, c1)}`,
+    `L${pt(b0, c1)}`,
+    'Z',
+  ].join(' ');
 }
 
 export function ChartPreview({ chart }: { chart: ChartSpec }) {
@@ -98,14 +130,14 @@ export function ChartPreview({ chart }: { chart: ChartSpec }) {
       const p = ((t - lo) / (hi - lo)) * (horizontal ? pw : ph);
       axes.push(
         horizontal ? (
-          <g key={`g${t}`}>
+          <g key={`gx${t}`}>
             <line x1={M.left + p} x2={M.left + p} y1={M.top} y2={M.top + ph} className="sdk-chart-grid" />
             <text x={M.left + p} y={M.top + ph + 16} textAnchor="middle">
               {fmt(t)}
             </text>
           </g>
         ) : (
-          <g key={`g${t}`}>
+          <g key={`gy${t}`}>
             <line
               x1={M.left}
               x2={M.left + pw}
@@ -127,6 +159,8 @@ export function ChartPreview({ chart }: { chart: ChartSpec }) {
     valueGrid(ticks, lo, hi, false);
     const band = pw / chart.categories.length;
     const y = (v: number) => M.top + ph - ((Math.max(lo, Math.min(hi, v)) - lo) / (hi - lo)) * ph;
+    // Bars start from zero, or from the axis bound nearest to zero
+    const base = Math.max(lo, Math.min(hi, 0));
     chart.categories.forEach((c, i) =>
       axes.push(
         <text key={`c${i}`} x={M.left + band * (i + 0.5)} y={M.top + ph + 16} textAnchor="middle">
@@ -140,9 +174,8 @@ export function ChartPreview({ chart }: { chart: ChartSpec }) {
         const bw = (band * 0.7) / chart.series.length;
         s.values.forEach((v, i) => {
           const x = M.left + band * i + band * 0.15 + bw * si;
-          const top = y(v);
           marks.push(
-            <path key={`${si}-${i}`} d={barPath(x + 1, top, bw - 2, y(lo) - top, false)} fill={color}>
+            <path key={`${si}-${i}`} d={barPath(y(base), y(v), x + 1, x + bw - 1, false)} fill={color}>
               <title>{`${chart.categories[i]} – ${s.name} : ${fmt(v)}`}</title>
             </path>,
           );
@@ -166,13 +199,14 @@ export function ChartPreview({ chart }: { chart: ChartSpec }) {
       }
     });
     axes.push(
-      <line key="base" x1={M.left} x2={M.left + pw} y1={y(lo)} y2={y(lo)} className="sdk-chart-axis" />,
+      <line key="base" x1={M.left} x2={M.left + pw} y1={y(base)} y2={y(base)} className="sdk-chart-axis" />,
     );
   } else if (chart.type === 'bar') {
     const [lo, hi, ticks] = bounds(chart, all);
     valueGrid(ticks, lo, hi, true);
     const band = ph / chart.categories.length;
     const x = (v: number) => M.left + ((Math.max(lo, Math.min(hi, v)) - lo) / (hi - lo)) * pw;
+    const base = Math.max(lo, Math.min(hi, 0));
     // Excel draws the first category at the bottom of a bar chart
     const rowOf = (i: number) => chart.categories.length - 1 - i;
     chart.categories.forEach((c, i) =>
@@ -186,16 +220,17 @@ export function ChartPreview({ chart }: { chart: ChartSpec }) {
       const color = CHART_COLORS[si % CHART_COLORS.length]!;
       const bh = (band * 0.7) / chart.series.length;
       s.values.forEach((v, i) => {
-        const yy = M.top + band * rowOf(i) + band * 0.15 + bh * si;
+        // As in Excel, the first series is at the bottom of each group
+        const yy = M.top + band * rowOf(i) + band * 0.15 + bh * (chart.series.length - 1 - si);
         marks.push(
-          <path key={`${si}-${i}`} d={barPath(x(lo), yy + 1, x(v) - x(lo), bh - 2, true)} fill={color}>
+          <path key={`${si}-${i}`} d={barPath(x(base), x(v), yy + 1, yy + bh - 1, true)} fill={color}>
             <title>{`${chart.categories[i]} – ${s.name} : ${fmt(v)}`}</title>
           </path>,
         );
       });
     });
     axes.push(
-      <line key="base" x1={x(lo)} x2={x(lo)} y1={M.top} y2={M.top + ph} className="sdk-chart-axis" />,
+      <line key="base" x1={x(base)} x2={x(base)} y1={M.top} y2={M.top + ph} className="sdk-chart-axis" />,
     );
   } else if (chart.type === 'scatter') {
     const s = chart.series[0]!;
@@ -220,9 +255,13 @@ export function ChartPreview({ chart }: { chart: ChartSpec }) {
     const total = s.values.reduce((a, b) => a + b, 0);
     const cx = W / 2;
     const cy = (H - 8) / 2;
-    const r = Math.min(W, H) / 2 - 40;
+    const pctOf = (v: number) => fmt(Math.round((v / total) * 1000) / 10);
+    // Room for the labels on both sides (about 6.5 px a character)
+    const label = Math.max(...s.values.map((v, i) => `${chart.categories[i]} (${pctOf(v)} %)`.length)) * 6.5;
+    const r = Math.max(40, Math.min(Math.min(W, H) / 2 - 40, W / 2 - 24 - label));
     let angle = 0;
     s.values.forEach((v, i) => {
+      if (v <= 0) return;
       const a0 = angle;
       const a1 = angle + (v / total) * 2 * Math.PI;
       angle = a1;
@@ -231,14 +270,14 @@ export function ChartPreview({ chart }: { chart: ChartSpec }) {
       const [x1, y1] = p(a1);
       const large = a1 - a0 > Math.PI ? 1 : 0;
       const [lx, ly] = p((a0 + a1) / 2, r + 16);
-      const pct = fmt(Math.round((v / total) * 1000) / 10);
+      const pct = pctOf(v);
+      // A single slice of 100 % is a full circle (an SVG arc cannot end where it starts)
+      const d =
+        v === total
+          ? `M${cx},${cy - r}A${r},${r} 0 1 1 ${cx},${cy + r}A${r},${r} 0 1 1 ${cx},${cy - r}z`
+          : `M${cx},${cy}L${x0},${y0}A${r},${r} 0 ${large} 1 ${x1},${y1}z`;
       marks.push(
-        <path
-          key={i}
-          d={`M${cx},${cy}L${x0},${y0}A${r},${r} 0 ${large} 1 ${x1},${y1}z`}
-          fill={CHART_COLORS[i % CHART_COLORS.length]}
-          className="sdk-chart-ring"
-        >
+        <path key={i} d={d} fill={CHART_COLORS[i % CHART_COLORS.length]} className="sdk-chart-ring">
           <title>{`${chart.categories[i]} : ${fmt(v)} (${pct} %)`}</title>
         </path>,
         <text
@@ -273,6 +312,14 @@ export function ChartPreview({ chart }: { chart: ChartSpec }) {
       </text>,
     );
 
+  // A bound set by the module changes what the chart shows: screen readers are told
+  const axisNote =
+    chart.axisMin !== undefined || chart.axisMax !== undefined
+      ? (() => {
+          const [lo, hi] = bounds(chart, all);
+          return `, axe des valeurs de ${fmt(lo)} à ${fmt(hi)}`;
+        })()
+      : '';
   const legend = chart.type !== 'pie' && chart.type !== 'scatter' && chart.series.length > 1;
   return (
     <figure className="sdk-chart">
@@ -280,7 +327,7 @@ export function ChartPreview({ chart }: { chart: ChartSpec }) {
         <strong>{chart.title}</strong>
         <span className="sdk-chart-note"> · aperçu simplifié, pas le rendu exact d’Excel</span>
       </figcaption>
-      <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`Graphique : ${chart.title}`}>
+      <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`Graphique : ${chart.title}${axisNote}`}>
         {axes}
         {marks}
       </svg>

@@ -130,7 +130,7 @@ Les dates s'écrivent `{ v: '2026-03-12', format: 'date' }` : le SDK les convert
 
 Tous ces composants réagissent au changement de langue sans rechargement.
 
-**Aperçus de graphiques** (`@sdk/charts`) : `<ChartPreview chart={...} />` dessine un aperçu simplifié, non modifiable, d'un histogramme, de barres, de courbes, de secteurs ou d'un nuage de points. Ce n'est pas le rendu d'Excel (la légende le dit) : il sert à montrer l'allure d'un type de graphique. Seuls deux comportements d'Excel sont reproduits : la première catégorie d'un graphique en barres est en bas, et le premier secteur commence à midi et tourne dans le sens des aiguilles d'une montre. Les nombres suivent la langue de l'élève, et un tableau masqué donne les données aux lecteurs d'écran.
+**Aperçus de graphiques** (`@sdk/charts`) : `<ChartPreview chart={...} />` dessine un aperçu simplifié, non modifiable, d'un histogramme, de barres, de courbes, de secteurs ou d'un nuage de points. Ce n'est pas le rendu d'Excel (la légende le dit) : il sert à montrer l'allure d'un type de graphique. Quelques comportements d'Excel sont reproduits : dans un graphique en barres, la première catégorie est en bas et la première série en bas de chaque groupe ; les barres partent de zéro ; le premier secteur commence à midi et tourne dans le sens des aiguilles d'une montre. Quand le module fixe `axisMin` ou `axisMax`, le nom accessible du graphique donne les bornes de l'axe. Les nombres suivent la langue de l'élève, et un tableau masqué donne les données aux lecteurs d'écran.
 
 ```ts
 interface ChartSpec {
@@ -145,7 +145,7 @@ interface ChartSpec {
 }
 ```
 
-La validation du module vérifie les aperçus (autant de valeurs que de catégories, pas de valeur négative dans des secteurs…).
+La validation du module vérifie les aperçus : autant de valeurs que de catégories, noms de séries différents, bornes d'axe cohérentes, secteurs à total positif sans valeur négative et six au plus, pas de `yTitle` pour les barres.
 
 ## 6. Exercices
 
