@@ -78,6 +78,33 @@ export function copyPivotFields(f: PivotFields): PivotFields {
   };
 }
 
+/**
+ * Fields after a refresh: unchecked items and filter items that the source no longer has are
+ * dropped; a report filter left with no item shows everything again (docs/FONCTIONS.md §8 n° 75).
+ */
+export function prunePivotItems(f: PivotFields, data: Scalar[][]): PivotFields {
+  const head = data[0] ?? [];
+  const col = (name: string) =>
+    head.findIndex((h) => typeof h === 'string' && h.trim().toUpperCase() === name.trim().toUpperCase());
+  const has = (field: string, it: PivotItem) => {
+    const c = col(field);
+    return c >= 0 && data.slice(1).some((r) => sameItem(r[c]!, it));
+  };
+  const out = copyPivotFields(f);
+  if (out.hidden) {
+    out.hidden = out.hidden
+      .map((h) => ({ field: h.field, items: h.items.filter((it) => has(h.field, it)) }))
+      .filter((h) => h.items.length);
+    if (!out.hidden.length) delete out.hidden;
+  }
+  if (out.filter?.items) {
+    const field = out.filter.field;
+    const items = out.filter.items.filter((it) => has(field, it));
+    out.filter = { field, ...(items.length ? { items } : {}) };
+  }
+  return out;
+}
+
 /** Same item: texts without case (items that differ by case only are refused). */
 export const sameItem = (a: Scalar, b: Scalar): boolean =>
   typeof a === 'string' ? typeof b === 'string' && a.toUpperCase() === b.toUpperCase() : a === b;
@@ -292,16 +319,17 @@ export function buildPivot(
   };
   for (const name of labelFields) {
     const c = col(name);
+    const seen = new Map<string, string>();
     for (const r of source) {
-      const v = r[c]!;
-      if (
-        source.some(
-          (o) => typeof o[c] === 'string' && typeof v === 'string' && o[c] !== v && sameItem(o[c]!, v),
-        )
-      )
-        return fail(PIVOT_MSG.cased(headers[c]!));
+      const v = r[c];
+      if (typeof v !== 'string') continue;
+      const k = v.toUpperCase();
+      const first = seen.get(k);
+      if (first === undefined) seen.set(k, v);
+      else if (first !== v) return fail(PIVOT_MSG.cased(headers[c]!));
     }
   }
+
   const checkItems = (field: string, items: PivotItem[]) => {
     const c = col(field);
     for (const it of items)
@@ -358,11 +386,12 @@ export function buildPivot(
     const s = (f.sort ?? []).find((x) => same(x.field, field));
     if (!s) return items;
     if (s.by === undefined) return s.order === 'desc' ? items.reverse() : items;
-    const key = (it: Scalar) =>
-      aggregate(
-        f.values[s.by!]!,
-        rs.filter((r) => sameItem(r[c]!, it)),
-      ) as number;
+    // By the value shown (« % du total général » included); an error sorts as the raw value
+    const key = (it: Scalar) => {
+      const sub = rs.filter((r) => sameItem(r[c]!, it));
+      const x = shown(f.values[s.by!]!, sub);
+      return typeof x === 'number' ? x : (aggregate(f.values[s.by!]!, sub) as number);
+    };
     const keys = new Map(items.map((it) => [it, key(it)]));
     // Stable: equal values keep the order of the labels
     return items

@@ -148,4 +148,76 @@ describe('extended PivotTables in the store', () => {
     expect(s.wb.pivots()[0]!.fields.filter).toBeUndefined();
     expect(s.wb.pivots()[0]!.kinds[0]).toBe('header');
   });
+
+  test('a table cannot grow onto a PivotTable', () => {
+    const s = make();
+    s.createTable({ range: 'A1:C5', headers: true });
+    expect(
+      s.createPivot({ source: 'Tableau1', dest: 'D3', fields: { rows: ['Région'], cols: [], values: [SUM] } })
+        .ok,
+    ).toBe(true);
+    expect(msg(type(s, 'D1', 'X'))).toMatch(/agrandirait le tableau sur un tableau croisé/);
+    expect(s.wb.getTable('Tableau1')!.area.right).toBe(2);
+    const t = make();
+    t.createTable({ range: 'A1:C5', headers: true });
+    t.createPivot({ source: 'Tableau1', dest: 'C6', fields: { rows: ['Région'], cols: [], values: [SUM] } });
+    expect(msg(type(t, 'A6', 'Est'))).toMatch(/agrandirait/);
+    expect(t.wb.getTable('Tableau1')!.area.bottom).toBe(4);
+  });
+
+  test('a refresh forgets unchecked and filtered items the source no longer has', () => {
+    const s = make();
+    s.createPivot({
+      source: 'A1:C5',
+      dest: 'F1',
+      fields: {
+        rows: ['Produit'],
+        cols: [],
+        values: [SUM],
+        hidden: [{ field: 'Produit', items: ['Cahier'] }],
+      },
+    });
+    type(s, 'B3', 'Stylo');
+    type(s, 'B4', 'Stylo');
+    s.goTo('F2');
+    expect(s.refreshPivot().ok).toBe(true);
+    expect(s.wb.pivots()[0]!.fields.hidden).toBeUndefined();
+    expect(s.pivotStale(s.wb.pivots()[0]!)).toBe(false);
+    const t = make();
+    t.createPivot({
+      source: 'A1:C5',
+      dest: 'F1',
+      fields: { rows: ['Produit'], cols: [], values: [SUM], filter: { field: 'Région', items: ['Nord'] } },
+    });
+    type(t, 'A3', 'Est');
+    type(t, 'A5', 'Est');
+    t.goTo('F4');
+    expect(t.refreshPivot().ok).toBe(true);
+    expect(t.wb.pivots()[0]!.fields.filter).toEqual({ field: 'Région' });
+    expect(val(t, 'G1')).toBe('(Tous)');
+  });
+
+  test('a number format chosen in the PivotTable survives a refresh', () => {
+    const s = new WorkbookStore({
+      rows: 30,
+      cols: 12,
+      language: 'fr',
+      features: { pivot: true, formats: true },
+    });
+    [
+      ['Région', 'Montant'],
+      ['Sud', '10'],
+      ['Nord', '20'],
+    ].forEach((row, r) => row.forEach((v, c) => type(s, `${'AB'[c]}${r + 1}`, v)));
+    s.createPivot({ source: 'A1:B3', dest: 'D1', fields: { rows: ['Région'], cols: [], values: [SUM] } });
+    s.goTo('E2');
+    expect(s.setFormat('percent0').ok).toBe(true);
+    s.refreshPivot();
+    expect(s.wb.getCellAt(s.sheet, 1, 4)!.format).toBe('percent0');
+    // Showing % of the grand total writes its own format; going back writes General
+    s.changePivot({ rows: ['Région'], cols: [], values: [{ ...SUM, show: 'percentOfTotal' }] });
+    expect(s.wb.getCellAt(s.sheet, 1, 4)!.format).toBe('percent2');
+    s.changePivot({ rows: ['Région'], cols: [], values: [SUM] });
+    expect(s.wb.getCellAt(s.sheet, 1, 4)!.format).toBe('general');
+  });
 });

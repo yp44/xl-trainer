@@ -5,7 +5,8 @@ export default function Filtrer() {
     <Step title="Filtrer un tableau croisé dynamique">
       <P>
         Un champ placé dans la zone Filtres s’affiche au-dessus du tableau, suivi d’une ligne vide : (Tous),
-        un seul élément, ou (Plusieurs éléments). S’il n’y a pas la place au-dessus, le tableau descend.
+        un seul élément, ou (Plusieurs éléments). Le filtre prend la place du haut et le tableau descend de
+        deux lignes.
       </P>
       <P>
         Les éléments d’un champ en lignes ou en colonnes se décochent aussi. Dans les deux cas, les totaux ne

@@ -170,6 +170,8 @@ describe('extended PivotTables in the SDK', () => {
       { field: 'Montant', agg: 'average' as const, show: 'percentOfTotal' as const },
     ],
     filter: { field: 'Région', items: ['Nord', 'Sud'] },
+    hidden: [{ field: 'Produit', items: ['Cahier'] }],
+    sort: [{ field: 'Produit', order: 'desc' as const, by: 1 }],
   };
   const complet: ManipulationExercise = {
     ...creer,
@@ -330,5 +332,11 @@ describe('extended PivotTables in the SDK', () => {
       errorsOf({ ...complet, checks: [{ kind: 'pivot', rows: 'Région', values: [{ agg: 'sum' }] }] }),
     ).toMatch(/sans field/);
     expect(errorsOf({ ...complet, checks: [{ kind: 'pivot', rows: 'Région' }] })).toMatch(/demande values/);
+    const err = (c: Record<string, unknown>) =>
+      errorsOf({ ...complet, checks: [{ kind: 'pivot', rows: 'Région', agg: 'count', ...c } as never] });
+    expect(err({ rows: ['A', 'B', 'C'] })).toMatch(/1 ou 2 champs rows/);
+    expect(err({ sort: { Produit: { order: 'asc' } } })).toMatch(/sort : Produit/);
+    expect(err({ sort: { Région: { order: 'asc', by: 2 } } })).toMatch(/by 2/);
+    expect(err({ hidden: { Produit: ['x'] } })).toMatch(/hidden : Produit/);
   });
 });

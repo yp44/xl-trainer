@@ -44,6 +44,7 @@ import { compareSortValues } from './sortOrder';
 import {
   buildPivot,
   normalizePivotFields,
+  prunePivotItems,
   sameCache,
   sameItem,
   type PivotCache,
@@ -255,6 +256,8 @@ const MSG = {
   pivotTableSource:
     'Le simulateur ne crée pas de tableau croisé dynamique à partir d’une plage qui touche un tableau.',
   pivotName: 'Un tableau croisé dynamique porte déjà ce nom.',
+  tableGrowPivot:
+    'Cette saisie agrandirait le tableau sur un tableau croisé dynamique : ce cas n’est pas disponible dans le simulateur.',
   pivotSourceGone: 'Le tableau source de ce tableau croisé dynamique n’existe plus.',
   tableOnPivot: 'Cette plage touche un tableau croisé dynamique.',
   pivotAutosum: 'La somme automatique n’est pas disponible dans un tableau croisé dynamique.',
@@ -1955,6 +1958,9 @@ export class WorkbookStore {
     const t = this.tableAtPos(active);
     // Typed just below or just to the right of a table: the table grows (AutoCorrect, on by default)
     const growth = t || opts.all || raw === '' ? null : this.growthAt(active);
+    // Excel never lets a table overlap a PivotTable: the entry that would make it grow is refused
+    if (growth && this.pivotsOfSheet().some((p) => cfIntersects(p.area, growth.area)))
+      return fail(MSG.tableGrowPivot);
     if (isFormula) {
       const issue = this.structuredIssue(raw, active, growth?.table);
       if (issue) return fail(issue);
@@ -1988,7 +1994,7 @@ export class WorkbookStore {
   }
 
   /** The table that a cell just below or just to its right would join when something is typed there. */
-  private growthAt(pos: Pos): { table: TableDef; axis: 'row' | 'col' } | null {
+  private growthAt(pos: Pos): { table: TableDef; axis: 'row' | 'col'; area: Area } | null {
     const below = this.tablesOfSheet().find(
       (x) => pos.row === x.area.bottom + 1 && pos.col >= x.area.left && pos.col <= x.area.right,
     );
@@ -2003,7 +2009,7 @@ export class WorkbookStore {
     if (area.bottom >= this.rows || area.right >= this.cols) return null;
     const others = this.wb.tables().filter((x) => x.name !== table.name && x.sheet === this.sheet);
     if (others.some((x) => cfIntersects(x.area, area))) return null;
-    return { table, axis: below ? 'row' : 'col' };
+    return { table, axis: below ? 'row' : 'col', area };
   }
 
   /** The data cells of the column of `pos` are empty, `pos` aside. */
@@ -2308,7 +2314,8 @@ export class WorkbookStore {
    * Builds the PivotTable `def` at `anchor` and writes its cells, `old` being the cells it used
    * before (they may be reused). Must run inside `mutate`, or for a preset.
    */
-  private placePivot(def: Omit<PivotDef, 'area' | 'kinds'>, anchor: Pos, old?: Area): StoreResult {
+  private placePivot(def: Omit<PivotDef, 'area' | 'kinds'>, anchor: Pos, before?: PivotDef): StoreResult {
+    const old = before?.area;
     const data = this.pivotData(def.cache, def.fields);
     if (typeof data === 'string') return fail(data);
     const built = buildPivot(data, def.fields, this.language);
@@ -2336,25 +2343,46 @@ export class WorkbookStore {
       if ((d && d.input.kind !== 'empty') || this.wb.spillGhostAnchor(this.sheet, p.row, p.col))
         return fail(MSG.pivotRoom);
     }
+    // Number formats written by the PivotTable before: a format the student chose is kept (Excel
+    // keeps cell formatting on refresh), unless the PivotTable now writes another one (% du total)
+    const wrote = new Map<string, string>();
+    if (before) {
+      const prev = buildPivot(before.cache.data, before.fields, this.language);
+      if (prev.ok)
+        prev.grid.forEach((row, i) =>
+          row.forEach((_, j) =>
+            wrote.set(`${before.area.top + i}:${before.area.left + j}`, prev.formats[i]?.[j] ?? 'general'),
+          ),
+        );
+    }
+    const inArea = (r: number, c: number) =>
+      r >= area.top && r <= area.bottom && c >= area.left && c <= area.right;
     if (old) {
       for (const p of this.cellsOf(old, false)) {
         const d = this.wb.getCellAt(this.sheet, p.row, p.col);
-        // The PivotTable wrote these cells in General (or % for « % du total général »)
-        if (d) this.wb.setCellAt(this.sheet, p.row, p.col, { input: { kind: 'empty' }, format: 'general' });
+        if (!d) continue;
+        // A cell the PivotTable leaves gets back General only if it was the PivotTable's percent
+        const format =
+          !inArea(p.row, p.col) && d.format === 'percent2' && wrote.get(`${p.row}:${p.col}`) === 'percent2'
+            ? 'general'
+            : d.format;
+        this.wb.setCellAt(this.sheet, p.row, p.col, { input: { kind: 'empty' }, format });
       }
     }
     grid.forEach((row, i) =>
       row.forEach((v, j) => {
-        const format = formats[i]?.[j] ?? 'general';
+        const r = area.top + i;
+        const c = area.left + j;
+        const desired = formats[i]?.[j] ?? 'general';
+        const d = this.wb.getCellAt(this.sheet, r, c);
+        const prev = wrote.get(`${r}:${c}`);
+        const format = prev !== undefined && prev === desired ? (d?.format ?? desired) : desired;
         if (isEmpty(v)) {
-          if (format !== 'general')
-            this.wb.setCellAt(this.sheet, area.top + i, area.left + j, { input: { kind: 'empty' }, format });
+          if (format !== (d?.format ?? 'general'))
+            this.wb.setCellAt(this.sheet, r, c, { input: { kind: 'empty' }, format });
           return;
         }
-        this.wb.setCellAt(this.sheet, area.top + i, area.left + j, {
-          input: { kind: 'constant', value: v },
-          format,
-        });
+        this.wb.setCellAt(this.sheet, r, c, { input: { kind: 'constant', value: v }, format });
       }),
     );
     this.wb.setPivot({ ...def, sheet: this.sheet, area, kinds: built.kinds });
@@ -2404,7 +2432,7 @@ export class WorkbookStore {
       this.placePivot(
         { ...p, fields: normalizePivotFields(fields) },
         { row: p.area.top, col: p.area.left },
-        p.area,
+        p,
       ),
     );
   }
@@ -2419,9 +2447,13 @@ export class WorkbookStore {
     if (!src) return fail(MSG.pivotSourceGone);
     return this.mutate('pivot', () =>
       this.placePivot(
-        { ...p, source: src, cache: this.readPivotSource(src) },
+        // Items unchecked or kept by the filter that are no longer in the source are forgotten
+        (() => {
+          const cache = this.readPivotSource(src);
+          return { ...p, source: src, cache, fields: prunePivotItems(p.fields, cache.data) };
+        })(),
         { row: p.area.top, col: p.area.left },
-        p.area,
+        p,
       ),
     );
   }

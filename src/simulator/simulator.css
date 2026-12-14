@@ -451,6 +451,9 @@
   border: 1px solid #c8c8c8;
   padding: 4px 8px;
 }
+.xl-pivot-filter-field label {
+  display: block;
+}
 .xl-pivot-filter-list {
   max-height: 10em;
   overflow: auto;

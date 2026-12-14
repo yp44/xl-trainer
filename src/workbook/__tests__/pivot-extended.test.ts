@@ -178,6 +178,26 @@ describe('buildPivot, extended', () => {
     // Columns by their grand total
     const c = ok({ cols: ['Produit'], sort: [{ field: 'Produit', order: 'asc', by: 0 }] });
     expect(c.grid[1]).toEqual(['Étiquettes de lignes', 'Stylo', 'Cahier', 'Total général']);
+    // % of the grand total sorts by the values shown (a negative total reverses them)
+    const neg: Scalar[][] = [
+      ['Région', 'Montant'],
+      ['A', -1],
+      ['B', -5],
+      ['C', 2],
+    ];
+    const pct = buildPivot(
+      neg,
+      base({
+        values: [{ ...SUM, show: 'percentOfTotal' }],
+        sort: [{ field: 'Région', order: 'asc', by: 0 }],
+      }),
+      'fr',
+    );
+    expect(pct.ok && pct.grid.slice(1, -1)).toEqual([
+      ['C', 2 / -4],
+      ['A', -1 / -4],
+      ['B', -5 / -4],
+    ]);
     // Ties keep the order of the labels
     const tie = ok({
       rows: ['Produit'],

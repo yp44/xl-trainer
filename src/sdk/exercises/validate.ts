@@ -1116,6 +1116,8 @@ function checkOne(
               : `${where} doit avoir pour source la plage ${c.source}, en-têtes compris.`,
           );
       }
+      if (p.source.table !== undefined && !wb.getTable(p.source.table))
+        return fail(`Le tableau ${p.source.table}, source du tableau croisé dynamique, n’existe plus.`);
       if (store.pivotStale(p))
         return fail(
           'Le tableau croisé dynamique ne montre pas les données actuelles de sa source : actualise-le.',

@@ -13,7 +13,7 @@ export default function AfficherTrier() {
       </P>
       <Callout type="excel">
         Paramètres des champs de valeurs, onglet Afficher les valeurs ; le tri se fait par le bouton de filtre
-        d’Étiquettes de lignes, Plus d’options de tri.
+        d’Étiquettes de lignes, Autres options de tri.
       </Callout>
     </Step>
   );

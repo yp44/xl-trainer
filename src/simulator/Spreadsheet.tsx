@@ -1694,7 +1694,7 @@ export function Spreadsheet({
       {pivotOpen === 'filter' && activePivot && (
         <PivotFilterDialog
           fields={pivotFilterFields(store, activePivot)}
-          values={pivotValueCaptions(activePivot)}
+          values={pivotValueCaptions(store, activePivot)}
           initial={pivotFilterInitial(store, activePivot)}
           onApply={(v) => {
             const fields = pivotFieldsFromFilter(store, activePivot, v);

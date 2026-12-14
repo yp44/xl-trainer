@@ -2,6 +2,7 @@
 import { valueCaptions, type PivotFields, type PivotItem, type PivotSort } from '../workbook/pivot';
 import type { PivotDef } from '../workbook/workbook';
 import type { WorkbookStore } from '../workbook/store';
+import { formatValue } from '../engine/numberFormat';
 import {
   emptyValueSlot,
   type PivotDialogValue,
@@ -50,9 +51,17 @@ export function pivotFieldsFromDialog(v: PivotDialogValue, old?: PivotFields): P
       : { field: v.filter }
     : undefined;
   const hidden = old?.hidden?.filter((h) => axes.includes(up(h.field)));
-  const sort = old?.sort?.filter(
-    (s) => axes.includes(up(s.field)) && (s.by === undefined || s.by < values.length),
-  );
+  // A sort by a value field follows that field to its new place, and goes with it
+  const sameValue = (a: PivotFields['values'][number], b: PivotFields['values'][number]) =>
+    up(a.field) === up(b.field) && a.agg === b.agg && (a.show ?? '') === (b.show ?? '');
+  const sort = old?.sort
+    ?.filter((s) => axes.includes(up(s.field)))
+    .flatMap((s) => {
+      if (s.by === undefined) return [s];
+      const was = old.values[s.by];
+      const by = was ? values.findIndex((v) => sameValue(v, was)) : -1;
+      return by < 0 ? [] : [{ ...s, by }];
+    });
   return {
     rows,
     cols,
@@ -63,16 +72,24 @@ export function pivotFieldsFromDialog(v: PivotDialogValue, old?: PivotFields): P
   };
 }
 
+/** Items as the grid shows them (numbers in the conventions of the language). */
+const withLabels = (store: WorkbookStore, f: Omit<PivotFilterField, 'labels'>): PivotFilterField => ({
+  ...f,
+  labels: f.items.map((it) => (typeof it === 'number' ? formatValue(it, 'general', store.language) : it)),
+});
+
 export function pivotFilterFields(store: WorkbookStore, p: PivotDef): PivotFilterField[] {
   const out: PivotFilterField[] = [];
   if (p.fields.filter)
-    out.push({
-      field: p.fields.filter.field,
-      area: 'filter',
-      items: store.pivotItemsOf(p, p.fields.filter.field),
-    });
+    out.push(
+      withLabels(store, {
+        field: p.fields.filter.field,
+        area: 'filter',
+        items: store.pivotItemsOf(p, p.fields.filter.field),
+      }),
+    );
   for (const f of [...p.fields.rows, ...p.fields.cols])
-    out.push({ field: f, area: 'axis', items: store.pivotItemsOf(p, f) });
+    out.push(withLabels(store, { field: f, area: 'axis', items: store.pivotItemsOf(p, f) }));
   return out;
 }
 
@@ -95,7 +112,8 @@ export function pivotFilterInitial(store: WorkbookStore, p: PivotDef): PivotFilt
   return { shown, sort };
 }
 
-export const pivotValueCaptions = (p: PivotDef): string[] => valueCaptions(p.fields.values, 'fr');
+export const pivotValueCaptions = (store: WorkbookStore, p: PivotDef): string[] =>
+  valueCaptions(p.fields.values, store.language);
 
 export function pivotFieldsFromFilter(
   store: WorkbookStore,

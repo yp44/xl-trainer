@@ -1049,7 +1049,7 @@ export function PivotDialog(props: {
         </label>
         {v.values.map((slot, i) => (
           <fieldset key={i} className="xl-pivot-value">
-            <legend>{i === 0 ? 'Valeurs' : `Valeur ${i + 1}`}</legend>
+            <legend>{`Valeur ${i + 1}`}</legend>
             <label>
               {i === 0 ? 'Valeurs :' : `Valeur ${i + 1} :`}{' '}
               <select value={slot.field} onChange={(e) => setValue(i, { field: e.target.value })}>
@@ -1099,6 +1099,8 @@ export interface PivotFilterField {
   /** Report filter, or a row or column field (which can also be sorted). */
   area: 'filter' | 'axis';
   items: PivotItem[];
+  /** The items as the grid shows them. */
+  labels: string[];
 }
 
 export interface PivotFilterValue {
@@ -1122,6 +1124,7 @@ export function PivotFilterDialog(props: {
 }) {
   const [v, setV] = useState(props.initial);
   const [error, setError] = useState('');
+  const errorId = `${useId()}-error`;
   const toggle = (field: string, items: PivotItem[], item: PivotItem | null, on: boolean) =>
     setV((x) => {
       const cur = x.shown[field] ?? [];
@@ -1141,26 +1144,35 @@ export function PivotFilterDialog(props: {
         {props.fields.map((f) => {
           const shown = v.shown[f.field] ?? [];
           return (
-            <fieldset key={f.field} className="xl-pivot-filter">
+            <fieldset
+              key={f.field}
+              className="xl-pivot-filter-field"
+              {...(error ? { 'aria-describedby': errorId } : {})}
+            >
               <legend>{f.area === 'filter' ? `${f.field} (filtre du rapport)` : f.field}</legend>
               <label>
                 <input
                   type="checkbox"
                   checked={shown.length === f.items.length}
+                  ref={(el) => {
+                    if (el) el.indeterminate = shown.length > 0 && shown.length < f.items.length;
+                  }}
                   onChange={(e) => toggle(f.field, f.items, null, e.target.checked)}
                 />{' '}
                 (Sélectionner tout)
               </label>
-              {f.items.map((it) => (
-                <label key={String(it)}>
-                  <input
-                    type="checkbox"
-                    checked={shown.includes(it)}
-                    onChange={(e) => toggle(f.field, f.items, it, e.target.checked)}
-                  />{' '}
-                  {String(it)}
-                </label>
-              ))}
+              <div className="xl-pivot-filter-list">
+                {f.items.map((it, i) => (
+                  <label key={`${typeof it}:${it}`}>
+                    <input
+                      type="checkbox"
+                      checked={shown.includes(it)}
+                      onChange={(e) => toggle(f.field, f.items, it, e.target.checked)}
+                    />{' '}
+                    {f.labels[i]}
+                  </label>
+                ))}
+              </div>
               {f.area === 'axis' && (
                 <label>
                   Trier {f.field} :{' '}
@@ -1185,7 +1197,7 @@ export function PivotFilterDialog(props: {
           );
         })}
         {error && (
-          <p role="alert" className="xl-dialog-error">
+          <p id={errorId} role="alert" className="xl-dialog-error">
             {error}
           </p>
         )}
