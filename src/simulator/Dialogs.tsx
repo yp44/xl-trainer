@@ -10,6 +10,7 @@ import {
 } from 'react';
 import { colToLetters, type Area } from '../engine/address';
 import { BLANK_LABEL } from '../workbook/store';
+import { AGG_NAMES, PIVOT_AGGS, type PivotAgg, type PivotItem } from '../workbook/pivot';
 import { CF_KINDS, CF_STYLE_IDS, CF_STYLES, type CfKind, type CfStyleId } from '../workbook/conditional';
 import { DV_KINDS, DV_OPERATORS, type DvInput, type DvKind, type DvOperator } from '../workbook/validation';
 
@@ -942,18 +943,27 @@ export function TableDialog(props: {
   );
 }
 
+export interface PivotValueSlot {
+  field: string;
+  agg: PivotAgg;
+  show: '' | 'percentOfTotal';
+}
+
 export interface PivotDialogValue {
   source: string;
   dest: string;
-  rows: string;
+  rows: [string, string];
   cols: string;
-  value: string;
-  agg: 'sum' | 'count';
+  filter: string;
+  values: [PivotValueSlot, PivotValueSlot, PivotValueSlot];
 }
+
+export const emptyValueSlot = (): PivotValueSlot => ({ field: '', agg: 'sum', show: '' });
 
 /**
  * « Créer un tableau croisé dynamique » and, for an existing one, its fields. The field list of
- * Excel (check boxes, areas to drag to) is reduced to one list per area.
+ * Excel (check boxes, areas to drag to) is reduced to lists per area: two row fields, one column
+ * field, one report filter, three value fields.
  */
 export function PivotDialog(props: {
   initial: PivotDialogValue;
@@ -969,19 +979,22 @@ export function PivotDialog(props: {
   const errorId = `${uid}-error`;
   const fields = props.fieldsOf(v.source);
   const set = (patch: Partial<PivotDialogValue>) => setV((x) => ({ ...x, ...patch }));
-  const select = (label: string, key: 'rows' | 'cols' | 'value', none?: boolean) => (
-    <label>
-      {label}{' '}
-      <select value={v[key]} onChange={(e) => set({ [key]: e.target.value })}>
-        {none ? <option value="">(aucun)</option> : <option value="">Choisir un champ</option>}
-        {fields.map((f) => (
-          <option key={f} value={f}>
-            {f}
-          </option>
-        ))}
-      </select>
-    </label>
+  const options = (none: boolean) => (
+    <>
+      {none ? <option value="">(aucun)</option> : <option value="">Choisir un champ</option>}
+      {fields.map((f) => (
+        <option key={f} value={f}>
+          {f}
+        </option>
+      ))}
+    </>
   );
+  const setValue = (i: number, patch: Partial<PivotValueSlot>) =>
+    setV((x) => {
+      const values = [...x.values] as PivotDialogValue['values'];
+      values[i] = { ...values[i]!, ...patch };
+      return { ...x, values };
+    });
   return (
     <Dialog
       label={props.existing ? 'Champs de tableau croisé dynamique' : 'Créer un tableau croisé dynamique'}
@@ -1010,18 +1023,169 @@ export function PivotDialog(props: {
             </label>
           </>
         )}
-        {select('Lignes :', 'rows')}
-        {select('Colonnes :', 'cols', true)}
-        {select('Valeurs :', 'value')}
         <label>
-          Synthèse des valeurs par :{' '}
-          <select value={v.agg} onChange={(e) => set({ agg: e.target.value as 'sum' | 'count' })}>
-            <option value="sum">Somme</option>
-            <option value="count">Nombre</option>
+          Lignes :{' '}
+          <select value={v.rows[0]} onChange={(e) => set({ rows: [e.target.value, v.rows[1]] })}>
+            {options(false)}
           </select>
         </label>
+        <label>
+          Lignes, second champ :{' '}
+          <select value={v.rows[1]} onChange={(e) => set({ rows: [v.rows[0], e.target.value] })}>
+            {options(true)}
+          </select>
+        </label>
+        <label>
+          Colonnes :{' '}
+          <select value={v.cols} onChange={(e) => set({ cols: e.target.value })}>
+            {options(true)}
+          </select>
+        </label>
+        <label>
+          Filtres :{' '}
+          <select value={v.filter} onChange={(e) => set({ filter: e.target.value })}>
+            {options(true)}
+          </select>
+        </label>
+        {v.values.map((slot, i) => (
+          <fieldset key={i} className="xl-pivot-value">
+            <legend>{i === 0 ? 'Valeurs' : `Valeur ${i + 1}`}</legend>
+            <label>
+              {i === 0 ? 'Valeurs :' : `Valeur ${i + 1} :`}{' '}
+              <select value={slot.field} onChange={(e) => setValue(i, { field: e.target.value })}>
+                {options(i > 0)}
+              </select>
+            </label>
+            <label>
+              {i === 0 ? 'Synthèse des valeurs par :' : `Synthèse de la valeur ${i + 1} par :`}{' '}
+              <select value={slot.agg} onChange={(e) => setValue(i, { agg: e.target.value as PivotAgg })}>
+                {PIVOT_AGGS.map((a) => (
+                  <option key={a} value={a}>
+                    {AGG_NAMES[a]}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label>
+              {i === 0 ? 'Afficher les valeurs :' : `Afficher la valeur ${i + 1} :`}{' '}
+              <select
+                value={slot.show}
+                onChange={(e) => setValue(i, { show: e.target.value as PivotValueSlot['show'] })}
+              >
+                <option value="">Aucun calcul</option>
+                <option value="percentOfTotal">% du total général</option>
+              </select>
+            </label>
+          </fieldset>
+        ))}
         {error && (
           <p id={errorId} role="alert" className="xl-dialog-error">
+            {error}
+          </p>
+        )}
+        <div className="xl-dialog-actions">
+          <button type="submit">OK</button>
+          <button type="button" onClick={props.onClose}>
+            Annuler
+          </button>
+        </div>
+      </form>
+    </Dialog>
+  );
+}
+
+export interface PivotFilterField {
+  field: string;
+  /** Report filter, or a row or column field (which can also be sorted). */
+  area: 'filter' | 'axis';
+  items: PivotItem[];
+}
+
+export interface PivotFilterValue {
+  /** Checked items, per field. */
+  shown: Record<string, PivotItem[]>;
+  /** Sort of the row and column fields: 'asc', 'desc', or 'asc:0' (by the first value field). */
+  sort: Record<string, string>;
+}
+
+/**
+ * The filter buttons of the PivotTable (Étiquettes de lignes, the report filter) gathered in one
+ * dialog: items to show, and the order of the row and column fields.
+ */
+export function PivotFilterDialog(props: {
+  fields: PivotFilterField[];
+  /** Captions of the value fields, for « trier par ». */
+  values: string[];
+  initial: PivotFilterValue;
+  onApply: (v: PivotFilterValue) => string | null;
+  onClose: () => void;
+}) {
+  const [v, setV] = useState(props.initial);
+  const [error, setError] = useState('');
+  const toggle = (field: string, items: PivotItem[], item: PivotItem | null, on: boolean) =>
+    setV((x) => {
+      const cur = x.shown[field] ?? [];
+      const next =
+        item === null ? (on ? [...items] : []) : on ? [...cur, item] : cur.filter((i) => i !== item);
+      return { ...x, shown: { ...x.shown, [field]: items.filter((i) => next.includes(i)) } };
+    });
+  return (
+    <Dialog label="Filtres et tri du tableau croisé dynamique" onClose={props.onClose}>
+      <form
+        className="xl-dv-form"
+        onSubmit={(e) => {
+          e.preventDefault();
+          setError(props.onApply(v) ?? '');
+        }}
+      >
+        {props.fields.map((f) => {
+          const shown = v.shown[f.field] ?? [];
+          return (
+            <fieldset key={f.field} className="xl-pivot-filter">
+              <legend>{f.area === 'filter' ? `${f.field} (filtre du rapport)` : f.field}</legend>
+              <label>
+                <input
+                  type="checkbox"
+                  checked={shown.length === f.items.length}
+                  onChange={(e) => toggle(f.field, f.items, null, e.target.checked)}
+                />{' '}
+                (Sélectionner tout)
+              </label>
+              {f.items.map((it) => (
+                <label key={String(it)}>
+                  <input
+                    type="checkbox"
+                    checked={shown.includes(it)}
+                    onChange={(e) => toggle(f.field, f.items, it, e.target.checked)}
+                  />{' '}
+                  {String(it)}
+                </label>
+              ))}
+              {f.area === 'axis' && (
+                <label>
+                  Trier {f.field} :{' '}
+                  <select
+                    value={v.sort[f.field] ?? 'asc'}
+                    onChange={(e) => setV((x) => ({ ...x, sort: { ...x.sort, [f.field]: e.target.value } }))}
+                  >
+                    <option value="asc">Croissant (A à Z)</option>
+                    <option value="desc">Décroissant (Z à A)</option>
+                    {props.values.flatMap((caption, i) => [
+                      <option key={`a${i}`} value={`asc:${i}`}>
+                        Croissant par {caption}
+                      </option>,
+                      <option key={`d${i}`} value={`desc:${i}`}>
+                        Décroissant par {caption}
+                      </option>,
+                    ])}
+                  </select>
+                </label>
+              )}
+            </fieldset>
+          );
+        })}
+        {error && (
+          <p role="alert" className="xl-dialog-error">
             {error}
           </p>
         )}

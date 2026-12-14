@@ -23,7 +23,13 @@ import {
   type DvRule,
 } from '../workbook/validation';
 import { z } from 'zod';
-import { pivotCacheFromJson, pivotCacheToJson } from '../workbook/pivot';
+import {
+  buildPivot,
+  normalizePivotFields,
+  pivotCacheFromJson,
+  pivotCacheToJson,
+  type PivotFieldsInput,
+} from '../workbook/pivot';
 import { formatAddress, parseAddress, parseArea, type Area } from '../engine/address';
 import { serialFromYmd } from '../engine/dates';
 import { parseCanonicalTokens, parseFormula, printFormula } from '../engine/formula';
@@ -32,7 +38,7 @@ import type { Locale } from '../engine/locale/locale';
 import { ExcelError, MAX_COLS, type ErrorCode } from '../engine/values';
 import type { FeatureFlags } from '../workbook/features';
 import { WorkbookStore, type CellDecoration, type SheetLayout } from '../workbook/store';
-import { Workbook } from '../workbook/workbook';
+import { Workbook, type PivotDef } from '../workbook/workbook';
 
 export type NumberFormatSpec =
   | 'general'
@@ -377,13 +383,41 @@ const LayoutJson = z.object({
         name: z.string(),
         sheet: z.string(),
         area: AreaJson,
-        source: z.object({ sheet: z.string(), area: AreaJson }),
-        fields: z.object({
-          rows: z.string(),
-          cols: z.string().optional(),
-          value: z.string(),
-          agg: z.enum(['sum', 'count']),
-        }),
+        source: z.object({ sheet: z.string(), area: AreaJson, table: z.string().optional() }),
+        fields: z.union([
+          z.object({
+            rows: z.string(),
+            cols: z.string().optional(),
+            value: z.string(),
+            agg: z.enum(['sum', 'count']),
+          }),
+          z.object({
+            rows: z.array(z.string()),
+            cols: z.array(z.string()),
+            values: z.array(
+              z.object({
+                field: z.string(),
+                agg: z.enum(['sum', 'count', 'average', 'max', 'min']),
+                show: z.literal('percentOfTotal').optional(),
+              }),
+            ),
+            filter: z
+              .object({ field: z.string(), items: z.array(z.union([z.string(), z.number()])).optional() })
+              .optional(),
+            hidden: z
+              .array(z.object({ field: z.string(), items: z.array(z.union([z.string(), z.number()])) }))
+              .optional(),
+            sort: z
+              .array(
+                z.object({
+                  field: z.string(),
+                  order: z.enum(['asc', 'desc']),
+                  by: z.number().optional(),
+                }),
+              )
+              .optional(),
+          }),
+        ]),
         cache: z.object({
           data: z.array(
             z.array(z.union([z.number(), z.string(), z.boolean(), z.null(), z.object({ e: z.string() })])),
@@ -480,7 +514,9 @@ export function serializeStore(store: WorkbookStore): WorkbookJson {
       decorations: l.decorations.map(([k, d]) => [k, { ...d }]),
       names: store.wb.exportNames(),
       tables: store.wb.tables(),
-      pivots: store.wb.pivots().map((p) => ({ ...p, cache: pivotCacheToJson(p.cache) })),
+      pivots: store.wb
+        .pivots()
+        .map(({ kinds: _kinds, ...p }) => ({ ...p, cache: pivotCacheToJson(p.cache) })),
     },
   };
 }
@@ -565,30 +601,30 @@ export function restoreStore(store: WorkbookStore, json: unknown): boolean {
         a.right < store.cols &&
         a.top <= a.bottom &&
         a.left <= a.right;
-      wb.replacePivots(
-        layout.pivots
-          .filter(
-            (p) =>
-              wb.hasSheet(map(p.sheet)) &&
-              wb.hasSheet(map(p.source.sheet)) &&
-              inGrid(p.area) &&
-              inGrid(p.source.area) &&
-              pivotCacheFromJson(p.cache) !== null,
-          )
-          .map((p) => ({
-            name: p.name,
-            sheet: map(p.sheet),
-            area: p.area,
-            source: { sheet: map(p.source.sheet), area: p.source.area },
-            fields: {
-              rows: p.fields.rows,
-              value: p.fields.value,
-              agg: p.fields.agg,
-              ...(p.fields.cols !== undefined ? { cols: p.fields.cols } : {}),
-            },
-            cache: pivotCacheFromJson(p.cache)!,
-          })),
-      );
+      const pivots: PivotDef[] = [];
+      for (const p of layout.pivots) {
+        const cache = pivotCacheFromJson(p.cache);
+        if (!cache || !wb.hasSheet(map(p.sheet)) || !wb.hasSheet(map(p.source.sheet))) continue;
+        if (!inGrid(p.area) || !inGrid(p.source.area)) continue;
+        const fields = normalizePivotFields(p.fields as PivotFieldsInput);
+        // The rows of the grid follow from the cache and the fields (labels apart)
+        const built = buildPivot(cache.data, fields, 'fr');
+        if (!built.ok || built.kinds.length !== p.area.bottom - p.area.top + 1) continue;
+        pivots.push({
+          name: p.name,
+          sheet: map(p.sheet),
+          area: p.area,
+          source: {
+            sheet: map(p.source.sheet),
+            area: p.source.area,
+            ...(p.source.table !== undefined ? { table: p.source.table } : {}),
+          },
+          fields,
+          kinds: built.kinds,
+          cache,
+        });
+      }
+      wb.replacePivots(pivots);
     }
   } catch {
     wb.importState(before);

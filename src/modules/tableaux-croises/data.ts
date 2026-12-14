@@ -19,13 +19,13 @@ export const VENTES: [string, string, string, number][] = [
 ];
 
 export const SOURCE = 'A1:D13';
-export const PAR_REGION: PivotSpec = {
+export const PAR_REGION = {
   source: SOURCE,
   dest: 'F1',
   rows: 'Région',
   value: 'Montant',
   agg: 'sum',
-};
+} satisfies PivotSpec;
 
 /** A1:D13: region, seller, product, amount. Columns F onwards are free for the PivotTable. */
 export function ventes(pivots: PivotSpec[] = []): SheetSpec {

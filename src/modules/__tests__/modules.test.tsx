@@ -231,6 +231,12 @@ describe('delivered modules', () => {
     expect(i14.manifest.order).toBe(14);
     expect(i14.manifest.prerequisites).toEqual(['calculs-conditionnels', 'trier-filtrer']);
   });
+  test('I15 comes after I14, with I14 and I10 as prerequisites', () => {
+    const i15 = modules.find((x) => x.manifest.id === 'tableaux-croises-avances')!;
+    expect(i15.manifest.path).toBe('intermediaire');
+    expect(i15.manifest.order).toBe(15);
+    expect(i15.manifest.prerequisites).toEqual(['tableaux-croises', 'tableaux-structures']);
+  });
   test('the intermediate path is in catalogue order', () => {
     const order = (id: string) => modules.find((m) => m.manifest.id === id)!.manifest.order;
     const path = [
@@ -248,6 +254,7 @@ describe('delivered modules', () => {
       'projet-final',
       'graphiques',
       'tableaux-croises',
+      'tableaux-croises-avances',
     ];
     expect(path.map(order)).toEqual([...path.map(order)].sort((a, b) => a - b));
   });

@@ -308,8 +308,17 @@ class Checker {
         this.add(where, 'la vérification validation demande features: { validation: true }');
       if (checks.some((c) => c.kind === 'pivot') && !(f as { pivot?: boolean } | undefined)?.pivot)
         this.add(where, 'la vérification pivot demande features: { pivot: true }');
-      if (checks.some((c) => c.kind === 'pivot' && c.value === undefined && c.agg !== 'count'))
-        this.add(where, 'la vérification pivot sans value demande agg: "count"');
+      for (const c of checks) {
+        if (c.kind !== 'pivot') continue;
+        if (c.values !== undefined && (c.value !== undefined || c.agg !== undefined))
+          this.add(where, 'la vérification pivot prend values, ou value et agg, pas les deux');
+        else if (c.values === undefined && c.agg === undefined)
+          this.add(where, 'la vérification pivot demande values, ou agg');
+        else if (c.values === undefined && c.value === undefined && c.agg !== 'count')
+          this.add(where, 'la vérification pivot sans value demande agg: "count"');
+        if (c.values?.some((v) => v.field === undefined && v.agg !== 'count'))
+          this.add(where, 'une valeur sans field demande agg: "count"');
+      }
       // The check reads every rule of the sheet as the student's own
       if (checks.some((c) => c.kind === 'validation') && ex.sheet.validation?.length)
         this.add(

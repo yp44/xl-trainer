@@ -75,6 +75,17 @@ describe('buildPivot, extended', () => {
     ]);
   });
 
+  test('the same value field twice: the second caption gets a number', () => {
+    const r = ok({ values: [SUM, { ...SUM, show: 'percentOfTotal' }, { field: 'montant', agg: 'sum' }] });
+    expect(r.grid[0]).toEqual([
+      'Étiquettes de lignes',
+      'Somme de Montant',
+      'Somme de Montant2',
+      'Somme de Montant3',
+    ]);
+    expect(r.grid[2]).toEqual(['Nord', 23, 23 / 45, 23]);
+  });
+
   test('Max and Min, English captions', () => {
     const r = ok(
       {
@@ -183,7 +194,6 @@ describe('buildPivot, extended', () => {
     expect(msg({ rows: ['Région', 'Produit', 'Montant'] })).toMatch(/un ou deux champs en lignes/);
     expect(msg({ rows: [] })).toMatch(/un ou deux champs en lignes/);
     expect(msg({ values: [] })).toMatch(/un à trois champs en valeurs/);
-    expect(msg({ values: [SUM, { field: 'montant', agg: 'sum' }] })).toMatch(/déjà dans les valeurs/);
     expect(msg({ values: [{ field: 'Produit', agg: 'average' }] })).toMatch(/Pour une moyenne/);
     expect(msg({ values: [{ field: 'Produit', agg: 'max' }] })).toMatch(/Pour le Max/);
     expect(msg({ filter: { field: 'Région' } })).toMatch(/qu’une fois/);

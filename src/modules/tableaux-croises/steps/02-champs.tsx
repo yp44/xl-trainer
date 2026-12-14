@@ -16,7 +16,8 @@ export default function Champs() {
         case vide signifie qu’aucune vente ne croise cette ligne et cette colonne.
       </P>
       <Callout type="attention">
-        Le simulateur propose un champ par zone, Somme et Nombre, sans filtre ni regroupement de dates.
+        Ce module se limite à un champ par zone, avec Somme ou Nombre ; le module suivant ajoute d’autres
+        calculs, les filtres et le tri.
       </Callout>
     </Step>
   );
