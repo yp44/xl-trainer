@@ -428,3 +428,15 @@
 .xl-table-name input {
   width: 9em;
 }
+
+/* PivotTables: header rows and grand total row in bold (default style) */
+.xl-pivot-header {
+  font-weight: 700;
+  background: #dde7f5;
+  border-bottom: 1px solid #8ea9db;
+}
+.xl-pivot-total {
+  font-weight: 700;
+  background: #dde7f5;
+  border-top: 1px solid #8ea9db;
+}

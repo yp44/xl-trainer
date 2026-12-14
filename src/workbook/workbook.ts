@@ -26,6 +26,7 @@ import {
 import { CONVENTIONS } from '../engine/locale/locale';
 import { orderGraph, reachable, type Graph } from './dependencyGraph';
 import { parseInput } from './input';
+import { copyPivotCache, type PivotCache, type PivotFields } from './pivot';
 import { shiftTokens } from './refAdjust';
 import {
   adjustArea,
@@ -54,6 +55,23 @@ export interface WorkbookState {
   sheets: [string, [number, CellData][]][];
   names: [string, { sheet: string; area: Area }][];
   tables?: TableDef[];
+  pivots?: PivotDef[];
+}
+
+/**
+ * A PivotTable (docs/FONCTIONS.md §7.13). Its cells are plain values written in `area` when it
+ * is created, changed or refreshed: like Excel, it does not follow its source until refreshed.
+ */
+export interface PivotDef {
+  name: string;
+  sheet: string;
+  /** Cells of the PivotTable; its top-left cell is the destination chosen at creation. */
+  area: Area;
+  /** Source range, header row included (fixed: rows added below are not read). */
+  source: { sheet: string; area: Area };
+  fields: PivotFields;
+  /** The source as read at the last creation or refresh. */
+  cache: PivotCache;
 }
 
 /**
@@ -96,6 +114,14 @@ export interface WorkbookOptions {
 
 const key = (row: number, col: number): number => row * MAX_COLS + col;
 
+const copyPivot = (p: PivotDef): PivotDef => ({
+  ...p,
+  area: { ...p.area },
+  source: { ...p.source, area: { ...p.source.area } },
+  fields: { ...p.fields },
+  cache: copyPivotCache(p.cache),
+});
+
 const copyTable = (t: TableDef): TableDef => ({
   ...t,
   area: { ...t.area },
@@ -120,6 +146,7 @@ export class Workbook {
   private sheets = new Map<string, Map<number, CellData>>();
   private names = new Map<string, { sheet: string; area: Area }>();
   private tableList: TableDef[] = [];
+  private pivotList: PivotDef[] = [];
   private computed = new Map<string, Scalar>();
   private spills = new Map<string, SpillInfo>(); // anchor id → spill
   private spillOwner = new Map<string, string>(); // cell id → anchor id
@@ -227,6 +254,11 @@ export class Workbook {
     this.sheets = sheets;
     for (const [name, def] of this.names) if (def.sheet === s) this.names.set(name, { ...def, sheet: next });
     this.tableList = this.tableList.map((t) => (t.sheet === s ? { ...t, sheet: next } : t));
+    this.pivotList = this.pivotList.map((p) => ({
+      ...p,
+      ...(p.sheet === s ? { sheet: next } : {}),
+      source: p.source.sheet === s ? { ...p.source, sheet: next } : p.source,
+    }));
     this.recalc();
   }
 
@@ -466,6 +498,7 @@ export class Workbook {
       sheets: [...this.sheets].map(([name, map]) => [name, [...map]]),
       names: [...this.names],
       tables: this.tableList.map(copyTable),
+      pivots: this.pivotList.map(copyPivot),
     };
   }
 
@@ -473,7 +506,35 @@ export class Workbook {
     this.sheets = new Map(state.sheets.map(([name, cells]) => [name, new Map(cells)]));
     this.names = new Map(state.names);
     this.tableList = (state.tables ?? []).map(copyTable);
+    this.pivotList = (state.pivots ?? []).map(copyPivot);
     this.recalc();
+  }
+
+  // -------------------------------------------------------------------------------------------
+  // PivotTables (docs/FONCTIONS.md §7.13)
+
+  pivots(): PivotDef[] {
+    return this.pivotList.map(copyPivot);
+  }
+
+  pivotAt(sheet: string, row: number, col: number): PivotDef | undefined {
+    const s = this.findSheet(sheet) ?? sheet;
+    const p = this.pivotList.find((x) => x.sheet === s && inside(row, col, x.area));
+    return p && copyPivot(p);
+  }
+
+  /** Replaces every PivotTable (restoring a draft). */
+  replacePivots(defs: PivotDef[]): void {
+    this.pivotList = defs.map(copyPivot);
+  }
+
+  /** Adds or replaces (same name, without case) a PivotTable. Its cells are written by the caller. */
+  setPivot(def: PivotDef): void {
+    const upper = def.name.toUpperCase();
+    const i = this.pivotList.findIndex((x) => x.name.toUpperCase() === upper);
+    const p = copyPivot({ ...def, sheet: this.findSheet(def.sheet) ?? def.sheet });
+    if (i >= 0) this.pivotList[i] = p;
+    else this.pivotList.push(p);
   }
 
   // -------------------------------------------------------------------------------------------
@@ -1117,7 +1178,11 @@ export class Workbook {
   /** Dynamic arrays cannot spill in a table (#SPILL!, as in Excel). */
   private spillsInTable(f: { sheet: string; row: number; col: number }, rows: number, cols: number): boolean {
     const area = { top: f.row, left: f.col, bottom: f.row + rows - 1, right: f.col + cols - 1 };
-    return this.tableList.some((t) => t.sheet === f.sheet && intersects(t.area, area));
+    // A spill into a table or a PivotTable gives #SPILL! in Excel
+    return (
+      this.tableList.some((t) => t.sheet === f.sheet && intersects(t.area, area)) ||
+      this.pivotList.some((p) => p.sheet === f.sheet && intersects(p.area, area))
+    );
   }
 
   /** The spill range must contain only empty cells that no other spill already uses. */

@@ -88,6 +88,8 @@ export interface SheetSpec {
   validation?: ValidationSpec[]; // validations de la feuille principale (démonstrations ; pas avec une vérification validation)
   // tableaux de la feuille principale, en-têtes en première ligne ; calculated : colonnes calculées par en-tête (formule canonique)
   tables?: { range: string; name?: string; calculated?: Record<string, string> }[]; // ex. [{ range: 'A1:D7', name: 'Ventes', calculated: { Montant: '=[@Qté]*[@Prix]' } }]
+  // tableaux croisés dynamiques construits à la création de la feuille : { source: 'A1:D13', dest: 'G1', rows: 'Région', cols?: 'Produit', value: 'Montant', agg: 'sum' }
+  pivots?: PivotSpec[];
 }
 
 export type CellSpec =
@@ -181,6 +183,9 @@ type SolutionAction =
   | { validation: ValidationSpec } // validation sur range, cellule active en haut à gauche (features: { validation: true })
   | { table: { range: string; name?: string } } // Mettre sous forme de tableau, en-têtes compris (features: { tables: true })
   | { renameTable: string; to: string } // renomme un tableau (features: { tables: true })
+  | { pivot: PivotSpec } // crée un tableau croisé dynamique (features: { pivot: true })
+  | { changePivot: { at: string; fields: PivotFields } } // change les champs du TCD qui contient la cellule at
+  | { refreshPivot: string } // Actualiser, sur le TCD qui contient la cellule
   // saisies tapées dans l'ordre, comme l'élève (un tableau s'agrandit, une colonne calculée se remplit) ;
   // seulement du texte et des entiers : les décimaux et les formules dépendent de la langue
   | { type: Record<string, string> };
@@ -270,13 +275,17 @@ type SheetCheck =
   | { kind: 'validation'; range: string; like: Omit<ValidationSpec, 'range'>; perturb?: Perturbation[]; requireInputMessage?: boolean; requireErrorMessage?: boolean }
   // un tableau couvre exactement range (en-têtes compris) ; name optionnel, casse indifférente
   | { kind: 'table'; range: string; name?: string }
-  | { kind: 'usedAction'; action: 'fillHandle' | 'f4' | 'copyPaste' | 'autosum' | 'sort' | 'filter' | 'format' | 'insertDelete' | 'hide' | 'columnWidth' | 'sheet' | 'name' | 'conditional' | 'table' } // via l'historique
+  // un TCD de la feuille principale a ces champs (casse indifférente) et montre l'état actuel de sa source (actualisé) ;
+  // at : la cellule où il doit commencer ; source : sa plage source exacte (en-têtes compris) ;
+  // value peut être omis avec agg 'count' (compter n'importe quel champ donne les mêmes nombres)
+  | { kind: 'pivot'; rows: string; cols?: string; value?: string; agg: 'sum' | 'count'; at?: string; source?: string }
+  | { kind: 'usedAction'; action: 'fillHandle' | 'f4' | 'copyPaste' | 'autosum' | 'sort' | 'filter' | 'format' | 'insertDelete' | 'hide' | 'columnWidth' | 'sheet' | 'name' | 'conditional' | 'table' | 'pivot' } // via l'historique
   | { kind: 'custom'; id: string; check: (s: SheetSnapshot, h: History) => CheckResult };
 ```
 
 `formulaShape` compare les formules en notation **R1C1 relative interne** : `=B2*$B$1` en D2 et `=B3*$B$1` en D3 ont la même forme. C'est ce qui permet de vérifier une recopie et l'usage de `$`.
 
-`custom` est une échappatoire réservée aux cas non couverts ; elle doit être testée dans le module. Le `SheetSnapshot` donne aussi `sheetNames`, `sheet`, `hiddenRows`, `hiddenCols`, `columnWidth('A')` (pixels, 110 par défaut), `conditionalRules` (les règles de la feuille principale, telles que le gestionnaire les liste) et `tables` (nom et plage des tableaux de la feuille principale).
+`custom` est une échappatoire réservée aux cas non couverts ; elle doit être testée dans le module. Le `SheetSnapshot` donne aussi `sheetNames`, `sheet`, `hiddenRows`, `hiddenCols`, `columnWidth('A')` (pixels, 110 par défaut), `conditionalRules` (les règles de la feuille principale, telles que le gestionnaire les liste) `tables` (nom et plage des tableaux de la feuille principale) et `pivots` (nom, plage et champs des tableaux croisés dynamiques).
 
 La **feuille principale** est la première feuille de la `SheetSpec` (celle de `name`), même si l'élève l'a renommée, déplacée ou a changé d'onglet : les vérifications `values`, `formulaShape`, `expected` et les perturbations sans `sheet` y lisent leurs cellules.
 
@@ -367,6 +376,7 @@ interface FeatureFlags {
   conditional?: boolean; // défaut false (mise en forme conditionnelle : règles, gestionnaire)
   validation?: boolean; // défaut false (validation des données : boîte de dialogue, Effacer tout)
   tables?: boolean; // défaut false (Mettre sous forme de tableau, nom du tableau)
+  pivot?: boolean; // défaut false (tableaux croisés dynamiques : création, champs, Actualiser)
   autosum?: boolean; // défaut true
   autocomplete?: boolean; // défaut true (saisie semi-automatique des noms de fonctions)
 }

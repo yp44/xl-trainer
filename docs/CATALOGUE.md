@@ -41,7 +41,7 @@ Les parcours Débutant et Intermédiaire **enseignent des compétences** dans un
 | Validation des données (listes déroulantes) | ✅ | I9 | Livré : listes, nombres entiers et décimaux, dates ; style Arrêt seul |
 | Tableaux structurés et références structurées (`Tableau1[Montant]`) | 🟡 | I10 | Sous-ensemble : pas de ligne de total ni de filtres de tableau (voir §19) |
 | Graphiques | 🟡 | I13 | Livré sans éditeur : choix du type, sélection des données, lecture (voir §20) |
-| Tableaux croisés dynamiques | 🔴 | I14 | Phase ultérieure, voir analyse §4 |
+| Tableaux croisés dynamiques | 🟡 | I14 | TCD minimal : un champ par zone, Somme ou Nombre (voir §21) |
 | Formats personnalisés libres | 🔴 | — | Hors périmètre ; seuls les formats prédéfinis sont proposés |
 
 ## 2. Parcours Débutant
@@ -220,10 +220,11 @@ Les parcours Débutant et Intermédiaire **enseignent des compétences** dans un
 - **Analyse** 🔴 : un vrai éditeur de graphiques (séries, axes, mise en forme) est un projet à part entière. **Proposition intermédiaire** réaliste : un module centré sur le **choix du type** (QCM et appariement avec rendu SVG statique) et la **sélection de la bonne plage** (manipulation vérifiée), avec un aperçu simplifié non éditable. On n'imite pas l'interface de création d'Excel pour ne pas en simuler un comportement inexact.
 - **Livré** 🟡 selon cette proposition, sans création réelle de graphique (voir §20).
 
-### I14. Tableaux croisés dynamiques (analyse, phase ultérieure)
+### I14. Tableaux croisés dynamiques
 - **id** `tableaux-croises` · **durée** 50 min · **prérequis** I2, D10
 - **Objectifs envisagés** : résumer des données par catégories, choisir lignes, colonnes, valeurs et filtres, changer l'agrégation.
 - **Analyse** 🔴 : le moteur d'agrégation est simple, mais l'interface (liste de champs, glisser-déposer, mises en page, tri, regroupement de dates, actualisation) est coûteuse et ses comportements par défaut sont nombreux. **Proposition** : en attendant, enseigner la même compétence avec UNIQUE + SOMME.SI.ENS (module I11), puis construire un TCD minimal (une dimension en ligne, une en colonne, somme/nombre) dans une phase dédiée.
+- **Livré** 🟡 : TCD minimal (voir §21).
 
 ## 4. Parcours Fonctions
 
@@ -426,3 +427,11 @@ Le module **I13** (`graphiques`) suit I12 dans le parcours intermédiaire (ordre
 - Compétences travaillées : choisir le type (histogramme, barres, courbes, secteurs, nuage de points), sélectionner la bonne plage avant d'insérer le graphique (en-têtes compris, sans titre, total ni commentaires), lire un graphique d'un œil critique (axe qui ne part pas de zéro, unités, nombre de secteurs, 3D).
 - Exercices : quatre QCM sur le choix du type, deux manipulations vérifiées par la sélection (`A3:B9` sans le total, `A1:C7` sans la colonne de commentaires), un QCM sur un axe tronqué et un QCM de lecture d'une courbe (deux baisses).
 - Un encadré « Dans Excel » indique Insertion, Graphiques recommandés, et Alt+F1 (graphique par défaut, un histogramme groupé tant qu'on ne l'a pas changé). L'exercice d'appariement envisagé n'est pas livré : les QCM couvrent le choix du type.
+
+## 21. Tableaux croisés dynamiques (I14)
+
+Le module **I14** (`tableaux-croises`) termine le parcours intermédiaire (ordre 14, prérequis I2 et D10). Il suit la proposition d'un TCD minimal (détail et limites dans FONCTIONS.md §7.13) :
+
+- Bouton « Tableau croisé dynamique… » : Tableau/Plage (zone autour de la cellule active), emplacement sur la feuille active, un champ par zone (Lignes, Colonnes facultatif, Valeurs), Somme ou Nombre. Dans un tableau croisé dynamique, le bouton devient « Champs du tableau croisé… » et un bouton Actualiser apparaît.
+- La liste de champs d'Excel (volet, cases à cocher, glisser-déposer) est remplacée par une liste par zone : seul le résultat est simulé, pas cette interface.
+- Exercices : créer le tableau des montants par région, QCM sur Total général, ajouter les produits en colonnes, compter les ventes par vendeur, QCM sur la formule SOMME.SI.ENS équivalente, corriger une vente et actualiser, QCM sur une ligne ajoutée sous la source.

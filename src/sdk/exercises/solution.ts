@@ -42,6 +42,18 @@ export function applySolution(store: WorkbookStore, actions: SolutionAction[] | 
       if (store.sheet !== store.mainSheet) store.setSheet(store.mainSheet);
       const { range, name } = a.table;
       expectOk(store.createTable({ range, headers: true, ...(name !== undefined ? { name } : {}) }), 'table');
+    } else if ('pivot' in a) {
+      if (store.sheet !== store.mainSheet) store.setSheet(store.mainSheet);
+      const { source, dest, name, ...fields } = a.pivot;
+      expectOk(store.createPivot({ source, dest, fields, ...(name !== undefined ? { name } : {}) }), 'pivot');
+    } else if ('changePivot' in a) {
+      if (store.sheet !== store.mainSheet) store.setSheet(store.mainSheet);
+      expectOk(store.goTo(a.changePivot.at), `select ${a.changePivot.at}`);
+      expectOk(store.changePivot(a.changePivot.fields), 'changePivot');
+    } else if ('refreshPivot' in a) {
+      if (store.sheet !== store.mainSheet) store.setSheet(store.mainSheet);
+      expectOk(store.goTo(a.refreshPivot), `select ${a.refreshPivot}`);
+      expectOk(store.refreshPivot(), 'refreshPivot');
     } else if ('renameTable' in a) {
       if (store.sheet !== store.mainSheet) store.setSheet(store.mainSheet);
       const t = store.wb.getTable(a.renameTable);

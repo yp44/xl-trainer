@@ -471,6 +471,16 @@ Autoriser : Nombre entier, Décimal, Date et Liste ; Tout retire la règle ✅. 
 - Copier une formule avec une référence structurée la garde telle quelle ✅ (Microsoft). La recopie vers la droite décalerait les colonnes : elle est refusée, comme copier, coller, couper, trier, filtrer, insérer ou supprimer autour d'un tableau.
 - Non proposés : ligne de total (SOUS.TOTAL n'existe pas dans le simulateur), boutons de filtre, styles de tableau, « Convertir en plage », redimensionnement à la main.
 
+### 7.13 Tableaux croisés dynamiques
+Sous-ensemble minimal : une source (plage de la feuille active, en-têtes compris), un champ en lignes, un champ en colonnes facultatif, un champ en valeurs résumé par Somme ou Nombre, sur la feuille active à partir d'une cellule choisie.
+- Disposition compactée par défaut : « Étiquettes de lignes » / « Somme de Montant » (« Row Labels » / « Sum of Montant » en anglais), avec un champ en colonnes « Étiquettes de colonnes » au-dessus des éléments, puis ligne et colonne « Total général » (libellés ✅, position exacte supposée : n° 68).
+- Éléments triés par ordre croissant (nombres puis textes, sans tenir compte des majuscules) ✅ ; une case sans vente reste vide ✅ ; Nombre compte les cellules non vides du champ ✅ (les cellules vides étant refusées, une par ligne de la source).
+- Le tableau ne suit pas sa source : comme Excel, il garde une copie des données (le cache) ; changer les champs reconstruit le tableau à partir de cette copie, et seul Actualiser relit la plage source, qui est fixe ; une ligne ajoutée dessous n'est pas lue ✅. Une source qui touche un tableau (Excel la lierait au tableau) est refusée.
+- Taper, effacer ou coller dans ses cellules est refusé : Excel refuse les valeurs mais permet de renommer un élément ou un libellé en tapant dessus, ce que le simulateur ne propose pas. Désigner une seule cellule de la zone des valeurs (totaux compris) en tapant une formule écrirait LIREDONNEESTABCROISDYNAMIQUE ✅ : non simulé, ce clic est refusé avec un message ; désigner un libellé ou une plage, ou taper l'adresse (`=H5`), fonctionne. Une formule matricielle ne peut pas déborder sur ses cellules (`#PROPAGATION!`).
+- Refusés avec un message : cellules vides, VRAI/FAUX ou erreurs dans les champs utilisés ; texte dans un champ additionné ; deux éléments qui ne diffèrent que par les majuscules (n° 69) ; dates en lignes ou en colonnes (Excel les regroupe) ; manque de place (Excel demande s'il faut remplacer les cellules). Copier, trier, filtrer, recopier, insérer ou supprimer autour d'un tableau croisé dynamique, et la mise en forme conditionnelle ou la validation sur sa feuille, sont refusés.
+- Non proposés : nouvelle feuille de calcul comme emplacement (défaut d'Excel), filtres, segments, plusieurs champs par zone, autres calculs (Moyenne, Max…), « Afficher les valeurs », regroupements, mise en forme tabulaire, source dans un tableau.
+- Les libellés sont écrits dans la langue des fonctions au moment de la création ou de l'actualisation.
+
 ## 8. Cas incertains à vérifier manuellement
 
 Je n'ai pas pu confirmer ces comportements dans une source Microsoft. Le moteur implémentera le comportement indiqué « supposé », avec un test marqué `@unverified`, jusqu'à confirmation. Chaque cas indique sa formule de test, prête à être tapée dans Excel.
@@ -548,6 +558,8 @@ Je n'ai pas pu confirmer ces comportements dans une source Microsoft. Le moteur 
 65. Saisie juste à droite d'un tableau : la nouvelle colonne s'appelle `Colonne1` dans Excel en français (`Column1` en anglais), supposé. Test : tableau A1:B3, taper `x` en C2, lire C1.
 66. L'extension automatique et le remplissage d'une colonne calculée sont des étapes d'annulation séparées : un premier Ctrl+Z annule l'extension (ou la recopie) et garde la saisie, supposé d'après le bouton Options de correction automatique. Test : tableau A1:B3, taper en A4 puis Ctrl+Z.
 67. `Ventes[@Prix]` tapé dans le tableau Ventes : Excel le réécrit peut-être en `[@Prix]` ; le simulateur garde la forme tapée. Test : taper `=Ventes[@Prix]` dans une colonne du tableau.
+68. Tableau croisé dynamique avec un champ en colonnes, placé sur une feuille existante : la cellule choisie reçoit « Somme de Montant », la suivante « Étiquettes de colonnes », la ligne dessous « Étiquettes de lignes » puis les éléments (disposition compactée, supposée d'après les captures de la documentation). Test : créer le tableau en G1 avec Région en lignes et Produit en colonnes.
+69. Éléments qui ne diffèrent que par les majuscules (`Nord` et `nord`) : Excel les regroupe sans doute en un seul élément ; refusé par le simulateur. Test : deux lignes `Nord` et `nord`, Région en lignes.
 
 ### 8.6 Ajouts de la phase 3 (coquille)
 

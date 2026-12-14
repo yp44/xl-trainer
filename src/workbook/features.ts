@@ -21,6 +21,8 @@ export interface FeatureFlags {
   validation?: boolean;
   /** Tables: create, rename, calculated columns, automatic expansion. */
   tables?: boolean;
+  /** PivotTables: create, change the fields, refresh. */
+  pivot?: boolean;
   autosum?: boolean;
   /** Function name autocomplete while typing a formula. */
   autocomplete?: boolean;
@@ -42,6 +44,7 @@ export const DEFAULT_FEATURES: ResolvedFeatures = {
   conditional: false,
   validation: false,
   tables: false,
+  pivot: false,
   autosum: true,
   autocomplete: true,
 };

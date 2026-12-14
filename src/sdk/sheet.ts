@@ -12,7 +12,7 @@ import {
   type CfRule,
   type CfStyleId,
 } from '../workbook/conditional';
-import type { ConditionalSpec, ValidationSpec } from './exercises/types';
+import type { ConditionalSpec, PivotSpec, ValidationSpec } from './exercises/types';
 import {
   buildValidation,
   DV_KINDS,
@@ -23,6 +23,7 @@ import {
   type DvRule,
 } from '../workbook/validation';
 import { z } from 'zod';
+import { pivotCacheFromJson, pivotCacheToJson } from '../workbook/pivot';
 import { formatAddress, parseAddress, parseArea, type Area } from '../engine/address';
 import { serialFromYmd } from '../engine/dates';
 import { parseCanonicalTokens, parseFormula, printFormula } from '../engine/formula';
@@ -95,6 +96,8 @@ export interface SheetSpec {
    * { Montant: '=[@Qté]*[@Prix]' }.
    */
   tables?: { range: string; name?: string; calculated?: Record<string, string> }[];
+  /** PivotTables of the main sheet, built from the cells: [{ source: 'A1:C9', dest: 'F1', rows: 'Région', value: 'Montant', agg: 'sum' }]. */
+  pivots?: PivotSpec[];
   /** Ranges the student cannot change, e.g. ['A1:D10']. */
   locked?: string[];
   /** Number formats of empty cells the student fills in: { 'C6:C10': 'percent' }. */
@@ -264,6 +267,13 @@ export function createSheetStore(
     for (const [header, formula] of Object.entries(t.calculated ?? {}))
       presetCalculated(store, header, formula);
   }
+  for (const { source, dest, name, ...fields } of spec.pivots ?? []) {
+    const r = store.createPivot(
+      { source, dest, fields, ...(name !== undefined ? { name } : {}) },
+      { preset: true },
+    );
+    if (!r.ok) throw new Error(`Tableau croisé dynamique invalide ${source} : ${r.message}`);
+  }
   return store;
 }
 
@@ -361,6 +371,28 @@ const LayoutJson = z.object({
       }),
     )
     .optional(),
+  pivots: z
+    .array(
+      z.object({
+        name: z.string(),
+        sheet: z.string(),
+        area: AreaJson,
+        source: z.object({ sheet: z.string(), area: AreaJson }),
+        fields: z.object({
+          rows: z.string(),
+          cols: z.string().optional(),
+          value: z.string(),
+          agg: z.enum(['sum', 'count']),
+        }),
+        cache: z.object({
+          data: z.array(
+            z.array(z.union([z.number(), z.string(), z.boolean(), z.null(), z.object({ e: z.string() })])),
+          ),
+          dates: z.array(z.boolean()),
+        }),
+      }),
+    )
+    .optional(),
 });
 const WorkbookJson = z.object({
   version: z.literal(1),
@@ -403,6 +435,7 @@ export function restoreWorkbook(wb: Workbook, json: unknown): boolean {
         sheets: before.sheets.map(([n]) => [n, []]),
         names: before.names,
         ...(before.tables ? { tables: before.tables } : {}),
+        ...(before.pivots ? { pivots: before.pivots } : {}),
       });
       // Sheets are matched by position when the name differs: the default sheet name depends on
       // the function language at creation time (Feuil1 / Sheet1).
@@ -447,6 +480,7 @@ export function serializeStore(store: WorkbookStore): WorkbookJson {
       decorations: l.decorations.map(([k, d]) => [k, { ...d }]),
       names: store.wb.exportNames(),
       tables: store.wb.tables(),
+      pivots: store.wb.pivots().map((p) => ({ ...p, cache: pivotCacheToJson(p.cache) })),
     },
   };
 }
@@ -522,6 +556,39 @@ export function restoreStore(store: WorkbookStore, json: unknown): boolean {
         }
       }) as [number, Token[]][];
       wb.setTable({ name: t.name, sheet: sheetName, area: a, calc });
+    }
+    if (layout.pivots) {
+      const inGrid = (a: Area) =>
+        a.top >= 0 &&
+        a.left >= 0 &&
+        a.bottom < store.rows &&
+        a.right < store.cols &&
+        a.top <= a.bottom &&
+        a.left <= a.right;
+      wb.replacePivots(
+        layout.pivots
+          .filter(
+            (p) =>
+              wb.hasSheet(map(p.sheet)) &&
+              wb.hasSheet(map(p.source.sheet)) &&
+              inGrid(p.area) &&
+              inGrid(p.source.area) &&
+              pivotCacheFromJson(p.cache) !== null,
+          )
+          .map((p) => ({
+            name: p.name,
+            sheet: map(p.sheet),
+            area: p.area,
+            source: { sheet: map(p.source.sheet), area: p.source.area },
+            fields: {
+              rows: p.fields.rows,
+              value: p.fields.value,
+              agg: p.fields.agg,
+              ...(p.fields.cols !== undefined ? { cols: p.fields.cols } : {}),
+            },
+            cache: pivotCacheFromJson(p.cache)!,
+          })),
+      );
     }
   } catch {
     wb.importState(before);
