@@ -7,6 +7,7 @@ import { buildRule, CF_KINDS, CF_STYLES, type CfKind, type CfStyleId } from '../
 import { formatAddress, parseAddress, parseArea } from '../engine/address';
 import { parseFormula } from '../engine/formula';
 import { lookupFunction } from '../engine/locale/functions';
+import { chartIssues, type ChartSpec } from './charts';
 import type { ChallengeTask, Exercise, FormulaTask, SheetCheck, SolutionAction } from './exercises/types';
 import { createSheetStore, type CellSpec, type SheetSpec } from './sheet';
 
@@ -272,6 +273,7 @@ class Checker {
         break;
       case 'quiz': {
         if (ex.sheet) this.sheet(where, ex.sheet);
+        if (ex.chart) for (const e of chartIssues(ex.chart)) this.add(`${where} chart`, e);
         const ids = new Set((ex.choices ?? []).map((c) => c.id));
         if (ids.size < 2 && (ex.choices ?? []).length < 2) this.add(where, 'il faut au moins deux choix');
         if (ids.size !== (ex.choices ?? []).length) this.add(where, 'choix en double');
@@ -370,6 +372,9 @@ export function validateModuleDefinition(def: unknown, manifestId: string): stri
       if (typeof s.title !== 'string') c.add(`${where} (${s.id})`, 'titre manquant');
       if (typeof s.Component !== 'function') c.add(`${where} (${s.id})`, 'Component manquant');
       if (s.demo !== undefined) c.sheet(`${where} (${s.id}) demo`, s.demo);
+      const charts: ChartSpec[] = Array.isArray(s.charts) ? (s.charts as ChartSpec[]) : [];
+      for (const [i, chart] of charts.entries())
+        for (const e of chartIssues(chart)) c.add(`${where} (${s.id}) charts[${i}]`, e);
     } else if (s.kind === 'exercise') {
       const ex = s.exercise as Exercise;
       if (isObject(ex) && typeof ex.id === 'string') {

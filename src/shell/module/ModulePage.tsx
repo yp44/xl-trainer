@@ -4,6 +4,7 @@ import { majorVersion } from '../../sdk/manifest';
 import { moduleStatus } from '../../persistence/progress';
 import type { StepDefinition } from '../../sdk/module';
 import { DemoSheet, OpenSandbox } from '../../sdk/content';
+import { ChartPreview } from '../../sdk/charts';
 import { ModuleHostContext } from '../../sdk/host';
 import { useShell } from '../context';
 import type { RegistryEntry } from '../registry/registry';
@@ -163,9 +164,12 @@ function StepView({
           <Component />
           {hasSandbox && <OpenSandbox />}
         </div>
-        {step.demo && (
+        {(step.demo || step.charts) && (
           <div className="module-sheet">
-            <DemoSheet spec={withToday(step.demo, today)} />
+            {step.demo && <DemoSheet spec={withToday(step.demo, today)} />}
+            {step.charts?.map((c) => (
+              <ChartPreview key={c.title} chart={c} />
+            ))}
           </div>
         )}
       </div>

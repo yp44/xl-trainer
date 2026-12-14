@@ -546,3 +546,52 @@ button.link {
 .sdk-syntax dd {
   margin: 0;
 }
+
+/* Chart previews (sdk/charts.tsx) */
+.sdk-chart {
+  margin: 12px 0;
+  max-width: 520px;
+}
+.sdk-chart figcaption {
+  margin-bottom: 4px;
+}
+.sdk-chart-note {
+  color: #666666;
+  font-size: 0.85em;
+}
+.sdk-chart svg {
+  width: 100%;
+  height: auto;
+  font-size: 11px;
+  fill: #191919;
+}
+.sdk-chart-grid {
+  stroke: #e6e6e6;
+  stroke-width: 1;
+}
+.sdk-chart-axis {
+  stroke: #8c8c8c;
+  stroke-width: 1;
+}
+.sdk-chart-ring {
+  stroke: #ffffff;
+  stroke-width: 2;
+}
+.sdk-chart-title {
+  fill: #666666;
+}
+.sdk-chart-legend {
+  display: flex;
+  gap: 16px;
+  list-style: none;
+  padding: 0;
+  margin: 4px 0 0;
+  font-size: 0.9em;
+}
+.sdk-chart-swatch {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 2px;
+  margin-right: 6px;
+}
