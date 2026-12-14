@@ -62,13 +62,13 @@ export interface ModuleDefinition {
 }
 
 export type StepDefinition =
-  | { kind: 'explanation'; id: string; title: string; Component: React.ComponentType; demo?: SheetSpec }
+  | { kind: 'explanation'; id: string; title: string; Component: React.ComponentType; demo?: SheetSpec; charts?: ChartSpec[] }
   | { kind: 'exercise'; id: string; exercise: Exercise };
 
 export const defineModule = (d: ModuleDefinition) => d;
 ```
 
-Une étape d'explication est **courte** (règle éditoriale : 120 mots maximum, une idée par étape). Elle peut s'accompagner d'une feuille de démonstration affichée dans la zone du simulateur.
+Une étape d'explication est **courte** (règle éditoriale : 120 mots maximum, une idée par étape). Elle peut s'accompagner d'une feuille de démonstration affichée dans la zone du simulateur, et d'aperçus de graphiques (`charts`, voir §5) affichés au même endroit ; ces aperçus ne comptent pas dans les 120 mots.
 
 ## 4. Décrire une feuille (`SheetSpec`)
 
@@ -129,6 +129,23 @@ Les dates s'écrivent `{ v: '2026-03-12', format: 'date' }` : le SDK les convert
 | `<OpenSandbox />`                                                 | Bouton « Essayer dans le bac à sable »                                                                                          |
 
 Tous ces composants réagissent au changement de langue sans rechargement.
+
+**Aperçus de graphiques** (`@sdk/charts`) : `<ChartPreview chart={...} />` dessine un aperçu simplifié, non modifiable, d'un histogramme, de barres, de courbes, de secteurs ou d'un nuage de points. Ce n'est pas le rendu d'Excel (la légende le dit) : il sert à montrer l'allure d'un type de graphique. Quelques comportements d'Excel sont reproduits : dans un graphique en barres, la première catégorie est en bas et la première série en bas de chaque groupe ; les barres partent de zéro ; le premier secteur commence à midi et tourne dans le sens des aiguilles d'une montre. Quand le module fixe `axisMin` ou `axisMax`, le nom accessible du graphique donne les bornes de l'axe. Les nombres suivent la langue de l'élève, et un tableau masqué donne les données aux lecteurs d'écran.
+
+```ts
+interface ChartSpec {
+  type: 'column' | 'bar' | 'line' | 'pie' | 'scatter';
+  title: string;
+  categories: string[]; // étiquettes (inutilisées pour le nuage de points)
+  series: { name: string; values: number[]; x?: number[] }[]; // une seule série pour secteurs et nuage (x obligatoire)
+  axisMin?: number; // bornes de l'axe des valeurs (défaut : 0 et un maximum arrondi)
+  axisMax?: number;
+  xTitle?: string;
+  yTitle?: string;
+}
+```
+
+La validation du module vérifie les aperçus : autant de valeurs que de catégories, noms de séries différents, bornes d'axe cohérentes, secteurs à total positif sans valeur négative et six au plus, pas de `yTitle` pour les barres.
 
 ## 6. Exercices
 
@@ -297,6 +314,7 @@ interface QuizExercise extends ExerciseBase {
   type: 'quiz';
   question: RichText;
   sheet?: SheetSpec; // feuille de support facultative, en lecture seule
+  chart?: ChartSpec; // aperçu de graphique affiché sous la question (§5)
   choices: { id: string; label: RichText; feedback?: RichText }[];
   correct: string[]; // plusieurs bonnes réponses possibles
   multiple?: boolean; // cases à cocher au lieu de boutons radio

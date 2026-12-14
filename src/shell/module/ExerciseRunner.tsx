@@ -13,6 +13,7 @@ import {
 } from '../../sdk/exercises/validate';
 import { ModuleHostContext } from '../../sdk/host';
 import { RichText } from '../../sdk/richText';
+import { ChartPreview } from '../../sdk/charts';
 import { applySolution as applySolutionActions } from '../../sdk/exercises/solution';
 import { createSheetStore, restoreStore, serializeStore } from '../../sdk/sheet';
 import { Spreadsheet } from '../../simulator/Spreadsheet';
@@ -424,6 +425,7 @@ function QuizChoices({
       <p id={qid} className="exercise-instructions">
         <RichText text={exercise.question} />
       </p>
+      {exercise.chart && <ChartPreview chart={exercise.chart} />}
       <div role={exercise.multiple ? 'group' : 'radiogroup'} aria-labelledby={qid} className="quiz-choices">
         {order.map((id) => {
           const c = exercise.choices.find((x) => x.id === id)!;

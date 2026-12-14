@@ -40,7 +40,7 @@ Les parcours Débutant et Intermédiaire **enseignent des compétences** dans un
 | Mise en forme conditionnelle | ✅ | I8 | Livré : règles de surbrillance et formule ; pas de barres de données ni d'icônes |
 | Validation des données (listes déroulantes) | ✅ | I9 | Livré : listes, nombres entiers et décimaux, dates ; style Arrêt seul |
 | Tableaux structurés et références structurées (`Tableau1[Montant]`) | 🟡 | I10 | Sous-ensemble : pas de ligne de total ni de filtres de tableau (voir §19) |
-| Graphiques | 🔴 | I13 | Phase ultérieure, voir analyse §4 |
+| Graphiques | 🟡 | I13 | Livré sans éditeur : choix du type, sélection des données, lecture (voir §20) |
 | Tableaux croisés dynamiques | 🔴 | I14 | Phase ultérieure, voir analyse §4 |
 | Formats personnalisés libres | 🔴 | — | Hors périmètre ; seuls les formats prédéfinis sont proposés |
 
@@ -214,10 +214,11 @@ Les parcours Débutant et Intermédiaire **enseignent des compétences** dans un
 - **Exercices** : défi en 6 à 8 tâches : nettoyage de noms (texte), calcul de commissions (SI), totaux par région (SOMME.SI.ENS), recherche de taux (RECHERCHEX), liste des meilleurs vendeurs (TRIER/FILTRE), gestion des erreurs, mise en forme.
 - **Simulateur** : 🟢 (+ tri/filtre 🟡).
 
-### I13. Graphiques (analyse, phase ultérieure)
+### I13. Graphiques
 - **id** `graphiques` · **durée** 40 min · **prérequis** D10
 - **Objectifs envisagés** : choisir le bon type (histogramme, courbe, secteurs, barres, nuage), créer un graphique à partir d'une plage, lire et critiquer un graphique.
 - **Analyse** 🔴 : un vrai éditeur de graphiques (séries, axes, mise en forme) est un projet à part entière. **Proposition intermédiaire** réaliste : un module centré sur le **choix du type** (QCM et appariement avec rendu SVG statique) et la **sélection de la bonne plage** (manipulation vérifiée), avec un aperçu simplifié non éditable. On n'imite pas l'interface de création d'Excel pour ne pas en simuler un comportement inexact.
+- **Livré** 🟡 selon cette proposition, sans création réelle de graphique (voir §20).
 
 ### I14. Tableaux croisés dynamiques (analyse, phase ultérieure)
 - **id** `tableaux-croises` · **durée** 50 min · **prérequis** I2, D10
@@ -416,3 +417,12 @@ Le module **I10** (`tableaux-structures`) suit I9 dans le parcours intermédiair
 - Colonnes calculées et extension automatique (ligne sous le tableau, colonne à droite).
 - La ligne de total n'est pas enseignée : elle repose sur SOUS.TOTAL, que le simulateur ne calcule pas. Les boutons de filtre du tableau ne sont pas proposés. Copier, coller, recopier, trier, filtrer et insérer ou supprimer autour d'un tableau sont refusés avec un message.
 - Exercices : créer le tableau, le renommer Ventes, colonne calculée `=[@Qté]*[@Prix]` (références structurées exigées), QCM sur `[@Prix]`, total `=SOMME(Ventes[Montant])` hors du tableau, ajout d'une ligne qui agrandit le tableau et met à jour le total, QCM sur le copier-coller d'une référence structurée.
+
+## 20. Graphiques (I13)
+
+Le module **I13** (`graphiques`) suit I12 dans le parcours intermédiaire (ordre 13, prérequis D10). Il suit la proposition intermédiaire de l'analyse (section I13 ci-dessus) :
+
+- Le simulateur ne crée pas de graphique et n'imite pas l'interface de création d'Excel. Les leçons et deux QCM montrent des aperçus SVG simplifiés et non modifiables (`@sdk/charts`), signalés comme tels.
+- Compétences travaillées : choisir le type (histogramme, barres, courbes, secteurs, nuage de points), sélectionner la bonne plage avant d'insérer le graphique (en-têtes compris, sans titre, total ni commentaires), lire un graphique d'un œil critique (axe qui ne part pas de zéro, unités, nombre de secteurs, 3D).
+- Exercices : quatre QCM sur le choix du type, deux manipulations vérifiées par la sélection (`A3:B9` sans le total, `A1:C7` sans la colonne de commentaires), un QCM sur un axe tronqué et un QCM de lecture d'une courbe (deux baisses).
+- Un encadré « Dans Excel » indique Insertion, Graphiques recommandés, et Alt+F1 (graphique par défaut, un histogramme groupé tant qu'on ne l'a pas changé). L'exercice d'appariement envisagé n'est pas livré : les QCM couvrent le choix du type.

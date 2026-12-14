@@ -2,9 +2,18 @@
 import type { ComponentType } from 'react';
 import type { Exercise } from './exercises/types';
 import type { SheetSpec } from './sheet';
+import type { ChartSpec } from './charts';
 
 export type StepDefinition =
-  | { kind: 'explanation'; id: string; title: string; Component: ComponentType; demo?: SheetSpec }
+  | {
+      kind: 'explanation';
+      id: string;
+      title: string;
+      Component: ComponentType;
+      demo?: SheetSpec;
+      /** Read-only chart previews shown beside the text (instead of, or under, the demo sheet). */
+      charts?: ChartSpec[];
+    }
   | { kind: 'exercise'; id: string; exercise: Exercise };
 
 export interface ModuleDefinition {

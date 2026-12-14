@@ -5,6 +5,7 @@ import type { Scalar } from '../../engine/values';
 import type { FeatureFlags } from '../../workbook/features';
 import type { ActionName } from '../../workbook/store';
 import type { CellSpec, NumberFormatSpec, SheetSpec } from '../sheet';
+import type { ChartSpec } from '../charts';
 
 /** Text with light tags: {f:=SUM(A1:A3)} {fn:SUMIF} {err:VALUE} {bool:true} {kbd:F4} {cell:F2} {num:2.5}. */
 export type RichText = string;
@@ -246,6 +247,8 @@ export interface QuizExercise extends ExerciseBase {
   type: 'quiz';
   question: RichText;
   sheet?: SheetSpec;
+  /** A read-only chart preview shown under the question. */
+  chart?: ChartSpec;
   choices: { id: string; label: RichText; feedback?: RichText }[];
   correct: string[];
   multiple?: boolean;
