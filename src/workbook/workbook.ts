@@ -26,7 +26,13 @@ import {
 import { CONVENTIONS } from '../engine/locale/locale';
 import { orderGraph, reachable, type Graph } from './dependencyGraph';
 import { parseInput } from './input';
-import { copyPivotCache, type PivotCache, type PivotFields } from './pivot';
+import {
+  copyPivotCache,
+  copyPivotFields,
+  type PivotCache,
+  type PivotFields,
+  type PivotRowKind,
+} from './pivot';
 import { shiftTokens } from './refAdjust';
 import {
   adjustArea,
@@ -67,9 +73,14 @@ export interface PivotDef {
   sheet: string;
   /** Cells of the PivotTable; its top-left cell is the destination chosen at creation. */
   area: Area;
-  /** Source range, header row included (fixed: rows added below are not read). */
-  source: { sheet: string; area: Area };
+  /**
+   * Source range, header row included (fixed: rows added below are not read), or a table, whose
+   * range is read again at each refresh.
+   */
+  source: { sheet: string; area: Area; table?: string };
   fields: PivotFields;
+  /** What each row of `area` holds (display and pointing). */
+  kinds: PivotRowKind[];
   /** The source as read at the last creation or refresh. */
   cache: PivotCache;
 }
@@ -118,7 +129,8 @@ const copyPivot = (p: PivotDef): PivotDef => ({
   ...p,
   area: { ...p.area },
   source: { ...p.source, area: { ...p.source.area } },
-  fields: { ...p.fields },
+  fields: copyPivotFields(p.fields),
+  kinds: [...p.kinds],
   cache: copyPivotCache(p.cache),
 });
 
@@ -618,6 +630,10 @@ export class Workbook {
       ...(x.name === t.name ? { name: next } : {}),
       calc: x.calc.map(([i, tokens]) => [i, map(tokens)] as [number, Token[]]),
     }));
+    // A PivotTable built on the table follows its name
+    this.pivotList = this.pivotList.map((p) =>
+      p.source.table?.toUpperCase() === upper ? { ...p, source: { ...p.source, table: next } } : p,
+    );
     this.recalc();
   }
 

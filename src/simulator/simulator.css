@@ -440,3 +440,21 @@
   background: #dde7f5;
   border-top: 1px solid #8ea9db;
 }
+.xl-pivot-outer {
+  font-weight: 700;
+}
+/* Items of the second row field: indented under their outer item (compact layout) */
+.xl-pivot-inner {
+  padding-left: 1.2em;
+}
+.xl-pivot-value {
+  border: 1px solid #c8c8c8;
+  padding: 4px 8px;
+}
+.xl-pivot-filter-field label {
+  display: block;
+}
+.xl-pivot-filter-list {
+  max-height: 10em;
+  overflow: auto;
+}

@@ -170,6 +170,6 @@ export const nouvelleLigne: Exercise = {
   hints: ['Actualiser relit la source. Quelle est la source ?'],
   solution: {
     explanation:
-      'Une plage source est fixe. Pour qu’elle grandisse avec les données, on crée le tableau croisé dynamique à partir d’un tableau (Mettre sous forme de tableau), ce que le simulateur ne propose pas encore.',
+      'Une plage source est fixe. Pour qu’elle grandisse avec les données, on crée le tableau croisé dynamique à partir d’un tableau (Mettre sous forme de tableau) : c’est l’objet du module suivant.',
   },
 };

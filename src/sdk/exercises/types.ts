@@ -6,7 +6,7 @@ import type { FeatureFlags } from '../../workbook/features';
 import type { ActionName } from '../../workbook/store';
 import type { CellSpec, NumberFormatSpec, SheetSpec } from '../sheet';
 import type { ChartSpec } from '../charts';
-import type { PivotAgg, PivotFields } from '../../workbook/pivot';
+import type { PivotAgg, PivotFields, PivotFieldsInput, PivotItem } from '../../workbook/pivot';
 
 /** Text with light tags: {f:=SUM(A1:A3)} {fn:SUMIF} {err:VALUE} {bool:true} {kbd:F4} {cell:F2} {num:2.5}. */
 export type RichText = string;
@@ -57,16 +57,17 @@ export type SolutionAction =
   /** Creates a PivotTable on the main sheet (features: { pivot: true }). */
   | { pivot: PivotSpec }
   /** Changes the fields of the PivotTable that contains the cell `at`. */
-  | { changePivot: { at: string; fields: PivotFields } }
+  | { changePivot: { at: string; fields: PivotFieldsInput } }
   /** Actualiser, on the PivotTable that contains the cell. */
   | { refreshPivot: string };
 
 /** A PivotTable: canonical source and destination ('A1:C9', 'F1'), field headers. */
-export interface PivotSpec extends PivotFields {
+export type PivotSpec = PivotFieldsInput & {
+  /** A range or the name of a table of the main sheet. */
   source: string;
   dest: string;
   name?: string;
-}
+};
 
 /**
  * A data validation rule: { range: 'B2:B9', kind: 'decimal', operator: 'between', values: ['0', '20'] }
@@ -218,16 +219,24 @@ export type SheetCheck = WithMessage<
   /** A table of the main sheet covers exactly `range` (headers included), with this name if given. */
   | { kind: 'table'; range: string; name?: string }
   /**
-   * A PivotTable of the main sheet has these fields (headers without case) and shows what its
-   * source gives now (refreshed). `at`: a cell it must start at; `source`: its exact source range
-   * (headers included). `value` may be left out with agg 'count': any field counts the rows.
+   * A PivotTable of the main sheet has these fields (headers and items without case) and shows
+   * what its source gives now (refreshed). `rows`/`cols`: one field or the fields in order.
+   * Values: `values` (all of them, in order; `field` may be left out for a count), or the short
+   * form `value` + `agg`. `filter`: the report filter (null: none); when left out, no report filter
+   * may hide items. `hidden`: unchecked items per row or column field (exact; when left out, none).
+   * `sort`: order of a field (`by`: index of a value field). `at`: the cell it must start at;
+   * `source`: its exact source range (headers included) or table name.
    */
   | {
       kind: 'pivot';
-      rows: string;
-      cols?: string;
+      rows: string | string[];
+      cols?: string | string[];
       value?: string;
-      agg: PivotAgg;
+      agg?: PivotAgg;
+      values?: { field?: string; agg: PivotAgg; show?: 'percentOfTotal' }[];
+      filter?: { field: string; items?: PivotItem[] } | null;
+      hidden?: Record<string, PivotItem[]>;
+      sort?: Record<string, { order: 'asc' | 'desc'; by?: number }>;
       at?: string;
       source?: string;
     }

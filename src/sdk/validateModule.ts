@@ -308,8 +308,35 @@ class Checker {
         this.add(where, 'la vérification validation demande features: { validation: true }');
       if (checks.some((c) => c.kind === 'pivot') && !(f as { pivot?: boolean } | undefined)?.pivot)
         this.add(where, 'la vérification pivot demande features: { pivot: true }');
-      if (checks.some((c) => c.kind === 'pivot' && c.value === undefined && c.agg !== 'count'))
-        this.add(where, 'la vérification pivot sans value demande agg: "count"');
+      for (const c of checks) {
+        if (c.kind !== 'pivot') continue;
+        if (c.values !== undefined && (c.value !== undefined || c.agg !== undefined))
+          this.add(where, 'la vérification pivot prend values, ou value et agg, pas les deux');
+        else if (c.values === undefined && c.agg === undefined)
+          this.add(where, 'la vérification pivot demande values, ou agg');
+        else if (c.values === undefined && c.value === undefined && c.agg !== 'count')
+          this.add(where, 'la vérification pivot sans value demande agg: "count"');
+        if (c.values?.some((v) => v.field === undefined && v.agg !== 'count'))
+          this.add(where, 'une valeur sans field demande agg: "count"');
+        const rows = typeof c.rows === 'string' ? [c.rows] : c.rows;
+        const cols = c.cols === undefined ? [] : typeof c.cols === 'string' ? [c.cols] : c.cols;
+        const nValues = c.values?.length ?? 1;
+        if (rows.length < 1 || rows.length > 2)
+          this.add(where, 'la vérification pivot demande 1 ou 2 champs rows');
+        if (cols.length > 1) this.add(where, 'la vérification pivot accepte au plus un champ cols');
+        if (nValues < 1 || nValues > 3 || (nValues > 1 && cols.length))
+          this.add(where, 'la vérification pivot demande 1 à 3 valeurs, une seule avec un champ cols');
+        const axes = [...rows, ...cols].map((x) => x.trim().toUpperCase());
+        for (const [field, s] of Object.entries(c.sort ?? {})) {
+          if (!axes.includes(field.trim().toUpperCase()))
+            this.add(where, `sort : ${field} n’est ni dans rows ni dans cols`);
+          if (s.by !== undefined && (s.by < 0 || s.by >= nValues || !Number.isInteger(s.by)))
+            this.add(where, `sort : by ${s.by} ne désigne pas une valeur`);
+        }
+        for (const field of Object.keys(c.hidden ?? {}))
+          if (!axes.includes(field.trim().toUpperCase()))
+            this.add(where, `hidden : ${field} n’est ni dans rows ni dans cols`);
+      }
       // The check reads every rule of the sheet as the student's own
       if (checks.some((c) => c.kind === 'validation') && ex.sheet.validation?.length)
         this.add(

@@ -1,6 +1,12 @@
 /** PivotTable layout and aggregation (docs/FONCTIONS.md §7.13). */
 import { describe, expect, test } from 'vitest';
-import { buildPivot, pivotCacheFromJson, pivotCacheToJson, sameCache, type PivotFields } from '../pivot';
+import {
+  buildPivot,
+  pivotCacheFromJson,
+  pivotCacheToJson,
+  sameCache,
+  type PivotFieldsInput as PivotFields,
+} from '../pivot';
 import { EMPTY, err, type Scalar } from '../../engine/values';
 
 const DATA: Scalar[][] = [
@@ -18,7 +24,7 @@ const build = (fields: PivotFields, data: Scalar[][] = DATA, lang: 'fr' | 'en' =
 describe('buildPivot', () => {
   test('one row field, sum: compact layout, items sorted, grand total', () => {
     const r = build({ rows: 'Région', value: 'Montant', agg: 'sum' });
-    expect(r).toEqual({
+    expect(r).toMatchObject({
       ok: true,
       grid: [
         ['Étiquettes de lignes', 'Somme de Montant'],
@@ -27,6 +33,8 @@ describe('buildPivot', () => {
         ['Sud', 15],
         ['Total général', 45],
       ],
+      kinds: ['header', 'item', 'item', 'item', 'total'],
+      dataTop: 1,
     });
   });
 
@@ -73,7 +81,7 @@ describe('buildPivot', () => {
       return r.ok ? '' : r.message;
     };
     expect(msg({ rows: 'Ville', value: 'Montant', agg: 'sum' })).toMatch(/Ville/);
-    expect(msg({ rows: 'Région', cols: 'Région', value: 'Montant', agg: 'sum' })).toMatch(/deux fois/);
+    expect(msg({ rows: 'Région', cols: 'Région', value: 'Montant', agg: 'sum' })).toMatch(/qu’une fois/);
     expect(msg({ rows: 'Région', value: 'Produit', agg: 'sum' })).toMatch(/nombres/);
     // Count works on text
     expect(msg({ rows: 'Région', value: 'Produit', agg: 'count' })).toBe('');

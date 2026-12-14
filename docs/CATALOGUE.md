@@ -41,7 +41,7 @@ Les parcours Débutant et Intermédiaire **enseignent des compétences** dans un
 | Validation des données (listes déroulantes) | ✅ | I9 | Livré : listes, nombres entiers et décimaux, dates ; style Arrêt seul |
 | Tableaux structurés et références structurées (`Tableau1[Montant]`) | 🟡 | I10 | Sous-ensemble : pas de ligne de total ni de filtres de tableau (voir §19) |
 | Graphiques | 🟡 | I13 | Livré sans éditeur : choix du type, sélection des données, lecture (voir §20) |
-| Tableaux croisés dynamiques | 🟡 | I14 | TCD minimal : un champ par zone, Somme ou Nombre (voir §21) |
+| Tableaux croisés dynamiques | 🟡 | I14, I15 | TCD minimal (§21), puis étendu : deux champs en lignes, plusieurs valeurs, Moyenne/Max/Min, % du total, filtres, tri, source dans un tableau (§22) |
 | Formats personnalisés libres | 🔴 | — | Hors périmètre ; seuls les formats prédéfinis sont proposés |
 
 ## 2. Parcours Débutant
@@ -225,6 +225,11 @@ Les parcours Débutant et Intermédiaire **enseignent des compétences** dans un
 - **Objectifs envisagés** : résumer des données par catégories, choisir lignes, colonnes, valeurs et filtres, changer l'agrégation.
 - **Analyse** 🔴 : le moteur d'agrégation est simple, mais l'interface (liste de champs, glisser-déposer, mises en page, tri, regroupement de dates, actualisation) est coûteuse et ses comportements par défaut sont nombreux. **Proposition** : en attendant, enseigner la même compétence avec UNIQUE + SOMME.SI.ENS (module I11), puis construire un TCD minimal (une dimension en ligne, une en colonne, somme/nombre) dans une phase dédiée.
 - **Livré** 🟡 : TCD minimal (voir §21).
+
+### I15. Tableaux croisés dynamiques avancés
+- **id** `tableaux-croises-avances` · **durée** 60 min · **prérequis** I14, I10
+- **Objectifs** : détailler un champ par un second champ en lignes ; combiner plusieurs calculs (Somme, Moyenne, Max, Min) ; lire une part du total ; classer par valeurs ; filtrer le rapport et décocher des éléments ; partir d'un tableau pour que l'actualisation lise les nouvelles lignes.
+- **Livré** 🟡 : TCD étendu, sans regroupement de dates ni segments (voir §22).
 
 ## 4. Parcours Fonctions
 
@@ -435,3 +440,13 @@ Le module **I14** (`tableaux-croises`) termine le parcours intermédiaire (ordre
 - Bouton « Tableau croisé dynamique… » : Tableau/Plage (zone autour de la cellule active), emplacement sur la feuille active, un champ par zone (Lignes, Colonnes facultatif, Valeurs), Somme ou Nombre. Dans un tableau croisé dynamique, le bouton devient « Champs du tableau croisé… » et un bouton Actualiser apparaît.
 - La liste de champs d'Excel (volet, cases à cocher, glisser-déposer) est remplacée par une liste par zone : seul le résultat est simulé, pas cette interface.
 - Exercices : créer le tableau des montants par région, QCM sur Total général, ajouter les produits en colonnes, compter les ventes par vendeur, QCM sur la formule SOMME.SI.ENS équivalente, corriger une vente et actualiser, QCM sur une ligne ajoutée sous la source.
+
+## 22. Tableaux croisés dynamiques avancés (I15)
+
+Le module **I15** (`tableaux-croises-avances`, ordre 15, prérequis I14 et I10) étend le TCD minimal, à la demande d'Yves (périmètre « TCD étendu » ; détail et limites dans FONCTIONS.md §7.13) :
+
+- « Champs du tableau croisé… » : deux champs en lignes, un en colonnes, un filtre du rapport, trois valeurs, chacune avec sa synthèse (Somme, Nombre, Moyenne, Max, Min) et son affichage (Aucun calcul, % du total général).
+- « Filtres et tri du tableau croisé… » réunit les boutons de filtre d'Excel : éléments cochés du filtre du rapport et des champs en lignes et en colonnes, tri par étiquettes ou par valeurs.
+- Source dans un tableau, désignée par son nom.
+- Exercices : ajouter les vendeurs sous les régions, QCM sur le sous-total, ajouter Moyenne et Max, QCM sur la moyenne du total général, afficher la part du total, classer les vendeurs, filtrer les stylos, décocher une région, QCM sur le total après un filtre, partir du tableau Ventes puis actualiser.
+- Non proposés (option « Étendu + dates et segments » écartée) : regroupement des dates, segments, chronologies.

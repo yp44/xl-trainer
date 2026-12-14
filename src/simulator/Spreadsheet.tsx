@@ -30,6 +30,7 @@ import {
   ListDropdown,
   TableDialog,
   PivotDialog,
+  PivotFilterDialog,
   ValidationDialog,
   ConditionalRuleDialog,
   ConditionalRulesDialog,
@@ -38,6 +39,14 @@ import {
   type MenuItem,
 } from './Dialogs';
 import { explainError } from './errorHelp';
+import {
+  pivotDialogInitial,
+  pivotFieldsFromDialog,
+  pivotFieldsFromFilter,
+  pivotFilterFields,
+  pivotFilterInitial,
+  pivotValueCaptions,
+} from './pivotForms';
 import { FORMAT_CHOICES } from './formats';
 import {
   canInsertReference,
@@ -156,7 +165,7 @@ export function Spreadsheet({
   const [cfManager, setCfManager] = useState(false);
   const [dvOpen, setDvOpen] = useState(false);
   const [tableOpen, setTableOpen] = useState(false);
-  const [pivotOpen, setPivotOpen] = useState<'new' | 'edit' | null>(null);
+  const [pivotOpen, setPivotOpen] = useState<'new' | 'edit' | 'filter' | null>(null);
   const [tableName, setTableName] = useState<string | null>(null);
   const [listOpen, setListOpen] = useState(false);
   const cfButtonRef = useRef<HTMLButtonElement>(null);
@@ -1215,6 +1224,19 @@ export function Spreadsheet({
         {activePivot && (
           <button
             type="button"
+            aria-haspopup="dialog"
+            disabled={!f.pivot}
+            onClick={() => {
+              if (edit && !commitEdit({})) return;
+              setPivotOpen('filter');
+            }}
+          >
+            Filtres et tri du tableau croisé…
+          </button>
+        )}
+        {activePivot && (
+          <button
+            type="button"
             disabled={!f.pivot}
             onClick={() => {
               report(store.refreshPivot());
@@ -1642,33 +1664,42 @@ export function Spreadsheet({
           }}
         />
       )}
-      {pivotOpen && (
+      {(pivotOpen === 'new' || pivotOpen === 'edit') && (
         <PivotDialog
           existing={pivotOpen === 'edit' && !!activePivot}
-          initial={
-            pivotOpen === 'edit' && activePivot
-              ? {
-                  source: '',
-                  dest: '',
-                  rows: activePivot.fields.rows,
-                  cols: activePivot.fields.cols ?? '',
-                  value: activePivot.fields.value,
-                  agg: activePivot.fields.agg,
-                }
-              : { source: store.tableDialogRange(), dest: '', rows: '', cols: '', value: '', agg: 'sum' }
-          }
+          initial={pivotDialogInitial(store, pivotOpen === 'edit' ? activePivot : undefined)}
           fieldsOf={(source) =>
             pivotOpen === 'edit' && activePivot
               ? store.pivotFieldsOf(activePivot)
               : store.pivotSourceFields(source)
           }
           onApply={(v) => {
-            if (!v.rows || !v.value) return 'Choisis un champ pour les lignes et un pour les valeurs.';
-            const fields = { rows: v.rows, value: v.value, agg: v.agg, ...(v.cols ? { cols: v.cols } : {}) };
-            const r =
-              pivotOpen === 'edit' && activePivot
-                ? store.changePivot(fields)
-                : store.createPivot({ source: v.source, dest: v.dest, fields });
+            const editing = pivotOpen === 'edit' && activePivot;
+            const fields = pivotFieldsFromDialog(v, editing ? activePivot.fields : undefined);
+            if (typeof fields === 'string') return fields;
+            const r = editing
+              ? store.changePivot(fields)
+              : store.createPivot({ source: v.source, dest: v.dest, fields });
+            if (!r.ok) return r.message;
+            setPivotOpen(null);
+            backToGrid();
+            return null;
+          }}
+          onClose={() => {
+            setPivotOpen(null);
+            backToGrid();
+          }}
+        />
+      )}
+      {pivotOpen === 'filter' && activePivot && (
+        <PivotFilterDialog
+          fields={pivotFilterFields(store, activePivot)}
+          values={pivotValueCaptions(store, activePivot)}
+          initial={pivotFilterInitial(store, activePivot)}
+          onApply={(v) => {
+            const fields = pivotFieldsFromFilter(store, activePivot, v);
+            if (typeof fields === 'string') return fields;
+            const r = store.changePivot(fields);
             if (!r.ok) return r.message;
             setPivotOpen(null);
             backToGrid();

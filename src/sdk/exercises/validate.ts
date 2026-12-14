@@ -3,6 +3,7 @@
  * never the text of the formula, so any equivalent formula is accepted. Perturbations re-check
  * the formula on a copy of the workbook with changed data; the student's sheet is never modified.
  */
+import { valueCaptions } from '../../workbook/pivot';
 import { buildRule, cellStyle, CF_STYLES, describeRule, intersects } from '../../workbook/conditional';
 import { accepts as acceptsEntry, buildValidation, validationProbes } from '../../workbook/validation';
 import { walk, type Ast } from '../../engine/ast';
@@ -1005,34 +1006,118 @@ function checkOne(
       if (!p) return fail(`Le tableau croisé dynamique doit commencer en {cell:${c.at!}}.`);
       const f = p.fields;
       const where = `Le tableau croisé dynamique`;
-      if (up(f.rows) !== up(c.rows)) return fail(`${where} doit avoir le champ ${c.rows} en lignes.`);
-      if (up(f.cols) !== up(c.cols))
+      const list = (x: string | string[] | undefined) =>
+        x === undefined ? [] : typeof x === 'string' ? [x] : x;
+      const sameList = (a: string[], b: string[]) =>
+        a.length === b.length && a.every((x, i) => up(x) === up(b[i]));
+      const names = (xs: string[]) => xs.join(' puis ');
+      const rows = list(c.rows);
+      if (!sameList(f.rows, rows))
         return fail(
-          c.cols
-            ? `${where} doit avoir le champ ${c.cols} en colonnes.`
+          rows.length > 1
+            ? `${where} doit avoir en lignes les champs ${names(rows)}, dans cet ordre.`
+            : `${where} doit avoir le champ ${rows[0]!} en lignes, et lui seul.`,
+        );
+      const cols = list(c.cols);
+      if (!sameList(f.cols, cols))
+        return fail(
+          cols.length
+            ? `${where} doit avoir le champ ${names(cols)} en colonnes.`
             : `${where} ne doit pas avoir de champ en colonnes.`,
         );
-      if (c.value !== undefined && up(f.value) !== up(c.value))
-        return fail(`${where} doit résumer le champ ${c.value}.`);
-      if (f.agg !== c.agg)
+      const AGG = { sum: 'Somme', count: 'Nombre', average: 'Moyenne', max: 'Max', min: 'Min' } as const;
+      const wanted = c.values ?? [{ ...(c.value !== undefined ? { field: c.value } : {}), agg: c.agg! }];
+      if (f.values.length !== wanted.length)
         return fail(
-          c.value !== undefined
-            ? `${where} doit calculer ${c.agg === 'sum' ? 'la somme' : 'le nombre'} de ${c.value}.`
-            : `${where} doit résumer ses valeurs par ${c.agg === 'sum' ? 'Somme' : 'Nombre'}.`,
+          wanted.length > 1
+            ? `${where} doit avoir ${wanted.length} champs en valeurs.`
+            : `${where} doit avoir un seul champ en valeurs.`,
         );
+      for (const [i, w] of wanted.entries()) {
+        const got = f.values[i]!;
+        const nth = wanted.length > 1 ? ` (valeur n° ${i + 1})` : '';
+        if (w.field !== undefined && up(got.field) !== up(w.field))
+          return fail(`${where} doit résumer le champ ${w.field}${nth}.`);
+        if (got.agg !== w.agg)
+          return fail(
+            w.field !== undefined &&
+              wanted.length === 1 &&
+              c.values === undefined &&
+              (w.agg === 'sum' || w.agg === 'count')
+              ? `${where} doit calculer ${w.agg === 'sum' ? 'la somme' : 'le nombre'} de ${w.field}.`
+              : `${where} doit résumer ${w.field ?? 'ses valeurs'}${nth} par ${AGG[w.agg]}.`,
+          );
+        if ((got.show ?? null) !== (w.show ?? null))
+          return fail(
+            w.show
+              ? `${where} doit afficher ${w.field ?? 'les valeurs'}${nth} en % du total général.`
+              : `${where} doit afficher ${w.field ?? 'les valeurs'}${nth} sans calcul (« Aucun calcul »).`,
+          );
+      }
+      const itemSet = (xs: (string | number)[] | undefined) =>
+        (xs ?? []).map((x) => (typeof x === 'string' ? x.trim().toUpperCase() : x));
+      const sameSet = (a: (string | number)[] | undefined, b: (string | number)[] | undefined) => {
+        const x = itemSet(a);
+        const y = itemSet(b);
+        return x.length === y.length && x.every((v) => y.includes(v));
+      };
+      if (c.filter) {
+        if (!f.filter || up(f.filter.field) !== up(c.filter.field))
+          return fail(`${where} doit avoir le champ ${c.filter.field} en filtre.`);
+        if (
+          c.filter.items === undefined
+            ? f.filter.items !== undefined
+            : !sameSet(f.filter.items, c.filter.items)
+        )
+          return fail(
+            c.filter.items === undefined
+              ? `Le filtre ${c.filter.field} doit garder tous les éléments (Tous).`
+              : `Le filtre ${c.filter.field} doit garder exactement : ${c.filter.items.join(', ')}.`,
+          );
+      } else if (c.filter === null && f.filter) return fail(`${where} ne doit pas avoir de champ en filtre.`);
+      else if (f.filter?.items) return fail(`Le filtre ${f.filter.field} ne doit masquer aucun élément.`);
+      for (const field of [...f.rows, ...f.cols]) {
+        const want = Object.entries(c.hidden ?? {}).find(([k]) => up(k) === up(field))?.[1];
+        const got = f.hidden?.find((h) => up(h.field) === up(field))?.items;
+        if (!sameSet(got, want))
+          return fail(
+            want?.length
+              ? `Dans ${field}, seuls ces éléments doivent être décochés : ${want.join(', ')}.`
+              : `Dans ${field}, aucun élément ne doit être décoché.`,
+          );
+      }
+      for (const [field, want] of Object.entries(c.sort ?? {})) {
+        const got = f.sort?.find((x) => up(x.field) === up(field));
+        const order = got?.order ?? 'asc';
+        if (order !== want.order || got?.by !== want.by)
+          return fail(
+            want.by !== undefined
+              ? `Trie ${field} par ${want.order === 'asc' ? 'ordre croissant' : 'ordre décroissant'} de ${valueCaptions(f.values, 'fr')[want.by] ?? '?'}.`
+              : `Trie ${field} par ordre ${want.order === 'asc' ? 'croissant (A à Z)' : 'décroissant (Z à A)'}.`,
+          );
+      }
       if (c.source !== undefined) {
+        const table = wb.getTable(c.source);
         const src = parseArea(c.source.replace(/\$/g, ''));
         const a = p.source.area;
-        if (
-          !src ||
-          p.source.sheet !== sheet ||
-          src.top !== a.top ||
-          src.left !== a.left ||
-          src.bottom !== a.bottom ||
-          src.right !== a.right
-        )
-          return fail(`${where} doit avoir pour source la plage ${c.source}, en-têtes compris.`);
+        const ok = table
+          ? up(p.source.table) === up(table.name)
+          : !!src &&
+            p.source.table === undefined &&
+            p.source.sheet === sheet &&
+            src.top === a.top &&
+            src.left === a.left &&
+            src.bottom === a.bottom &&
+            src.right === a.right;
+        if (!ok)
+          return fail(
+            table
+              ? `${where} doit avoir pour source le tableau ${table.name}.`
+              : `${where} doit avoir pour source la plage ${c.source}, en-têtes compris.`,
+          );
       }
+      if (p.source.table !== undefined && !wb.getTable(p.source.table))
+        return fail(`Le tableau ${p.source.table}, source du tableau croisé dynamique, n’existe plus.`);
       if (store.pivotStale(p))
         return fail(
           'Le tableau croisé dynamique ne montre pas les données actuelles de sa source : actualise-le.',

@@ -88,7 +88,9 @@ export interface SheetSpec {
   validation?: ValidationSpec[]; // validations de la feuille principale (démonstrations ; pas avec une vérification validation)
   // tableaux de la feuille principale, en-têtes en première ligne ; calculated : colonnes calculées par en-tête (formule canonique)
   tables?: { range: string; name?: string; calculated?: Record<string, string> }[]; // ex. [{ range: 'A1:D7', name: 'Ventes', calculated: { Montant: '=[@Qté]*[@Prix]' } }]
-  // tableaux croisés dynamiques construits à la création de la feuille : { source: 'A1:D13', dest: 'G1', rows: 'Région', cols?: 'Produit', value: 'Montant', agg: 'sum' }
+  // tableaux croisés dynamiques construits à la création de la feuille. Forme courte : { source: 'A1:D13', dest: 'G1', rows: 'Région', cols?: 'Produit', value: 'Montant', agg: 'sum' | 'count' } ;
+  // forme complète : { source: 'A1:D13' ou nom de tableau, dest, rows: ['Région', 'Vendeur'], cols: [], values: [{ field: 'Montant', agg: 'sum' | 'count' | 'average' | 'max' | 'min', show?: 'percentOfTotal' }],
+  //   filter?: { field: 'Produit', items?: ['Stylo'] }, hidden?: [{ field: 'Région', items: ['Est'] }], sort?: [{ field: 'Région', order: 'desc', by?: 0 }] }
   pivots?: PivotSpec[];
 }
 
@@ -184,7 +186,7 @@ type SolutionAction =
   | { table: { range: string; name?: string } } // Mettre sous forme de tableau, en-têtes compris (features: { tables: true })
   | { renameTable: string; to: string } // renomme un tableau (features: { tables: true })
   | { pivot: PivotSpec } // crée un tableau croisé dynamique (features: { pivot: true })
-  | { changePivot: { at: string; fields: PivotFields } } // change les champs du TCD qui contient la cellule at
+  | { changePivot: { at: string; fields: PivotFieldsInput } } // change les champs du TCD qui contient la cellule at (forme courte ou complète)
   | { refreshPivot: string } // Actualiser, sur le TCD qui contient la cellule
   // saisies tapées dans l'ordre, comme l'élève (un tableau s'agrandit, une colonne calculée se remplit) ;
   // seulement du texte et des entiers : les décimaux et les formules dépendent de la langue
@@ -275,10 +277,14 @@ type SheetCheck =
   | { kind: 'validation'; range: string; like: Omit<ValidationSpec, 'range'>; perturb?: Perturbation[]; requireInputMessage?: boolean; requireErrorMessage?: boolean }
   // un tableau couvre exactement range (en-têtes compris) ; name optionnel, casse indifférente
   | { kind: 'table'; range: string; name?: string }
-  // un TCD de la feuille principale a ces champs (casse indifférente) et montre l'état actuel de sa source (actualisé) ;
-  // at : la cellule où il doit commencer ; source : sa plage source exacte (en-têtes compris) ;
-  // value peut être omis avec agg 'count' (compter n'importe quel champ donne les mêmes nombres)
-  | { kind: 'pivot'; rows: string; cols?: string; value?: string; agg: 'sum' | 'count'; at?: string; source?: string }
+  // un TCD de la feuille principale a ces champs (casse indifférente) et montre l'état actuel de sa source (actualisé).
+  // rows/cols : un champ ou la liste dans l'ordre ; valeurs : values (toutes, dans l'ordre ; field omis = n'importe quel champ compté)
+  // ou la forme courte value + agg (value peut être omis avec agg 'count') ; filter : filtre du rapport (null : aucun ; omis : aucun élément masqué) ;
+  // hidden : éléments décochés par champ (exact ; omis : aucun) ; sort : ordre d'un champ (by : indice d'une valeur) ;
+  // at : la cellule où il doit commencer ; source : sa plage source exacte (en-têtes compris) ou le nom de son tableau
+  | { kind: 'pivot'; rows: string | string[]; cols?: string | string[]; value?: string; agg?: PivotAgg;
+      values?: { field?: string; agg: PivotAgg; show?: 'percentOfTotal' }[]; filter?: { field: string; items?: (string | number)[] } | null;
+      hidden?: Record<string, (string | number)[]>; sort?: Record<string, { order: 'asc' | 'desc'; by?: number }>; at?: string; source?: string }
   | { kind: 'usedAction'; action: 'fillHandle' | 'f4' | 'copyPaste' | 'autosum' | 'sort' | 'filter' | 'format' | 'insertDelete' | 'hide' | 'columnWidth' | 'sheet' | 'name' | 'conditional' | 'table' | 'pivot' } // via l'historique
   | { kind: 'custom'; id: string; check: (s: SheetSnapshot, h: History) => CheckResult };
 ```
