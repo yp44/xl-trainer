@@ -941,3 +941,97 @@ export function TableDialog(props: {
     </Dialog>
   );
 }
+
+export interface PivotDialogValue {
+  source: string;
+  dest: string;
+  rows: string;
+  cols: string;
+  value: string;
+  agg: 'sum' | 'count';
+}
+
+/**
+ * « Créer un tableau croisé dynamique » and, for an existing one, its fields. The field list of
+ * Excel (check boxes, areas to drag to) is reduced to one list per area.
+ */
+export function PivotDialog(props: {
+  initial: PivotDialogValue;
+  /** Editing an existing PivotTable: source and location are fixed. */
+  existing: boolean;
+  fieldsOf: (source: string) => string[];
+  onApply: (v: PivotDialogValue) => string | null;
+  onClose: () => void;
+}) {
+  const [v, setV] = useState(props.initial);
+  const [error, setError] = useState('');
+  const uid = useId();
+  const errorId = `${uid}-error`;
+  const fields = props.fieldsOf(v.source);
+  const set = (patch: Partial<PivotDialogValue>) => setV((x) => ({ ...x, ...patch }));
+  const select = (label: string, key: 'rows' | 'cols' | 'value', none?: boolean) => (
+    <label>
+      {label}{' '}
+      <select value={v[key]} onChange={(e) => set({ [key]: e.target.value })}>
+        {none ? <option value="">(aucun)</option> : <option value="">Choisir un champ</option>}
+        {fields.map((f) => (
+          <option key={f} value={f}>
+            {f}
+          </option>
+        ))}
+      </select>
+    </label>
+  );
+  return (
+    <Dialog
+      label={props.existing ? 'Champs de tableau croisé dynamique' : 'Créer un tableau croisé dynamique'}
+      onClose={props.onClose}
+    >
+      <form
+        className="xl-dv-form"
+        onSubmit={(e) => {
+          e.preventDefault();
+          setError(props.onApply(v) ?? '');
+        }}
+      >
+        {!props.existing && (
+          <>
+            <label>
+              Tableau/Plage :{' '}
+              <input
+                value={v.source}
+                onChange={(e) => set({ source: e.target.value })}
+                {...(error ? { 'aria-invalid': true, 'aria-describedby': errorId } : {})}
+              />
+            </label>
+            <label>
+              Emplacement (feuille de calcul existante) :{' '}
+              <input value={v.dest} onChange={(e) => set({ dest: e.target.value })} />
+            </label>
+          </>
+        )}
+        {select('Lignes :', 'rows')}
+        {select('Colonnes :', 'cols', true)}
+        {select('Valeurs :', 'value')}
+        <label>
+          Synthèse des valeurs par :{' '}
+          <select value={v.agg} onChange={(e) => set({ agg: e.target.value as 'sum' | 'count' })}>
+            <option value="sum">Somme</option>
+            <option value="count">Nombre</option>
+          </select>
+        </label>
+        {error && (
+          <p id={errorId} role="alert" className="xl-dialog-error">
+            {error}
+          </p>
+        )}
+        <div className="xl-dialog-actions">
+          <button type="submit">OK</button>
+          <button type="button" onClick={props.onClose}>
+            Annuler
+          </button>
+        </div>
+      </form>
+    </Dialog>
+  );
+}

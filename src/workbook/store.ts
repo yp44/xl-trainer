@@ -4,7 +4,7 @@
  * feature flags and the action log used by exercises. Pure TypeScript: the React components
  * only translate DOM events into calls to this store.
  */
-import { formatValue } from '../engine/numberFormat';
+import { formatValue, isDateFormat } from '../engine/numberFormat';
 import {
   accepts,
   buildValidation,
@@ -40,11 +40,20 @@ import type { Locale } from '../engine/locale/locale';
 import type { Token } from '../engine/tokens';
 import { EMPTY, ExcelError, isEmpty, type ErrorCode, type Scalar } from '../engine/values';
 import { planFill } from './autofill';
+import { compareSortValues } from './sortOrder';
+import { buildPivot, type PivotFields } from './pivot';
 import { DISABLED_MESSAGE, resolveFeatures, type FeatureFlags, type ResolvedFeatures } from './features';
 import { parseInput } from './input';
 import { nameError, NAME_RULES } from './names';
 import { adjustArea, adjustCoord, type StructureOp } from './structure';
-import { shiftedData, Workbook, type CellData, type TableDef, type WorkbookState } from './workbook';
+import {
+  shiftedData,
+  Workbook,
+  type CellData,
+  type PivotDef,
+  type TableDef,
+  type WorkbookState,
+} from './workbook';
 import { shiftTokens } from './refAdjust';
 import { structuredText } from '../engine/printer';
 
@@ -79,7 +88,8 @@ export type ActionName =
   | 'name'
   | 'conditional'
   | 'validation'
-  | 'table';
+  | 'table'
+  | 'pivot';
 
 export type StoreEvent =
   { type: 'selection'; range: string; active: string } | { type: 'action'; action: ActionName };
@@ -169,31 +179,7 @@ interface HistoryEntry {
 
 export const BLANK_LABEL = '(Vides)';
 
-/**
- * Sort order (docs/FONCTIONS.md §7.7): numbers, text without case, FALSE, TRUE, errors; blank
- * cells always last, also in descending order.
- */
-export function compareSortValues(a: Scalar, b: Scalar, desc: boolean, collator: Intl.Collator): number {
-  const rank = (v: Scalar): number =>
-    typeof v === 'number'
-      ? 0
-      : typeof v === 'string'
-        ? 1
-        : typeof v === 'boolean'
-          ? v
-            ? 3
-            : 2
-          : v instanceof ExcelError
-            ? 4
-            : 5;
-  const ra = rank(a);
-  const rb = rank(b);
-  if (ra === 5 || rb === 5) return ra === rb ? 0 : ra === 5 ? 1 : -1;
-  let c = ra - rb;
-  if (c === 0 && typeof a === 'number' && typeof b === 'number') c = a - b;
-  else if (c === 0 && typeof a === 'string' && typeof b === 'string') c = collator.compare(a, b);
-  return desc ? -c : c;
-}
+export { compareSortValues } from './sortOrder';
 
 /** Characters the simulator accepts in a table header (no escaping needed in references). */
 const HEADER_CHARS = /^[A-Za-z0-9_ À-ÖØ-öø-ɏ]+$/;
@@ -249,6 +235,20 @@ const MSG = {
     'Ctrl+Entrée n’est pas disponible sur les cellules d’un tableau, ni juste en dessous ou à sa droite, dans le simulateur.',
   ruleTable: 'Un nom de tableau n’est pas disponible dans une règle dans le simulateur.',
   tableAction: 'Cette action n’est pas disponible sur les cellules d’un tableau dans le simulateur.',
+  pivotEdit: 'Impossible de modifier cette partie d’un tableau croisé dynamique.',
+  pivotAction:
+    'Cette action n’est pas disponible sur les cellules d’un tableau croisé dynamique dans le simulateur.',
+  pivotSheet:
+    'Cette action n’est pas disponible sur une feuille qui contient un tableau croisé dynamique dans le simulateur.',
+  pivotPoint:
+    'Désigner une cellule d’un tableau croisé dynamique écrirait LIREDONNEESTABCROISDYNAMIQUE, qui n’est pas disponible dans le simulateur : tape l’adresse de la cellule.',
+  pivotSource: 'Indique une plage de la feuille active, en-têtes compris, comme =$A$1:$C$9.',
+  pivotDest: 'Indique une seule cellule de la feuille active comme emplacement, par exemple =$F$1.',
+  pivotRoom:
+    'Le tableau croisé dynamique n’a pas la place : les cellules où il s’afficherait doivent être vides, hors de la source et dans la grille.',
+  pivotDate:
+    'Un champ de dates en ligne ou en colonne serait regroupé par Excel : ce cas n’est pas disponible dans le simulateur.',
+  noPivot: 'Sélectionne une cellule du tableau croisé dynamique.',
   tableEdge:
     'Cette action n’est pas disponible sur les cellules d’un tableau, ni juste en dessous ou à sa droite, dans le simulateur.',
   tableSheet: 'Cette action n’est pas disponible sur une feuille qui contient un tableau dans le simulateur.',
@@ -430,6 +430,24 @@ export class WorkbookStore {
   /** A table of the sheet shown touches the area. */
   hasTable(area: Area): boolean {
     return this.wb.tables().some((t) => t.sheet === this.sheet && cfIntersects(t.area, area));
+  }
+
+  hasPivot(area: Area): boolean {
+    return this.wb.pivots().some((p) => p.sheet === this.sheet && cfIntersects(p.area, area));
+  }
+
+  /** A table or a PivotTable touches the area: the action is not taken in charge. */
+  private objectIssue(area: Area): string | null {
+    if (this.hasTable(area)) return MSG.tableAction;
+    if (this.hasPivot(area)) return MSG.pivotAction;
+    return null;
+  }
+
+  /** The sheet has a table or a PivotTable. */
+  private sheetObjectIssue(): string | null {
+    if (this.sheetHasTable()) return MSG.tableSheet;
+    if (this.wb.pivots().some((p) => p.sheet === this.sheet)) return MSG.pivotSheet;
+    return null;
   }
 
   private sheetHasTable(): boolean {
@@ -923,6 +941,9 @@ export class WorkbookStore {
    */
   commit(raw: string, opts: { all?: boolean; action?: ActionName } = {}): StoreResult {
     if (!this.features.edit) return fail(DISABLED_MESSAGE);
+    const at = this.selection.active;
+    const edited = opts.all ? this.area() : { top: at.row, left: at.col, bottom: at.row, right: at.col };
+    if (this.hasPivot(edited)) return fail(MSG.pivotEdit);
     if (!this.wb.tables().length) {
       // Without any table, a structured reference cannot exist: Excel refuses the formula
       if (parseInput(raw, this.language, this.wb.today).kind === 'formula') {
@@ -1032,6 +1053,7 @@ export class WorkbookStore {
     if (hidden) return fail(hidden);
     const tableIssue = this.clearTableIssue(this.area());
     if (tableIssue) return fail(tableIssue);
+    if (this.hasPivot(this.area())) return fail(MSG.pivotEdit);
     return this.mutate('clear', () => {
       for (const p of this.cellsOf(this.area())) {
         const d = this.wb.getCellAt(this.sheet, p.row, p.col);
@@ -1072,11 +1094,11 @@ export class WorkbookStore {
     if (this.hasDecoration(area)) return fail(MSG.decorated);
     if (this.hasConditional(area)) return fail(MSG.conditional);
     if (this.hasValidation(area)) return fail(MSG.validation);
-    if (this.hasTable(area)) return fail(MSG.tableAction);
+    if (this.objectIssue(area)) return fail(this.objectIssue(area)!);
     // Excel adjusts the rules that read cells being moved; the simulator does not yet
     if (mode === 'cut' && this.conditionalRules().length) return fail(MSG.cutConditional);
     if (mode === 'cut' && this.validationEntries().length) return fail(MSG.cutValidation);
-    if (mode === 'cut' && this.sheetHasTable()) return fail(MSG.tableSheet);
+    if (mode === 'cut' && this.sheetObjectIssue()) return fail(this.sheetObjectIssue()!);
     const rows: number[] = [];
     for (let r = area.top; r <= area.bottom; r++) if (!this.isRowHidden(r)) rows.push(r);
     this.clipboard = { mode, sheet: this.sheet, area, rows };
@@ -1110,7 +1132,7 @@ export class WorkbookStore {
     if (!c) return fail(MSG.noClipboard);
     if (c.mode === 'cut' && this.conditionalRules().length) return fail(MSG.cutConditional);
     if (c.mode === 'cut' && this.validationEntries().length) return fail(MSG.cutValidation);
-    if (c.mode === 'cut' && this.sheetHasTable()) return fail(MSG.tableSheet);
+    if (c.mode === 'cut' && this.sheetObjectIssue()) return fail(this.sheetObjectIssue()!);
     const h = c.rows.length;
     const w = c.area.right - c.area.left + 1;
     const d = this.area();
@@ -1131,6 +1153,7 @@ export class WorkbookStore {
     if (this.hasConditional(target)) return fail(MSG.conditional);
     if (this.hasValidation(target)) return fail(MSG.validation);
     if (this.touchesTable(target)) return fail(MSG.tableEdge);
+    if (this.hasPivot(target)) return fail(MSG.pivotAction);
 
     if (c.mode === 'cut') {
       if (c.sheet !== this.sheet) return fail(MSG.cutSheet);
@@ -1182,6 +1205,7 @@ export class WorkbookStore {
     if (this.hasDecoration(target)) return fail(MSG.decorated);
     if (this.hasValidation(target)) return fail(MSG.validation);
     if (this.touchesTable(target)) return fail(MSG.tableEdge);
+    if (this.hasPivot(target)) return fail(MSG.pivotAction);
     return this.mutate('copyPaste', () => {
       for (let i = 0; i < grid.length; i++) {
         for (let j = 0; j < grid[i]!.length; j++) {
@@ -1245,6 +1269,7 @@ export class WorkbookStore {
     if (this.hasConditional(target)) return fail(MSG.conditional);
     if (this.hasValidation(target)) return fail(MSG.validation);
     if (this.touchesTable(target)) return fail(MSG.tableEdge);
+    if (this.hasPivot(target)) return fail(MSG.pivotAction);
 
     const vertical = dir === 'down' || dir === 'up';
     const backward = dir === 'up' || dir === 'left';
@@ -1331,6 +1356,7 @@ export class WorkbookStore {
     if (this.hasConditional(s)) return fail(MSG.conditional);
     if (this.hasValidation(s)) return fail(MSG.validation);
     if (this.touchesTable(s)) return fail(MSG.tableEdge);
+    if (this.hasPivot(s)) return fail(MSG.pivotAction);
     if (dir === 'right' && this.hasStructured(withSource)) return fail(MSG.srefFill);
     const down = dir === 'down';
     const single = down ? s.top === s.bottom : s.left === s.right;
@@ -1452,7 +1478,7 @@ export class WorkbookStore {
     if (this.hasDecoration({ ...area, top })) return fail(MSG.decorated);
     if (this.hasConditional({ ...area, top })) return fail(MSG.conditional);
     if (this.hasValidation({ ...area, top })) return fail(MSG.validation);
-    if (this.hasTable(area)) return fail(MSG.tableAction);
+    if (this.objectIssue(area)) return fail(this.objectIssue(area)!);
     for (const p of this.cellsOf({ ...area, top }, false)) {
       const d = this.wb.getCellAt(this.sheet, p.row, p.col);
       if (d?.input.kind === 'formula' || this.wb.spillGhostAnchor(this.sheet, p.row, p.col))
@@ -1512,7 +1538,7 @@ export class WorkbookStore {
     const single = sel.top === sel.bottom && sel.left === sel.right;
     const area = single ? this.currentRegion(this.selection.active) : sel;
     // Excel tables have their own filter buttons: not simulated
-    if (this.hasTable(area)) return fail(MSG.tableAction);
+    if (this.objectIssue(area)) return fail(this.objectIssue(area)!);
     if (this.layout().hiddenRows.some((r) => r >= area.top && r <= area.bottom))
       return fail(MSG.filterHidden);
     if (
@@ -1689,7 +1715,7 @@ export class WorkbookStore {
     input: { kind: CfKind; values: string[]; style: CfStyleId },
     opts: { canonical?: boolean } = {},
   ): StoreResult {
-    if (this.sheetHasTable()) return fail(MSG.tableSheet);
+    if (this.sheetObjectIssue()) return fail(this.sheetObjectIssue()!);
     if (!this.features.conditional) return fail(DISABLED_MESSAGE);
     const lang = opts.canonical ? 'en' : this.language;
     const r = buildRule(input, this.area(), this.selection.active, lang, this.wb.today);
@@ -1828,7 +1854,7 @@ export class WorkbookStore {
     if (area.bottom >= this.rows || area.right >= this.cols) return fail(MSG.outsideGrid);
     if (!input.headers) return fail(MSG.tableHeaders);
     if (area.bottom === area.top) return fail(MSG.tableRows);
-    if (this.hasTable(area)) return fail(MSG.tableOverlap);
+    if (this.hasTable(area) || this.hasPivot(area)) return fail(MSG.tableOverlap);
     if (this.conditionalRules().length || this.validationEntries().length) return fail(MSG.tableWithRules);
     if (this.filter) return fail(MSG.tableFilter);
     if (this.hiddenIssue(area)) return fail(this.hiddenIssue(area)!);
@@ -2102,6 +2128,214 @@ export class WorkbookStore {
   }
 
   // -------------------------------------------------------------------------------------------
+  // PivotTables (docs/FONCTIONS.md §7.13)
+
+  pivotAtPos(pos: Pos = this.selection.active): PivotDef | undefined {
+    return this.wb.pivotAt(this.sheet, pos.row, pos.col);
+  }
+
+  pivotsOfSheet(sheet: string = this.sheet): PivotDef[] {
+    return this.wb.pivots().filter((p) => p.sheet === sheet);
+  }
+
+  defaultPivotName(): string {
+    const base = this.language === 'fr' ? 'Tableau croisé dynamique' : 'PivotTable';
+    for (let n = 1; ; n++) {
+      const name = `${base}${n}`;
+      if (!this.wb.pivots().some((p) => p.name.toUpperCase() === name.toUpperCase())) return name;
+    }
+  }
+
+  /** Bold rows of a PivotTable cell: the header rows and the grand total row. */
+  pivotCellRole(pos: Pos): 'header' | 'total' | null {
+    const p = this.pivotAtPos(pos);
+    if (!p) return null;
+    if (pos.row === p.area.bottom) return 'total';
+    if (pos.row === p.area.top || (p.fields.cols !== undefined && pos.row === p.area.top + 1))
+      return 'header';
+    return null;
+  }
+
+  /** Pointing a PivotTable cell while typing a formula would write GETPIVOTDATA: not simulated. */
+  pivotPointIssue(area: Area): string | null {
+    return this.hasPivot(area) ? MSG.pivotPoint : null;
+  }
+
+  private parsePivotSource(text: string): Area | null {
+    const t = text.trim().replace(/^=/, '');
+    if (t.includes('!')) return null;
+    const a = parseArea(t.replace(/\$/g, ''));
+    return a && a.bottom < this.rows && a.right < this.cols ? a : null;
+  }
+
+  /** The cells of the PivotTable differ from what its source gives now (it needs Actualiser). */
+  pivotStale(p: PivotDef): boolean {
+    const data = this.pivotData(p.source, p.fields);
+    if (typeof data === 'string') return true;
+    // Labels are written in the language of the moment the PivotTable was built: both are accepted
+    return (['fr', 'en'] as const).every((lang) => {
+      const built = buildPivot(data, p.fields, lang);
+      if (!built.ok) return true;
+      const g = built.grid;
+      if (g.length !== p.area.bottom - p.area.top + 1 || g[0]!.length !== p.area.right - p.area.left + 1)
+        return true;
+      return g.some((row, i) =>
+        row.some((v, j) => {
+          const got = this.wb.getValue(p.sheet, formatAddress({ row: p.area.top + i, col: p.area.left + j }));
+          return isEmpty(v) ? !isEmpty(got) : got !== v;
+        }),
+      );
+    });
+  }
+
+  /** Headers of the source of a PivotTable. */
+  pivotFieldsOf(p: PivotDef): string[] {
+    const out: string[] = [];
+    for (let c = p.source.area.left; c <= p.source.area.right; c++) {
+      const v = this.wb.getValue(p.source.sheet, formatAddress({ row: p.source.area.top, col: c }));
+      if (typeof v === 'string' && v.trim()) out.push(v.trim());
+    }
+    return out;
+  }
+
+  /** Headers of a source range, for the field lists of the dialog (empty when the range is invalid). */
+  pivotSourceFields(source: string): string[] {
+    const a = this.parsePivotSource(source);
+    if (!a) return [];
+    const out: string[] = [];
+    for (let c = a.left; c <= a.right; c++) {
+      const v = this.valueAt({ row: a.top, col: c });
+      if (typeof v === 'string' && v.trim()) out.push(v.trim());
+    }
+    return out;
+  }
+
+  /** Values of the source, or why it cannot be used. */
+  private pivotData(source: { sheet: string; area: Area }, fields: PivotFields): Scalar[][] | string {
+    const a = source.area;
+    const data: Scalar[][] = [];
+    for (let r = a.top; r <= a.bottom; r++) {
+      const row: Scalar[] = [];
+      for (let c = a.left; c <= a.right; c++)
+        row.push(this.wb.getValue(source.sheet, formatAddress({ row: r, col: c })));
+      data.push(row);
+    }
+    // Excel groups dates placed in rows or columns (by months, quarters…): not simulated
+    const head = data[0] ?? [];
+    for (const name of [fields.rows, ...(fields.cols !== undefined ? [fields.cols] : [])]) {
+      const i = head.findIndex(
+        (h) => typeof h === 'string' && h.trim().toUpperCase() === name.trim().toUpperCase(),
+      );
+      if (i < 0) continue;
+      for (let r = a.top + 1; r <= a.bottom; r++) {
+        const d = this.wb.getCellAt(source.sheet, r, a.left + i);
+        if (d && isDateFormat(d.format)) return MSG.pivotDate;
+      }
+    }
+    return data;
+  }
+
+  /**
+   * Builds the PivotTable `def` at `anchor` and writes its cells, `old` being the cells it used
+   * before (they may be reused). Must run inside `mutate`, or for a preset.
+   */
+  private placePivot(def: Omit<PivotDef, 'area'>, anchor: Pos, old?: Area): StoreResult {
+    const data = this.pivotData(def.source, def.fields);
+    if (typeof data === 'string') return fail(data);
+    const built = buildPivot(data, def.fields, this.language);
+    if (!built.ok) return fail(built.message);
+    const grid = built.grid;
+    const area = {
+      top: anchor.row,
+      left: anchor.col,
+      bottom: anchor.row + grid.length - 1,
+      right: anchor.col + grid[0]!.length - 1,
+    };
+    if (area.bottom >= this.rows || area.right >= this.cols) return fail(MSG.pivotRoom);
+    if (def.source.sheet === this.sheet && cfIntersects(def.source.area, area)) return fail(MSG.pivotRoom);
+    const others = this.pivotsOfSheet().filter((p) => p.name !== def.name);
+    if (others.some((p) => cfIntersects(p.area, area)) || this.hasTable(area)) return fail(MSG.pivotRoom);
+    if (this.isLocked(area)) return fail(MSG.locked);
+    if (this.hasDecoration(area)) return fail(MSG.decorated);
+    if (this.hasConditional(area)) return fail(MSG.conditional);
+    if (this.hasValidation(area)) return fail(MSG.validation);
+    const hidden = this.hiddenIssue(area, false);
+    if (hidden) return fail(hidden);
+    for (const p of this.cellsOf(area, false)) {
+      if (old && p.row >= old.top && p.row <= old.bottom && p.col >= old.left && p.col <= old.right) continue;
+      const d = this.wb.getCellAt(this.sheet, p.row, p.col);
+      if ((d && d.input.kind !== 'empty') || this.wb.spillGhostAnchor(this.sheet, p.row, p.col))
+        return fail(MSG.pivotRoom);
+    }
+    if (old) {
+      for (const p of this.cellsOf(old, false)) {
+        const d = this.wb.getCellAt(this.sheet, p.row, p.col);
+        if (d) this.wb.setCellAt(this.sheet, p.row, p.col, { input: { kind: 'empty' }, format: d.format });
+      }
+    }
+    grid.forEach((row, i) =>
+      row.forEach((v, j) => {
+        if (isEmpty(v)) return;
+        const d = this.wb.getCellAt(this.sheet, area.top + i, area.left + j);
+        this.wb.setCellAt(this.sheet, area.top + i, area.left + j, {
+          input: { kind: 'constant', value: v },
+          format: d?.format ?? 'general',
+        });
+      }),
+    );
+    this.wb.setPivot({ ...def, sheet: this.sheet, area });
+    return ok;
+  }
+
+  /**
+   * Insertion > Tableau croisé dynamique, on the active sheet: `source` with its headers, the
+   * PivotTable starting at `dest` (an existing sheet; « Nouvelle feuille de calcul » is not offered).
+   */
+  createPivot(
+    input: { source: string; dest: string; fields: PivotFields; name?: string },
+    opts: { preset?: boolean } = {},
+  ): StoreResult {
+    if (!this.features.pivot && !opts.preset) return fail(DISABLED_MESSAGE);
+    const src = this.parsePivotSource(input.source);
+    if (!src || src.top === src.bottom) return fail(MSG.pivotSource);
+    const d = parseArea(input.dest.trim().replace(/^=/, '').replace(/\$/g, ''));
+    if (input.dest.includes('!') || !d || d.top !== d.bottom || d.left !== d.right)
+      return fail(MSG.pivotDest);
+    if (this.filter) return fail(MSG.tableFilter);
+    const def = {
+      name: input.name ?? this.defaultPivotName(),
+      sheet: this.sheet,
+      source: { sheet: this.sheet, area: src },
+      fields: { ...input.fields },
+    };
+    const anchor = { row: d.top, col: d.left };
+    if (opts.preset) {
+      let r: StoreResult = ok;
+      this.wb.batch(() => (r = this.placePivot(def, anchor)));
+      return r;
+    }
+    return this.mutate('pivot', () => this.placePivot(def, anchor));
+  }
+
+  /** Changes the fields of the PivotTable of the active cell (« Champs de tableau croisé dynamique »). */
+  changePivot(fields: PivotFields): StoreResult {
+    if (!this.features.pivot) return fail(DISABLED_MESSAGE);
+    const p = this.pivotAtPos();
+    if (!p) return fail(MSG.noPivot);
+    return this.mutate('pivot', () =>
+      this.placePivot({ ...p, fields: { ...fields } }, { row: p.area.top, col: p.area.left }, p.area),
+    );
+  }
+
+  /** Actualiser: reads the source again. Like Excel, nothing changes until the student refreshes. */
+  refreshPivot(): StoreResult {
+    if (!this.features.pivot) return fail(DISABLED_MESSAGE);
+    const p = this.pivotAtPos();
+    if (!p) return fail(MSG.noPivot);
+    return this.mutate('pivot', () => this.placePivot(p, { row: p.area.top, col: p.area.left }, p.area));
+  }
+
+  // -------------------------------------------------------------------------------------------
   // Data validation (docs/FONCTIONS.md §7.11)
 
   validationEntries(sheet: string = this.sheet): ValidationEntry[] {
@@ -2142,7 +2376,7 @@ export class WorkbookStore {
    */
   setValidation(input: DvInput, opts: { canonical?: boolean } = {}): StoreResult {
     if (!this.features.validation) return fail(DISABLED_MESSAGE);
-    if (this.sheetHasTable()) return fail(MSG.tableSheet);
+    if (this.sheetObjectIssue()) return fail(this.sheetObjectIssue()!);
     const lang = opts.canonical ? 'en' : this.language;
     const r = buildValidation(input, this.selection.active, lang, this.wb.today);
     if (!r.ok) return fail(r.message);
@@ -2314,7 +2548,7 @@ export class WorkbookStore {
     if (this.filters.has(this.sheet)) return fail(MSG.structFilter);
     if (this.conditionalRules().length) return fail(MSG.structConditional);
     if (this.validationEntries().length) return fail(MSG.structValidation);
-    if (this.sheetHasTable()) return fail(MSG.tableSheet);
+    if (this.sheetObjectIssue()) return fail(this.sheetObjectIssue()!);
     const a = this.area();
     const row = axis === 'row';
     const op: StructureOp = {

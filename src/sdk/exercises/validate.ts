@@ -696,6 +696,7 @@ export function snapshotOf(store: WorkbookStore): SheetSnapshot {
     conditionalRules: store.conditionalRules(sheet).map((r) => describeRule(r, store.language)),
     conditionalRuleOrigins: store.conditionalRules(sheet).map((r) => r.origin),
     tables: store.tablesOfSheet(sheet).map((t) => ({ name: t.name, range: formatArea(t.area) })),
+    pivots: store.pivotsOfSheet(sheet).map((p) => ({ name: p.name, range: formatArea(p.area), ...p.fields })),
   };
 }
 
@@ -995,6 +996,31 @@ function checkOne(
         return fail(`Nomme le tableau ${c.name} (il s’appelle ${t.name}).`);
       return pass;
     }
+    case 'pivot': {
+      const pivots = store.pivotsOfSheet(sheet);
+      if (!pivots.length) return fail('Crée un tableau croisé dynamique.');
+      const up = (x?: string) => x?.trim().toUpperCase();
+      const at = c.at ? parseAddress(c.at) : null;
+      const p = at ? pivots.find((x) => x.area.top === at.row && x.area.left === at.col) : pivots[0];
+      if (!p) return fail(`Le tableau croisé dynamique doit commencer en {cell:${c.at!}}.`);
+      const f = p.fields;
+      const where = `Le tableau croisé dynamique`;
+      if (up(f.rows) !== up(c.rows)) return fail(`${where} doit avoir le champ ${c.rows} en lignes.`);
+      if (up(f.cols) !== up(c.cols))
+        return fail(
+          c.cols
+            ? `${where} doit avoir le champ ${c.cols} en colonnes.`
+            : `${where} ne doit pas avoir de champ en colonnes.`,
+        );
+      if (up(f.value) !== up(c.value)) return fail(`${where} doit résumer le champ ${c.value}.`);
+      if (f.agg !== c.agg)
+        return fail(`${where} doit calculer ${c.agg === 'sum' ? 'la somme' : 'le nombre'} de ${c.value}.`);
+      if (store.pivotStale(p))
+        return fail(
+          'Le tableau croisé dynamique ne montre pas les données actuelles de sa source : actualise-le.',
+        );
+      return pass;
+    }
     case 'definedName': {
       const def = wb.getName(c.name);
       const want = parseArea(c.range.replace(/\$/g, ''));
@@ -1031,6 +1057,7 @@ function checkOne(
         sheet: 'les onglets des feuilles',
         name: 'la zone Nom ou le gestionnaire de noms',
         table: '« Mettre sous forme de tableau » ou le nom du tableau',
+        pivot: 'un tableau croisé dynamique',
       };
       return store.usedActions().includes(c.action)
         ? pass

@@ -29,6 +29,7 @@ import {
   NameManagerDialog,
   ListDropdown,
   TableDialog,
+  PivotDialog,
   ValidationDialog,
   ConditionalRuleDialog,
   ConditionalRulesDialog,
@@ -155,6 +156,7 @@ export function Spreadsheet({
   const [cfManager, setCfManager] = useState(false);
   const [dvOpen, setDvOpen] = useState(false);
   const [tableOpen, setTableOpen] = useState(false);
+  const [pivotOpen, setPivotOpen] = useState<'new' | 'edit' | null>(null);
   const [tableName, setTableName] = useState<string | null>(null);
   const [listOpen, setListOpen] = useState(false);
   const cfButtonRef = useRef<HTMLButtonElement>(null);
@@ -209,6 +211,7 @@ export function Spreadsheet({
     dvOpen,
     listOpen,
     tableOpen,
+    pivotOpen,
   ]);
 
   // The tab being renamed gets the focus, its name selected (as in Excel).
@@ -292,6 +295,9 @@ export function Spreadsheet({
   const applyPoint = (e: EditState, p: Point): EditState => {
     const area = areaOf(p.anchor, p.focus);
     // In a table, a click writes [@Colonne] or Tableau1[Colonne] (Excel's default option)
+    // Excel would write GETPIVOTDATA (not simulated): the click is refused with a message
+    const pivotIssue = store.pivotPointIssue(area);
+    if (pivotIssue) return { ...e, error: { ok: false, message: pivotIssue } };
     const ref = store.pointText(store.selection.active, area) ?? formatArea(area);
     const text = e.text.slice(0, p.start) + ref + e.text.slice(p.end);
     pendingCaret.current = p.start + ref.length;
@@ -714,6 +720,7 @@ export function Spreadsheet({
   const inputMessage = f.validation || store.validationEntries().length ? store.inputMessage() : undefined;
   const choices = store.listChoices();
   const activeTable = store.tableAtPos();
+  const activePivot = store.pivotAtPos();
   const sheetTables = store.tablesOfSheet();
   const spill = store.spillArea(active);
   const clip = store.clipboard && store.clipboard.sheet === store.sheet ? store.clipboard : null;
@@ -845,6 +852,8 @@ export function Spreadsheet({
     );
     if (inTable)
       parts.push(r === inTable.area.top ? `en-tête du tableau ${inTable.name}` : `tableau ${inTable.name}`);
+    const pivotRole = store.pivotCellRole(p);
+    if (store.hasPivot({ top: r, left: c, bottom: r, right: c })) parts.push('tableau croisé dynamique');
     const wrong = markedSet.has(info.address);
     if (wrong) parts.push('à corriger');
     const editingHere = isActive && edit && edit.origin === 'cell';
@@ -857,6 +866,7 @@ export function Spreadsheet({
     if (typeof info.value === 'string' && nextEmpty && !inTable) classes.push('xl-overflow');
     if (inTable && r === inTable.area.top) classes.push('xl-table-header');
     else if (inTable && (r - inTable.area.top) % 2 === 1) classes.push('xl-table-band');
+    if (pivotRole) classes.push(`xl-pivot-${pivotRole}`);
     if (deco?.bold) classes.push('xl-bold');
     if (deco?.note) classes.push('xl-note');
     if (wrong) classes.push('xl-wrong');
@@ -1190,6 +1200,30 @@ export function Spreadsheet({
         >
           Mettre sous forme de tableau…
         </button>
+        <button
+          type="button"
+          aria-haspopup="dialog"
+          disabled={!f.pivot}
+          title={disabledTitle(f.pivot)}
+          onClick={() => {
+            if (edit && !commitEdit({})) return;
+            setPivotOpen(activePivot ? 'edit' : 'new');
+          }}
+        >
+          {activePivot ? 'Champs du tableau croisé…' : 'Tableau croisé dynamique…'}
+        </button>
+        {activePivot && (
+          <button
+            type="button"
+            disabled={!f.pivot}
+            onClick={() => {
+              report(store.refreshPivot());
+              backToGrid();
+            }}
+          >
+            Actualiser
+          </button>
+        )}
         {activeTable && (
           <label className="xl-table-name">
             Nom du tableau :{' '}
@@ -1604,6 +1638,44 @@ export function Spreadsheet({
           }}
           onClose={() => {
             setWidthOpen(false);
+            backToGrid();
+          }}
+        />
+      )}
+      {pivotOpen && (
+        <PivotDialog
+          existing={pivotOpen === 'edit' && !!activePivot}
+          initial={
+            pivotOpen === 'edit' && activePivot
+              ? {
+                  source: '',
+                  dest: '',
+                  rows: activePivot.fields.rows,
+                  cols: activePivot.fields.cols ?? '',
+                  value: activePivot.fields.value,
+                  agg: activePivot.fields.agg,
+                }
+              : { source: store.tableDialogRange(), dest: '', rows: '', cols: '', value: '', agg: 'sum' }
+          }
+          fieldsOf={(source) =>
+            pivotOpen === 'edit' && activePivot
+              ? store.pivotFieldsOf(activePivot)
+              : store.pivotSourceFields(source)
+          }
+          onApply={(v) => {
+            if (!v.rows || !v.value) return 'Choisis un champ pour les lignes et un pour les valeurs.';
+            const fields = { rows: v.rows, value: v.value, agg: v.agg, ...(v.cols ? { cols: v.cols } : {}) };
+            const r =
+              pivotOpen === 'edit' && activePivot
+                ? store.changePivot(fields)
+                : store.createPivot({ source: v.source, dest: v.dest, fields });
+            if (!r.ok) return r.message;
+            setPivotOpen(null);
+            backToGrid();
+            return null;
+          }}
+          onClose={() => {
+            setPivotOpen(null);
             backToGrid();
           }}
         />

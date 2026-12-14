@@ -31,6 +31,7 @@ const ALL_FEATURES: FeatureFlags = {
   conditional: true,
   validation: true,
   tables: true,
+  pivot: true,
   autosum: true,
   autocomplete: true,
 };

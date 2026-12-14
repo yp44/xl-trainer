@@ -97,6 +97,7 @@ class Checker {
       conditional?: boolean;
       validation?: boolean;
       tables?: boolean;
+      pivot?: boolean;
     },
     sheetName?: string,
   ): void {
@@ -120,6 +121,9 @@ class Checker {
         if (!features?.validation)
           this.add(`${where} solution`, 'cette action demande features: { validation: true }');
         this.validationSpec(`${where} solution`, a.validation.range, a.validation);
+      } else if ('pivot' in a || 'changePivot' in a || 'refreshPivot' in a) {
+        if (!(features as { pivot?: boolean } | undefined)?.pivot)
+          this.add(`${where} solution`, 'cette action demande features: { pivot: true }');
       } else if ('table' in a || 'renameTable' in a) {
         if (!features?.tables)
           this.add(`${where} solution`, 'cette action demande features: { tables: true }');
@@ -252,6 +256,7 @@ class Checker {
                   conditional?: boolean;
                   validation?: boolean;
                   tables?: boolean;
+                  pivot?: boolean;
                 }
               | undefined)
           : undefined,
@@ -301,6 +306,8 @@ class Checker {
         !(f as { validation?: boolean } | undefined)?.validation
       )
         this.add(where, 'la vérification validation demande features: { validation: true }');
+      if (checks.some((c) => c.kind === 'pivot') && !(f as { pivot?: boolean } | undefined)?.pivot)
+        this.add(where, 'la vérification pivot demande features: { pivot: true }');
       // The check reads every rule of the sheet as the student's own
       if (checks.some((c) => c.kind === 'validation') && ex.sheet.validation?.length)
         this.add(

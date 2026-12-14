@@ -6,6 +6,7 @@ import type { FeatureFlags } from '../../workbook/features';
 import type { ActionName } from '../../workbook/store';
 import type { CellSpec, NumberFormatSpec, SheetSpec } from '../sheet';
 import type { ChartSpec } from '../charts';
+import type { PivotAgg, PivotFields } from '../../workbook/pivot';
 
 /** Text with light tags: {f:=SUM(A1:A3)} {fn:SUMIF} {err:VALUE} {bool:true} {kbd:F4} {cell:F2} {num:2.5}. */
 export type RichText = string;
@@ -52,7 +53,20 @@ export type SolutionAction =
   /** Mettre sous forme de tableau, headers in the first row (features: { tables: true }). */
   | { table: { range: string; name?: string } }
   /** Renames a table of the main sheet. */
-  | { renameTable: string; to: string };
+  | { renameTable: string; to: string }
+  /** Creates a PivotTable on the main sheet (features: { pivot: true }). */
+  | { pivot: PivotSpec }
+  /** Changes the fields of the PivotTable that contains the cell `at`. */
+  | { changePivot: { at: string; fields: PivotFields } }
+  /** Actualiser, on the PivotTable that contains the cell. */
+  | { refreshPivot: string };
+
+/** A PivotTable: canonical source and destination ('A1:C9', 'F1'), field headers. */
+export interface PivotSpec extends PivotFields {
+  source: string;
+  dest: string;
+  name?: string;
+}
 
 /**
  * A data validation rule: { range: 'B2:B9', kind: 'decimal', operator: 'between', values: ['0', '20'] }
@@ -150,6 +164,8 @@ export interface SheetSnapshot {
   conditionalRuleOrigins: (number | undefined)[];
   /** Tables of the main sheet: name and range (A1:D9, headers included). */
   tables: { name: string; range: string }[];
+  /** PivotTables of the main sheet: name, cells and fields. */
+  pivots: ({ name: string; range: string } & PivotFields)[];
 }
 
 export interface History {
@@ -201,6 +217,11 @@ export type SheetCheck = WithMessage<
     }
   /** A table of the main sheet covers exactly `range` (headers included), with this name if given. */
   | { kind: 'table'; range: string; name?: string }
+  /**
+   * A PivotTable of the main sheet has these fields (headers without case) and shows what its
+   * source gives now (refreshed). `at`: a cell it must start at.
+   */
+  | { kind: 'pivot'; rows: string; cols?: string; value: string; agg: PivotAgg; at?: string }
   /** A defined name refers to this range of the main sheet (or of `sheet`). */
   | { kind: 'definedName'; name: string; range: string; sheet?: string }
   | {
@@ -218,7 +239,8 @@ export type SheetCheck = WithMessage<
         | 'columnWidth'
         | 'sheet'
         | 'name'
-        | 'table';
+        | 'table'
+        | 'pivot';
     }
   | { kind: 'custom'; id: string; check: (s: SheetSnapshot, h: History) => CheckResult }
 >;
