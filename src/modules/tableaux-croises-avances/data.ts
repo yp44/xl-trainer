@@ -53,7 +53,7 @@ export function ventes(pivots: PivotSpec[] = [], opts: { table?: boolean } = {})
         ]),
       ),
     },
-    columnWidths: { A: 70, B: 70, C: 75, D: 70, E: 30, F: 130, G: 130, H: 140, I: 110 },
+    columnWidths: { A: 56, B: 62, C: 64, D: 62, E: 10, F: 130, G: 132, H: 142, I: 110 },
     ...(opts.table ? { tables: [{ range: SOURCE, name: 'Ventes' }] } : { locked: ['A1:D1'] }),
     ...(pivots.length ? { pivots } : {}),
   };

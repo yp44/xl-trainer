@@ -9,7 +9,7 @@ export const deuxNiveaux: Exercise = {
   id: 'deux-niveaux',
   title: 'Les vendeurs de chaque région',
   instructions:
-    'Le tableau croisé dynamique en {cell:F1} donne les montants par région. Ajoute les vendeurs en lignes, sous les régions, pour voir qui a vendu quoi dans chaque région.',
+    'Le tableau croisé dynamique en {cell:F1} donne le total par région. Détaille chaque région par ses vendeurs : ajoute le champ Vendeur en lignes, sous Région. Tu dois voir la ligne Nord {num:550}, puis Alice {num:280} et David {num:270} juste en dessous.',
   sheet: ventes([PAR_REGION]),
   features: pivot,
   checks: [{ kind: 'pivot', source: SOURCE, rows: ['Région', 'Vendeur'], values: [SUM] }],
@@ -57,7 +57,7 @@ export const moyenneEtMax: Exercise = {
   id: 'moyenne-et-max',
   title: 'Somme, moyenne et plus grande vente',
   instructions:
-    'Garde la somme des montants par région, puis ajoute deux valeurs à sa droite : la moyenne des montants, puis le plus grand montant (Max).',
+    'Le tableau en {cell:F1} donne la somme des montants par région. Ajoute deux colonnes à sa droite : la moyenne des montants (Valeur 2, synthèse Moyenne), puis la plus grosse vente (Valeur 3, synthèse Max). Pour Nord, tu dois lire {num:550}, {num:110} et {num:200}.',
   sheet: ventes([PAR_REGION]),
   features: pivot,
   checks: [
@@ -123,7 +123,7 @@ export const partDuTotal: Exercise = {
   id: 'part-du-total',
   title: 'La part de chaque région',
   instructions:
-    'Affiche la somme des montants par région en pourcentage du total général, pour voir la part de chaque région dans les ventes.',
+    'Le tableau en {cell:F1} donne la somme des montants par région. Affiche-la en pourcentage du total général, pour voir la part de chaque région : Nord doit afficher 45,83 %. Garde une seule colonne de valeurs : c’est elle qui passe en pourcentage.',
   sheet: ventes([PAR_REGION]),
   features: pivot,
   checks: [{ kind: 'pivot', source: SOURCE, rows: 'Région', values: [{ ...SUM, show: 'percentOfTotal' }] }],
@@ -146,7 +146,7 @@ export const classement: Exercise = {
   id: 'classement',
   title: 'Le classement des vendeurs',
   instructions:
-    'Le tableau croisé dynamique en {cell:F1} donne les montants par vendeur, dans l’ordre alphabétique. Trie les vendeurs du plus grand montant au plus petit.',
+    'Le tableau croisé dynamique en {cell:F1} donne les montants par vendeur, dans l’ordre alphabétique. Classe les vendeurs du plus grand montant au plus petit : Alice ({num:280}) doit arriver en tête et Emma ({num:160}) en dernier.',
   sheet: ventes([PAR_VENDEUR]),
   features: pivot,
   checks: [
@@ -182,7 +182,7 @@ export const filtreProduit: Exercise = {
   id: 'filtre-produit',
   title: 'Seulement les stylos',
   instructions:
-    'Ajoute le champ Produit en filtre du tableau croisé dynamique, puis garde seulement les stylos : les montants par région ne doivent plus compter que les stylos.',
+    'Fais en sorte que le tableau croisé dynamique ne compte que les ventes de stylos. Deux étapes : place le champ Produit dans la zone Filtres, puis ne garde que Stylo. Le total général doit passer de {num:1200} à {num:430}.',
   sheet: ventes([PAR_REGION]),
   features: pivot,
   checks: [
@@ -218,7 +218,7 @@ export const masquerEst: Exercise = {
   id: 'masquer-est',
   title: 'Sans la région Est',
   instructions:
-    'La région Est ne fait plus partie de l’étude. Décoche-la dans le tableau croisé dynamique, sans toucher aux ventes.',
+    'La région Est ne fait plus partie de l’étude. Retire-la du tableau croisé dynamique en la décochant, sans modifier les ventes de la feuille. Le total général doit passer de {num:1200} à {num:940}.',
   sheet: ventes([PAR_REGION]),
   features: pivot,
   checks: [{ kind: 'pivot', source: SOURCE, rows: 'Région', values: [SUM], hidden: { Région: ['Est'] } }],
@@ -268,7 +268,7 @@ export const sourceTableau: Exercise = {
   id: 'source-tableau',
   title: 'Partir du tableau Ventes',
   instructions:
-    'Les ventes de {cell:A1:D13} forment le tableau Ventes. Crée en {cell:F1} un tableau croisé dynamique des montants par région à partir de ce tableau (et non d’une plage), puis ajoute la vente Est, Chloé, Stylo, {num:60} en ligne {num:14} et actualise.',
+    'Les ventes de {cell:A1:D13} forment un tableau nommé Ventes. Trois étapes : 1) crée en {cell:F1} un tableau croisé dynamique à partir du tableau Ventes, avec Région en lignes et la somme de Montant en valeurs ; 2) tape la vente Est, Chloé, Stylo, {num:60} en ligne {num:14} ; 3) actualise le tableau croisé : Est doit passer de {num:260} à {num:320}.',
   sheet: ventes([], { table: true }),
   features: pivot,
   checks: [
@@ -276,7 +276,7 @@ export const sourceTableau: Exercise = {
     { kind: 'pivot', at: 'F1', source: 'Ventes', rows: 'Région', values: [SUM] },
   ],
   hints: [
-    'Clique dans le tableau avant « Tableau croisé dynamique… » : Excel propose son nom, Ventes.',
+    'Clique dans le tableau avant « Tableau croisé dynamique… » : Excel propose son nom, Ventes. Emplacement : F1.',
     'Tape la nouvelle vente juste sous le tableau : il s’agrandit tout seul.',
     'Clique ensuite dans le tableau croisé dynamique, puis sur Actualiser : Est passe à {num:320}.',
   ],
