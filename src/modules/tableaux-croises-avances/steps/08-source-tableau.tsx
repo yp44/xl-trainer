@@ -1,22 +1,22 @@
-import { List, P, Step, Strong } from '@sdk/content';
+import { List, P, Step } from '@sdk/content';
 
 export default function SourceTableau() {
   return (
     <Step title="Partir d’un tableau pour ne rien oublier">
       <P>
-        Une source écrite comme une plage, A1:D13, ne bouge pas : une vente ajoutée en ligne 14 n’est jamais
-        comptée, même après Actualiser.
+        La case Tableau/Plage indique ce que le tableau croisé dynamique lit. Une plage comme A1:D13 est figée
+        : une vente ajoutée en ligne 14 n’est jamais comptée, même après Actualiser.
       </P>
       <P>
-        Si les ventes sont un <Strong>tableau</Strong> (Mettre sous forme de tableau), le tableau croisé
-        dynamique le désigne par son nom, ici Ventes. Le tableau grandit quand on tape juste dessous, et
-        Actualiser relit toutes ses lignes.
+        Si les ventes sont mises sous forme de tableau, la case affiche son nom, ici Ventes. Ce tableau
+        s’agrandit dès que tu tapes juste dessous, et Actualiser relit toutes ses lignes.
       </P>
       <List
         ordered
         items={[
-          'Clique dans les ventes, puis sur « Tableau croisé dynamique… » : Excel propose le nom Ventes.',
-          'Ajoute une vente sous le tableau.',
+          'Clique dans les ventes, puis sur « Tableau croisé dynamique… » : Tableau/Plage affiche Ventes.',
+          'Emplacement : F1, Lignes : Région, Valeurs : Montant, puis OK.',
+          'Ajoute une vente juste sous les ventes.',
           'Clique dans le tableau croisé dynamique, puis sur Actualiser.',
         ]}
       />

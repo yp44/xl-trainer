@@ -19,9 +19,13 @@ export default function PlusieursCalculs() {
           'Ouvre « Champs du tableau croisé… ».',
           'Dans Valeur 2, choisis Montant, puis la synthèse Moyenne.',
           'Dans Valeur 3, choisis Montant, puis Max.',
+          'Valide avec OK.',
         ]}
       />
-      <P>Nombre compte les ventes ; Min donne la plus petite.</P>
+      <P>
+        Nombre compte les ventes ; Min donne la plus petite. La moyenne d’Est s’affiche avec toutes ses
+        décimales (86,666…), soit 86,67 arrondi.
+      </P>
     </Step>
   );
 }

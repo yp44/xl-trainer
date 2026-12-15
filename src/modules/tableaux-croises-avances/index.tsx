@@ -61,7 +61,7 @@ export default defineModule({
       id: 'pourcentage',
       title: 'La part de chaque région',
       Component: Pourcentage,
-      demo: ventes([{ ...PAR_REGION, values: [SUM, { ...SUM, show: 'percentOfTotal' }] }]),
+      demo: ventes([{ ...PAR_REGION, values: [{ ...SUM, show: 'percentOfTotal' }] }]),
     },
     { kind: 'exercise', id: 'part-du-total', exercise: partDuTotal },
     {

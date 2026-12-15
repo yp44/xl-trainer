@@ -123,7 +123,7 @@ export const partDuTotal: Exercise = {
   id: 'part-du-total',
   title: 'La part de chaque région',
   instructions:
-    'Le tableau en {cell:F1} donne la somme des montants par région. Affiche-la en pourcentage du total général, pour voir la part de chaque région : Nord doit afficher 45,83 %. Le calcul reste une somme, seul l’affichage change.',
+    'Le tableau en {cell:F1} donne la somme des montants par région. Affiche-la en pourcentage du total général, pour voir la part de chaque région : Nord doit afficher 45,83 %. Garde une seule colonne de valeurs : c’est elle qui passe en pourcentage.',
   sheet: ventes([PAR_REGION]),
   features: pivot,
   checks: [{ kind: 'pivot', source: SOURCE, rows: 'Région', values: [{ ...SUM, show: 'percentOfTotal' }] }],
@@ -276,7 +276,7 @@ export const sourceTableau: Exercise = {
     { kind: 'pivot', at: 'F1', source: 'Ventes', rows: 'Région', values: [SUM] },
   ],
   hints: [
-    'Clique dans le tableau avant « Tableau croisé dynamique… » : Excel propose son nom, Ventes.',
+    'Clique dans le tableau avant « Tableau croisé dynamique… » : Excel propose son nom, Ventes. Emplacement : F1.',
     'Tape la nouvelle vente juste sous le tableau : il s’agrandit tout seul.',
     'Clique ensuite dans le tableau croisé dynamique, puis sur Actualiser : Est passe à {num:320}.',
   ],

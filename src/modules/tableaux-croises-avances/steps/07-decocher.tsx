@@ -5,10 +5,12 @@ export default function Decocher() {
     <Step title="Retirer une région du tableau">
       <P>
         On peut aussi <Strong>décocher</Strong> un élément d’un champ en lignes. Ici, la région Est est
-        décochée : elle disparaît, et le Total général ne compte plus ses ventes. Il passe de 1200 à 940 (550
-        + 390).
+        décochée : elle disparaît, et le Total général passe de 1200 à 940 (550 + 390).
       </P>
-      <P>Les ventes de la feuille ne changent pas : seul le tableau croisé les ignore.</P>
+      <P>
+        Différence avec le filtre : la région reste en lignes, tu choisis seulement lesquelles afficher. Dans
+        les deux cas, les totaux ne comptent que ce qui reste, et les ventes de la feuille ne changent pas.
+      </P>
       <List
         ordered
         items={[

@@ -14,6 +14,7 @@ export default function Classer() {
           'Clique dans le tableau croisé dynamique.',
           'Clique sur « Filtres et tri du tableau croisé… ».',
           'Dans « Trier Vendeur », choisis « Décroissant par Somme de Montant ».',
+          'Valide avec OK.',
         ]}
       />
       <P>Avec deux champs en lignes, les vendeurs sont classés à l’intérieur de chaque région.</P>

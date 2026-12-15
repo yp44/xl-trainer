@@ -21,7 +21,10 @@ export default function Rappel() {
             <Strong>comparer</Strong> avec des pourcentages et un classement ;
           </>,
           <>
-            <Strong>filtrer</Strong> pour ne garder qu’une partie des ventes.
+            <Strong>filtrer</Strong> pour ne garder qu’une partie des ventes ;
+          </>,
+          <>
+            <Strong>partir d’un tableau</Strong> pour que les nouvelles ventes soient comptées.
           </>,
         ]}
       />
